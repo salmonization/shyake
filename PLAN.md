@@ -39,7 +39,7 @@ shyake/
 │   ├── posix       # Shyake
 │   ├── osx         # CocoaShyake
 │   ├── win32       # NTShyake
-│   ├── gtk         # GimpShyake
+│   ├── gtk         # GTKShyake
 │   ├── webui       # HShyake
 │   └── gpui        # GPShyake
 ├── server/

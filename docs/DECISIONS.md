@@ -1,0 +1,246 @@
+# Design Decisions
+
+Why Shyake is designed the way it is. Each entry states the decision, the reason, and what the
+decision gives up. [SPEC.md](../SPEC.md) states the rules. This file explains them.
+
+A decision changes only by a new entry that replaces the old one. Rejected alternatives are listed
+so that they are not proposed again without a new reason.
+
+## Scope and Process
+
+### D1. The specification is the authority
+
+- **Decision:** SPEC.md defines the system. Every library, client, and server implements it.
+  `libshyake` is one implementation, not the definition.
+- **Why:** the pre-refactor SPEC described whatever the CLI did. Several clients in several
+  languages need one contract that none of them owns.
+- **Gives up:** a single shared library as the shortcut to compatibility. Each language pays for
+  its own object layer, checked by the conformance vectors.
+
+### D2. Simpler wins when security is equal
+
+- **Decision:** where two designs give the same security, choose the one with fewer parts.
+- **Why:** a system that people can audit is more trustworthy than one with more features.
+- **Gives up:** features whose only benefit is convenience or future-proofing.
+
+### D3. Go first, then the Worker
+
+- **Decision:** build `conformance/`, `lib/go`, and `server/go` first. The Cloudflare Worker
+  server follows and is required. Then `lib/c` and the POSIX CLI. Other clients come after the
+  protocol is stable.
+- **Why:** few hands. Two complete lines that pass the conformance suites are worth more than six
+  half-finished clients.
+- **Gives up:** early availability of the GUI clients.
+
+## Cryptography
+
+### D4. Post-quantum only, at the CNSA 2.0 level
+
+- **Decision:** ML-KEM-1024 and ML-DSA-87. No classical component, no hybrid.
+- **Why:** being post-quantum for signatures as well as encryption is the project's identity. Both
+  algorithms are FIPS standards. CNSA 2.0 takes the same position.
+- **Gives up:** the hedge that a hybrid gives if lattice cryptography is broken. Larger keys and
+  signatures: about 7.7 KiB of fixed overhead per mail.
+- **Rejected:** X-Wing and composite ML-DSA with Ed25519 signatures.
+
+### D5. One fixed suite, no negotiation
+
+- **Decision:** protocol version 1 has exactly one algorithm suite. A new suite means a new
+  version.
+- **Why:** no downgrade attacks, and every implementation stays small.
+- **Gives up:** algorithm agility within a version.
+
+### D6. Canonical binary encoding for signed objects
+
+- **Decision:** everything that is signed, encrypted, or hashed has one strict binary encoding.
+  JSON carries these objects over HTTP only, as base64url.
+- **Why:** the pre-refactor protocol signed a JSON subset that every implementation had to rebuild
+  byte for byte like cJSON. That cannot be implemented reliably in many languages.
+- **Gives up:** human-readable signed objects.
+
+### D7. One AEAD for all mail content, with padding
+
+- **Decision:** subject, body, content type, and reply reference are one plaintext under one key,
+  bound to the envelope header as AAD, padded with Padmé.
+- **Why:** the pre-refactor protocol encrypted fields separately without AAD, so an instance could
+  swap them. Padding hides exact lengths.
+- **Gives up:** nothing of value. The overhead is at most about 12%.
+
+## Identity and Keys
+
+### D8. Three keys: recovery, identity, encryption
+
+- **Decision:** an offline recovery key (24 words) controls an identity key, which endorses
+  encryption keys that rotate.
+- **Why:** routine rotation becomes invisible to contacts, because they pin the identity, not the
+  encryption key. A stolen identity key can be replaced without asking every contact to verify
+  again, because the recovery key never touched the device.
+- **Gives up:** the simplicity of one flat key pair. Users must keep a recovery phrase.
+- **Rejected:** a migration statement signed by the old identity key. The stolen key could sign it
+  too.
+
+### D9. Only the recovery key replaces an identity or destroys an account
+
+- **Decision:** the identity key cannot replace itself or destroy the account.
+- **Why:** destroyed addresses stay reserved forever. A thief with the identity key must not be
+  able to take the account or the address away.
+- **Gives up:** a lost recovery phrase means manual recovery by the operator, if at all.
+
+### D10. Forward secrecy per key period
+
+- **Decision:** encryption keys rotate (30 days recommended, 90 days maximum). Retired secret keys
+  are deleted once the mail that needs them is processed. Saved mail keeps its content key locally.
+- **Why:** a key stolen today should not open mail from earlier periods, including the copies that
+  instances still hold. Mail waits unread for weeks, so per-message schemes do not fit.
+- **Gives up:** per-message forward secrecy. Clients carry the most state of the whole system here.
+- **Rejected:** a double ratchet (needs both parties online), one-time prekeys (prekey stock on
+  servers, little gain for an inbox that users keep).
+
+### D11. One device per account in version 1
+
+- **Decision:** an account is active on one client at a time. The envelope has exactly two key
+  slots: recipient and sender.
+- **Why:** two clients rotating keys for one account would overwrite each other's endorsements.
+  Both multi-device designs (shared keys, per-device keys) need sync or device lists.
+- **Gives up:** multi-device use. A later version can add it with a new envelope version.
+- **Rejected:** a variable-length slot list kept for a future feature.
+
+## Trust
+
+### D12. Non-repudiation, no deniability
+
+- **Decision:** every mail is signed with the sender's identity key. A recipient can prove the
+  author to a third party.
+- **Why:** deniable authentication needs a secret shared by the two parties. Post-quantum
+  non-interactive ways to get one are not standardized. Classical Diffie-Hellman would make
+  authentication non-post-quantum. A KEM handshake at contact time is too heavy for mail.
+- **Gives up:** deniability. SPEC.md says so plainly.
+
+### D13. Trust on first use, verification through independent channels
+
+- **Decision:** a client pins a contact's identity when it adds the contact. The user verifies by
+  comparing a 30-digit fingerprint, or by pasting a `shyake:` URI that the contact published
+  elsewhere.
+- **Why:** after one verification, an instance cannot substitute keys without detection, because
+  encryption keys are endorsed by the pinned identity.
+- **Gives up:** protection of unverified contacts on first contact.
+- **Rejected:** a key transparency log. Without a post-quantum VRF it would publish every address
+  on every instance. Automated domain proofs. A user's blog and instance often share a domain, which
+  makes the proof weak and the mechanism inelegant.
+
+### D14. Self-monitoring
+
+- **Decision:** a client records every endorsement and statement it creates and checks what its
+  instance publishes each time it connects.
+- **Why:** quietly endorsing its own encryption key is what a thief with an identity key gains most
+  from. This check costs almost nothing.
+- **Gives up:** nothing.
+- **Rejected:** lookups through several paths. As a MAY it added reading without adding a
+  guarantee.
+
+### D15. Contacts are added before writing
+
+- **Decision:** a user adds a contact, and the client offers verification at that moment. Sending
+  goes only to contacts.
+- **Why:** the pre-refactor client fetched keys only on the first send, which left no natural point
+  to verify.
+- **Gives up:** sending to an address in one step without seeing that a new identity was pinned.
+
+### D16. Numeric fingerprints, randomart as an aid
+
+- **Decision:** the normative display is 30 digits in six groups. Randomart is a SHOULD and lives
+  in an appendix. QR codes are left to clients.
+- **Why:** digits are easy to read aloud in any language. Randomart helps notice a change, not to
+  verify.
+- **Gives up:** nothing that SPEC.md needs to fix.
+
+## Network
+
+### D17. The host in an address is the instance
+
+- **Decision:** `salmon@eee.coffee` is served at `https://eee.coffee/_shyake/v1/`. No delegation.
+- **Why:** works the same for a dedicated host, a host shared with a blog (route one path prefix),
+  and a `workers.dev` host. No lookup step.
+- **Gives up:** pointing an address at a server on another host. Static-only hosting needs a
+  subdomain.
+- **Rejected:** `.well-known` delegation.
+
+### D18. Instances see who mails whom
+
+- **Decision:** envelopes carry sender and recipient in the clear. Users who want more metadata
+  privacy run their own instance.
+- **Why:** sealed sender breaks server-side blocks and abuse control, and the timing of a send and
+  a delivery links the parties on small instances anyway. Self-hosting is cheap.
+- **Gives up:** metadata privacy on shared public instances.
+- **Rejected:** sealed sender, mixnets.
+
+### D19. Synchronous relay, no queues
+
+- **Decision:** the sender's instance relays at once and reports the result. A client that fails
+  keeps a draft and retries.
+- **Why:** the envelope's time window ends after 300 seconds and only the sender can sign again.
+  Queues would add state without delivering more.
+- **Gives up:** delivery to an instance that is down for longer than a retry.
+
+### D20. Every request is idempotent
+
+- **Decision:** repeating any request changes nothing. Instances keep no record of seen signatures
+  or proofs of work. A 300-second window is the only replay limit.
+- **Why:** the two pre-refactor servers disagreed on replay handling. Removing the replay store
+  makes them agree by construction and keeps the Worker free of an extra table.
+- **Gives up:** a replay of a block within the window can undo a later unblock.
+
+### D21. Proof of work only where abuse starts
+
+- **Decision:** registration and mail submission need a SHA-256 proof of work, bound to the new
+  identity or to the Mail ID. Reads need none.
+- **Why:** the pre-refactor protocol asked for a proof on every request, which slowed phones and
+  barely slowed abusers. Binding to the request makes reuse harmless.
+- **Gives up:** nothing.
+
+### D22. Burn removes both copies
+
+- **Decision:** the sender or the recipient can burn a mail. Burning removes it from every instance
+  that holds it, for both parties.
+- **Why:** the pre-refactor burn deleted both copies on one instance but only one across
+  instances. One meaning everywhere.
+- **Gives up:** nothing. Burn was never a guarantee against saved copies, and SPEC.md says so.
+
+### D23. Instance policy, never escrow
+
+- **Decision:** operators choose open, invite-only, or closed registration, and open,
+  allowlisted, or no federation. No mechanism lets an operator read mail.
+- **Why:** organizations need private instances. Key escrow would end end-to-end encryption.
+- **Gives up:** compliance features that need access to content.
+
+## Content and Clients
+
+### D24. Two content types, no attachments
+
+- **Decision:** a body is UTF-8 text with the type `text/plain` or `application/json`. Any other
+  type is a decoding failure.
+- **Why:** agents exchange structured data. A closed list keeps decoders strict.
+- **Gives up:** attachments and other media in version 1.
+
+### D25. Agents are first-class users
+
+- **Decision:** every client function can run without interaction. An account can run from a given
+  recovery public key, so the phrase never reaches the machine. One operator may share one recovery
+  key across many accounts.
+- **Why:** encrypted mail between automated agents is one of the system's purposes.
+- **Gives up:** unlinkability of accounts that share a recovery key.
+
+### D26. A fixed account export, without mail
+
+- **Decision:** the export format is fixed and includes keys and contacts. Saved mail and drafts
+  are not part of it.
+- **Why:** moving between clients must not lose verification state. Mail storage stays each
+  client's own business.
+- **Gives up:** moving saved mail between different clients.
+
+### D27. No address change statement
+
+- **Decision:** a user who moves registers the same identity at a new address. Contacts add the new
+  address and see the same fingerprint.
+- **Why:** moves are rare, and one object type and its rules fewer is easier to audit.
+- **Gives up:** automatic contact updates on a move.
