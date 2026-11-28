@@ -484,6 +484,7 @@ derived.
 | `shyake/v1/request` | ML-DSA context of a signed HTTP request (Section 9) |
 | `shyake/v1/key-slot` | HKDF `info` prefix for a key slot wrapping key (Section 5.4) |
 | `shyake/v1/fingerprint` | Hash prefix of an identity fingerprint (Section 5.7) |
+| `shyake/v1/pow` | Hash prefix of a proof of work (Section 13.1) |
 
 Rules:
 
@@ -1049,6 +1050,505 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
 - How a client shows or reads the URI (for example, as a QR code) is implementation-defined.
 - A client SHOULD also show the randomart of a fingerprint (Appendix A). It MUST NOT make randomart
   the only way to verify.
+
+## 9. Instance HTTP API
+
+### 9.1 Transport
+
+- Every endpoint is under the base URL `https://<host>/_shyake/v1/` (Section 4.1.1). Paths in this
+  section are relative to it.
+- Request and response bodies are JSON (RFC 8259), sent as `application/json`. Binary values use
+  the text forms of Section 6.2.
+- Paths contain only the characters `A-Z a-z 0-9 - . _ ~ @ :` and `/`, and query strings add `?`,
+  `=`, and `&`. Clients MUST send paths unencoded. An instance MUST use the raw request target it
+  received, without decoding or normalizing it.
+- An instance MUST answer `421 wrong_host` to a request whose host is not the host it serves.
+
+### 9.2 Errors
+
+An error response has a non-2xx status and this body:
+
+```json
+{"error": "blocked", "message": "The recipient has blocked this sender."}
+```
+
+- `error` is a code from the table below. Clients MUST act on `error` and MUST NOT parse
+  `message`.
+- `message` is free text for people. It MAY be in any language.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `bad_request` | 400 | The JSON or a parameter is malformed |
+| `malformed_object` | 400 | A binary object fails strict decoding (Section 6.1) or its rules |
+| `address_invalid` | 400 | An address is not valid or not canonical |
+| `auth_failed` | 401 | The request signature, account, or key is wrong |
+| `time_out_of_window` | 401 | A time is more than 300 seconds from the instance's clock |
+| `pow_invalid` | 403 | The proof of work is missing or too weak (Section 13.1) |
+| `registration_closed` | 403 | The instance does not accept new accounts |
+| `invite_required` | 403 | Registration needs an invite code |
+| `invite_invalid` | 403 | The invite code is unknown, used up, or expired |
+| `federation_refused` | 403 | The instance policy does not allow this host (Section 12.3) |
+| `blocked` | 403 | The recipient has blocked the sender's address or host |
+| `not_a_party` | 403 | The burn actor is neither the sender nor the recipient |
+| `account_not_found` | 404 | No account has this address |
+| `mail_not_found` | 404 | The account has no mail with this ID |
+| `address_taken` | 409 | The address is registered or reserved |
+| `account_destroyed` | 410 | The account was destroyed |
+| `burned` | 410 | The mail was burned and cannot be stored again |
+| `envelope_too_large` | 413 | The envelope is larger than `max_envelope_size` |
+| `wrong_host` | 421 | The request reached a host that this instance does not serve |
+| `rate_limited` | 429 | Too many requests (Section 13.4) |
+| `relay_unreachable` | 502 | The other instance did not answer in time, or answered with an error |
+| `identity_unavailable` | 502 | The instance could not fetch an identity it needs from another instance |
+| `mailbox_full` | 507 | The recipient's mailbox has no space left |
+
+When an instance forwards the refusal of another instance (Section 10.3), it MUST keep that
+instance's `error` code and status.
+
+### 9.3 Request Authentication
+
+A signed request carries these headers:
+
+| Header | Value |
+|---|---|
+| `Shyake-Address` | The account's canonical address |
+| `Shyake-Key` | `identity` or `recovery`: which key signed |
+| `Shyake-Time` | Unix seconds, decimal |
+| `Shyake-Signature` | base64url of the signature |
+
+The signature is over these bytes, encoded by the rules of Section 6.1, with the context
+`shyake/v1/request`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `method` | `ascii8` | For example `POST` |
+| `host` | `ascii8` | The canonical host of the instance |
+| `path` | `text16` | The path after the base URL, query string included, as sent |
+| `address` | `address` | Same as `Shyake-Address` |
+| `key` | `u8` | `1` for `identity`, `2` for `recovery` |
+| `time` | `u64` | Same as `Shyake-Time` |
+| `body_hash` | `bytes[32]` | SHA-256 of the exact body bytes, or of the empty string |
+
+An instance MUST verify the following. When the request needs a proof of work, the instance checks
+that first (Section 13.1).
+
+1. `Shyake-Time` is within 300 seconds of its clock.
+2. The account exists and is not destroyed. For registration, the identity key is the one in the
+   body (Section 9.5).
+3. The signature is valid for the account's key named by `Shyake-Key`.
+4. The endpoint accepts that key. Only the endpoints marked "recovery" in Section 9.5 accept the
+   recovery key, and they accept no other.
+
+Design note: the host is part of what is signed, so a request made for one instance cannot be
+replayed to another.
+
+### 9.4 Idempotency
+
+Every request has the same effect when it is repeated. Instances therefore keep no record of seen
+signatures or proofs of work. The time window of Section 9.3 is the only replay limit.
+
+- Submitting the same envelope twice stores it once. Both answers carry the same Mail ID.
+- Uploading, replacing, burning, blocking, or destroying a second time changes nothing more.
+- A replay within the time window can undo a later change to the same block (for example, replay a
+  block after an unblock). This is the one known effect of replays. It needs a party that can read
+  the request in transit.
+
+### 9.5 Endpoints
+
+Public endpoints need no signature:
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `instance` | The Instance Descriptor (Section 4.1.10) |
+| `GET` | `accounts/<address>` | The identity of an address |
+
+Account endpoints. "Identity" and "recovery" name the key that signs. "PoW" means the request needs
+a proof of work (Section 13.1).
+
+| Method | Path | Key | Description |
+|---|---|---|---|
+| `POST` | `accounts` | identity, PoW | Register an account |
+| `PUT` | `accounts/<address>/endorsement` | identity | Upload a new Key Endorsement |
+| `POST` | `accounts/<address>/replacement` | recovery | Replace the identity (Section 7.5) |
+| `DELETE` | `accounts/<address>` | recovery | Destroy the account (Section 7.6) |
+
+Mail endpoints, all signed with the identity key:
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `mail` | Submit an envelope (Section 10.1). Needs PoW |
+| `GET` | `mail?folder=<folder>&after=<cursor>&limit=<n>&wait=<s>` | List mailbox entries |
+| `GET` | `mail/<mail_id>` | Fetch one envelope |
+| `POST` | `burn` | Burn a mail (Section 11) |
+| `GET` | `blocks` | List the account's blocks |
+| `PUT` | `blocks/<target>` | Block an address or a host |
+| `DELETE` | `blocks/<target>` | Remove a block |
+
+Federation endpoints, called by other instances. They need no request signature, because the
+objects they carry are signed (Section 10.4):
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `relay` | Deliver an envelope for a local account |
+| `POST` | `relay/burn` | Deliver a Burn Statement |
+
+#### 9.5.1 `GET instance`
+
+Answers the Instance Descriptor:
+
+```json
+{"protocol": 1, "host": "eee.coffee", "registration": "invite", "federation": "open",
+ "max_envelope_size": 262144, "pow_bits": 22, "implementation": "shyake-server-go v1.0.0"}
+```
+
+#### 9.5.2 `GET accounts/<address>`
+
+Answers the identity of the address:
+
+```json
+{"address": "salmon@eee.coffee", "identity_key": "<b64>", "recovery_key": "<b64>",
+ "endorsement": "<b64>", "replacements": ["<b64>", "..."], "instance": {"...": "..."}}
+```
+
+- `replacements` lists the account's Identity Replacement Statements, oldest first. It is empty for
+  an account that never replaced its identity.
+- `instance` is the Instance Descriptor of the address's instance, so that a sender learns the
+  recipient's `max_envelope_size` and `pow_bits` with the same request.
+- When the address belongs to another host, the instance MUST fetch the answer from that host and
+  return it unchanged, if its federation policy allows that host. It MAY cache the answer for up to
+  300 seconds. A client MAY also ask the other host directly.
+- The answer is not trusted. A client verifies it as Section 8 says.
+- Errors: `account_not_found`, `account_destroyed`, `federation_refused`, `identity_unavailable`.
+
+#### 9.5.3 `POST accounts`
+
+Registers an account. `Shyake-Address` is the new address. The signature is checked with the
+`identity_key` in the body.
+
+```json
+{"identity_key": "<b64>", "recovery_key": "<b64>", "endorsement": "<b64>", "invite": "..."}
+```
+
+- `invite` is present only when the instance's registration policy is `invite`.
+- The PoW challenge is the fingerprint of the new identity followed by the address (Section 13.1).
+- The instance MUST verify the endorsement with the identity key and check its validity period.
+- Answers `201` with an empty object. When the address is already registered with the same
+  identity, the instance answers `201` again without checking the invite code a second time.
+- Errors: `address_invalid`, `address_taken`, `registration_closed`, `invite_required`,
+  `invite_invalid`, `pow_invalid`, `malformed_object`.
+
+#### 9.5.4 `PUT accounts/<address>/endorsement`
+
+```json
+{"endorsement": "<b64>"}
+```
+
+- The instance MUST verify the endorsement with the account's identity key. It MUST reject one whose
+  `not_after` has passed, or whose validity period is longer than `max_validity` (Section 7.2).
+- The instance then publishes it as Section 7.2 says. Answers `200`.
+
+#### 9.5.5 `POST accounts/<address>/replacement`
+
+Signed with the account's current recovery key.
+
+```json
+{"statement": "<b64>", "endorsement": "<b64>"}
+```
+
+- The instance MUST check that the statement's `address` is the account, its `old_fingerprint` is
+  the current fingerprint, and its signature is valid for the current recovery key.
+- It MUST verify the endorsement with the statement's `new_identity_key`.
+- It then applies Section 7.5. Answers `200`.
+
+#### 9.5.6 `DELETE accounts/<address>`
+
+Signed with the account's recovery key. Destroys the account as Section 7.6 says. Answers `200`.
+
+#### 9.5.7 `POST mail`
+
+Submits an envelope from the account. Needs a proof of work whose challenge is the Mail ID.
+
+```json
+{"envelope": "<b64>"}
+```
+
+- Section 10.1 lists the checks. Answers `201` with `{"mail_id": "<hex>"}`, or `200` with the same
+  body when the instance already holds the mail.
+
+#### 9.5.8 `GET mail`
+
+Lists mailbox entries, oldest first.
+
+- `folder` is `inbox` or `sent`. REQUIRED.
+- `after` is a cursor from an earlier answer. Without it the list starts at the oldest entry.
+- `limit` is at most 500. Default 100.
+- `wait` is at most 30 seconds. Default 0. When the list after the cursor is empty, the instance
+  holds the request open until a new entry arrives or `wait` seconds pass. This is how clients learn
+  of new mail without polling often.
+
+```json
+{"entries": [{"mail_id": "<hex>", "sender": "flat_white@shyake-latte.workers.dev",
+              "recipient": "salmon@eee.coffee", "created_at": 1764300000,
+              "received_at": 1764300002, "size": 9134}],
+ "cursor": "<opaque>"}
+```
+
+- `size` is the envelope's size in bytes.
+- `cursor` is opaque to the client. Passing it as `after` lists only newer entries.
+- An entry lists only what the envelope header already shows. To read a mail, the client fetches
+  the envelope.
+
+#### 9.5.9 `GET mail/<mail_id>`
+
+```json
+{"envelope": "<b64>", "folders": ["inbox"], "received_at": 1764300002}
+```
+
+- Errors: `mail_not_found`.
+
+Design note: envelopes never change, so a client fetches each one once and keeps it. The Mail ID
+lets the client check that the instance returned the right one.
+
+#### 9.5.10 Blocks
+
+- `<target>` is a canonical address (`flat_white@shyake-latte.workers.dev`) or a canonical host
+  (`shyake-latte.workers.dev`).
+- `GET blocks` answers `{"blocks": ["<target>", "..."]}`.
+- `PUT` and `DELETE` answer `200` and are idempotent.
+
+#### 9.5.11 `POST relay` and `POST relay/burn`
+
+Used between instances only. Section 10.4 and Section 11 describe them.
+
+```json
+{"envelope": "<b64>", "pow": "<b64>"}
+```
+
+```json
+{"statement": "<b64>"}
+```
+
+## 10. Delivery and Federation
+
+### 10.1 Submission
+
+When an account submits an envelope (`POST mail`), its instance MUST check, in this order:
+
+1. The envelope is not larger than the instance's `max_envelope_size`.
+2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge. The Mail ID is
+   the SHA-256 of the envelope bytes, so this needs no decoding.
+3. The request is signed by the account's identity key (Section 9.3).
+4. The envelope decodes strictly and follows the rules of Section 6.5, padding length included.
+5. The envelope's `sender` is the account.
+6. `created_at` is within 300 seconds of the instance's clock.
+7. The envelope's signature is valid for the account's identity key.
+8. The Mail ID is not burned on this instance (Section 11).
+
+If the instance already holds the mail, it answers `200` with the Mail ID and does nothing more.
+Otherwise it delivers locally (Section 10.2) or relays (Section 10.3).
+
+Design note: the instance can check the signature, but not the key slots or the content. A client
+still verifies every mail itself (Section 8.2).
+
+### 10.2 Local Delivery
+
+When the recipient's host is the instance's own host:
+
+1. The recipient account MUST exist and not be destroyed.
+2. The recipient MUST NOT have blocked the sender's address or the sender's host.
+3. The instance stores one `sent` entry for the sender and one `inbox` entry for the recipient. A
+   mail to oneself gets both entries in the same account.
+4. It answers `201` with the Mail ID.
+
+### 10.3 Relay
+
+When the recipient's host is another host:
+
+1. The instance's federation policy MUST allow the recipient's host (Section 12.3).
+2. The instance sends `POST relay` to `https://<recipient host>/_shyake/v1/relay` with the envelope
+   and the client's proof of work. It waits at most 15 seconds.
+3. If the other instance answers `2xx`, the instance stores the `sent` entry and answers `201`.
+4. If the other instance answers `4xx` other than `408` and `429`, the instance stores nothing and
+   answers with the same status and `error` code.
+5. On any other outcome (no connection, a timeout, `408`, `429`, or `5xx`), the instance stores
+   nothing and answers `502 relay_unreachable`.
+
+Rules:
+
+- Instances relay synchronously and never queue mail. The sender's `created_at` stops being
+  accepted 300 seconds after it was set, and only the sender's client can sign a new envelope.
+- When a send fails, the client keeps the mail as a draft. It MAY submit the same envelope again
+  while `created_at` is in the window. After that it MUST build a new envelope, which has a new Mail
+  ID.
+- A client SHOULD mint a proof of work that meets the larger of its own instance's and the
+  recipient instance's `pow_bits` (Section 9.5.2).
+
+### 10.4 Receiving a Relay
+
+When an instance receives `POST relay`, it MUST check, in this order:
+
+1. The envelope is not larger than `max_envelope_size`.
+2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge.
+3. The envelope decodes strictly and follows the rules of Section 6.5.
+4. The recipient's host is the instance's own host, and the recipient account exists and is not
+   destroyed.
+5. The sender's host is not the instance's own host, and the federation policy allows it.
+6. `created_at` is within 300 seconds of the instance's clock, and the Mail ID is not burned on
+   this instance.
+7. The recipient has not blocked the sender's address or host.
+8. The instance fetches the sender's identity from the sender's host (`GET accounts/<sender>`),
+   and the envelope's signature is valid for that identity key. It MAY cache the identity for up to
+   300 seconds.
+
+Then it stores the `inbox` entry, if it does not hold the mail yet, and answers `201` with the Mail
+ID.
+
+Important boundary: the relay endpoint does not ask who is calling. Only the sender's own host
+can say which identity key signs for the sender, so an envelope that passes step 8 is genuine,
+whoever delivers it.
+
+## 11. Burn
+
+Burn removes a mail from every instance that holds it. The sender and the recipient can both burn
+a mail, and burning removes it for both.
+
+### 11.1 Burning a Mail
+
+1. The client signs a Burn Statement (Section 6.7) with its identity key. The `actor` is its own
+   address.
+2. It sends the statement with `POST burn` to its own instance.
+3. The instance checks that the request's account is the `actor`, that it holds the mail, that the
+   `actor` is the mail's sender or recipient, and that the statement's signature is valid for the
+   actor's identity key.
+4. The instance deletes every entry of the mail on this instance, in both folders, and records the
+   Mail ID as burned.
+5. If the other party's host is another host, the instance sends `POST relay/burn` with the
+   statement to that host and waits at most 15 seconds.
+6. It answers `200` with `{"relay": "done"}`, `{"relay": "failed"}`, or `{"relay": "none"}` when the
+   other party is local.
+
+When the relay fails, the client MAY send the same statement again later. Burn Statements do not
+expire, because burning twice changes nothing.
+
+### 11.2 Receiving a Burn
+
+When an instance receives `POST relay/burn`:
+
+1. The statement decodes strictly.
+2. If the instance does not hold the mail, it answers `200` and does nothing.
+3. The `actor` MUST be the mail's sender or recipient, and the actor's host MUST NOT be the
+   instance's own host.
+4. The instance fetches the actor's identity from the actor's host. The statement's signature MUST
+   be valid for that identity key.
+5. The instance deletes every entry of the mail and records the Mail ID as burned. It answers `200`.
+
+### 11.3 Burned Mail IDs
+
+- An instance MUST refuse to store an envelope whose Mail ID it burned (`410 burned`).
+- It MUST keep the record until the envelope's `created_at` is more than 300 seconds in the past.
+  After that, the time check of Section 10 rejects the envelope anyway, so the record can go.
+
+### 11.4 Limits
+
+- Burn removes copies on instances. It cannot remove a copy that a client has saved.
+- An instance that does not follow this section can keep its copy. The sender's client cannot
+  detect that.
+- A client MAY delete its own cached copy of a mail that its instance no longer lists. What it does
+  with mail the user chose to save is implementation-defined.
+
+## 12. Instance Policy
+
+### 12.1 Instance Descriptor
+
+Every instance MUST answer `GET instance` (Section 9.5.1). Clients SHOULD read it before they
+register, so that they can ask for an invite code when one is needed.
+
+### 12.2 Registration
+
+| Policy | Behavior |
+|---|---|
+| `open` | Anyone can register, with a proof of work |
+| `invite` | Registration needs a valid invite code, and a proof of work |
+| `closed` | The instance answers `403 registration_closed` |
+
+- An invite code is a string of 1 to 64 printable ASCII characters. How codes are created, how many
+  times each can be used, and when they expire are implementation-defined.
+- The invite code is part of the signed request body, so it cannot be swapped in transit.
+- An instance MAY reserve addresses (for example, `admin`). Destroyed addresses stay reserved
+  (Section 7.6). A reserved address answers `409 address_taken`.
+
+### 12.3 Federation
+
+| Policy | Behavior |
+|---|---|
+| `open` | Exchange mail and identity lookups with any host |
+| `allowlist` | Exchange them only with hosts on the operator's list |
+| `off` | Local delivery only |
+
+- The policy applies in both directions: relays out (Section 10.3), relays in (Section 10.4), burns,
+  and identity lookups for other hosts (Section 9.5.2).
+- A refused host gets `403 federation_refused`.
+- How the operator sets the allowlist is implementation-defined. The list itself is not published.
+
+### 12.4 Limits
+
+- `max_envelope_size` MUST be between 65536 and 786432 bytes. RECOMMENDED: 262144.
+- A sender's client SHOULD check the recipient instance's `max_envelope_size` before it sends.
+- Mailbox quotas and retention are implementation-defined. An instance with a retention period
+  MUST document it. A full mailbox answers `507 mailbox_full`.
+
+Design note: the ceiling of 786432 bytes fits in one row of Cloudflare D1, so every implementation
+can store any envelope that another accepts.
+
+## 13. Abuse Resistance
+
+### 13.1 Proof of Work
+
+Two requests need a proof of work: registration and mail submission. The same proof travels with a
+relayed mail. No other request needs one.
+
+```text
+h = SHA-256("shyake/v1/pow" ‖ challenge ‖ nonce)
+```
+
+- `nonce` is 16 bytes, chosen by the client, sent in the `Shyake-Pow` header (or the `pow` field
+  of a relay) as base64url.
+- The proof is valid when the first `pow_bits` bits of `h` are zero.
+- `challenge` for registration: the fingerprint of the new identity (32 bytes) followed by the
+  canonical address in ASCII.
+- `challenge` for mail: the Mail ID (32 bytes).
+
+Rules:
+
+- `pow_bits` is implementation-defined, between 16 and 28. RECOMMENDED: 22.
+- A client MAY refuse to work for an instance whose `pow_bits` is above 28.
+- An instance MUST check the proof before it verifies any signature or reads its storage.
+
+Design note: the challenge binds the proof to one request. A proof cannot be spent on a second
+request, and spending it again on the same request changes nothing (Section 9.4), so instances keep
+no record of used proofs.
+
+### 13.2 Time Window
+
+- Signed requests (Section 9.3) and envelope submissions and relays (Section 10) are accepted only
+  within 300 seconds of the instance's clock.
+- Clients SHOULD keep their clock synchronized. A client that gets `time_out_of_window` SHOULD tell
+  the user to check the clock.
+
+### 13.3 Blocks
+
+- An account can block an address or a whole host (Section 9.5.10).
+- Instances enforce blocks on local delivery and on relays. The sender gets `403 blocked`.
+- Blocks are stored on the recipient's instance and never sent to other instances.
+
+### 13.4 Rate Limits
+
+- An instance SHOULD limit requests per account, per client network address, and per remote host.
+  The limits are implementation-defined.
+- An instance over a limit answers `429 rate_limited` and SHOULD send a `Retry-After` header.
+- An instance MUST NOT log request bodies, and SHOULD NOT log addresses or client network
+  addresses beyond what its limits need. What it logs is implementation-defined and MUST be
+  documented.
 
 ## Appendix A. Randomart
 
