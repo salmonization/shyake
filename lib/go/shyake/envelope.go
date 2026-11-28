@@ -259,18 +259,24 @@ func (e *Envelope) Slot(role Role) *KeySlot {
 // key. It fails with ErrSlot when k is not the key the slot names or the slot
 // does not open. The caller should wipe the result after use.
 func (e *Envelope) OpenSlot(role Role, k *KEMKey) ([ContentKeySize]byte, error) {
-	var key [ContentKeySize]byte
 	slot := e.Slot(role)
 	if slot == nil {
-		return key, ErrInvalid
-	}
-	kid := k.KeyID()
-	if subtle.ConstantTimeCompare(kid[:], slot.KeyID[:]) != 1 {
-		return key, ErrSlot
+		return [ContentKeySize]byte{}, ErrInvalid
 	}
 	header, err := e.Header.Marshal()
 	if err != nil {
-		return key, err
+		return [ContentKeySize]byte{}, err
+	}
+	return openSlot(role, slot, k, header)
+}
+
+// openSlot is the slot opening of SPEC.md §5.4, with the encoded header as
+// AAD.
+func openSlot(role Role, slot *KeySlot, k *KEMKey, header []byte) ([ContentKeySize]byte, error) {
+	var key [ContentKeySize]byte
+	kid := k.KeyID()
+	if subtle.ConstantTimeCompare(kid[:], slot.KeyID[:]) != 1 {
+		return key, ErrSlot
 	}
 	ss := k.decapsulate(slot.Ciphertext[:])
 	wk := slotWrappingKey(ss[:], role, slot.KeyID, slot.Ciphertext[:])
@@ -291,14 +297,24 @@ func (e *Envelope) OpenContent(contentKey [ContentKeySize]byte) (*Content, error
 	if err != nil {
 		return nil, err
 	}
-	aead, _ := chacha20poly1305.New(contentKey[:])
-	var nonce [chacha20poly1305.NonceSize]byte
-	pt, err := aead.Open(nil, nonce[:], e.SealedContent, header)
+	pt, err := openContent(contentKey[:], header, e.SealedContent)
 	if err != nil {
-		return nil, ErrDecrypt
+		return nil, err
 	}
 	defer wipe(pt)
 	return ParseContent(pt)
+}
+
+// openContent decrypts sealed content (SPEC.md §5.5). The caller owns the
+// plaintext and should wipe it.
+func openContent(contentKey, header, sealed []byte) ([]byte, error) {
+	aead, _ := chacha20poly1305.New(contentKey)
+	var nonce [chacha20poly1305.NonceSize]byte
+	pt, err := aead.Open(nil, nonce[:], sealed, header)
+	if err != nil {
+		return nil, ErrDecrypt
+	}
+	return pt, nil
 }
 
 // Open opens the slot of the given role with k, then decrypts and decodes the

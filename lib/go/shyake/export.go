@@ -302,31 +302,48 @@ func sealExport(p *ExportPayload, passphrase string, log2n uint8, salt, nonce []
 // 1 of SPEC.md §14.3). It fails with ErrDecrypt for a wrong passphrase or a
 // changed container. Call Check on the result before using it.
 func OpenExport(b []byte, passphrase string) (*ExportPayload, error) {
-	r := reader{b: b}
-	r.magic("SHYX")
-	r.version()
-	log2n := r.u8("log2_n")
-	if r.err == nil && (log2n < MinLog2N || log2n > MaxLog2N) {
-		return nil, malformed(ReasonScryptCost, "log2_n")
-	}
-	salt := r.take(exportSaltSize, "salt")
-	nonce := r.take(chacha20poly1305.NonceSize, "nonce")
-	ct := r.var32("ciphertext")
-	if err := r.end(); err != nil {
+	c, err := parseExportContainer(b)
+	if err != nil {
 		return nil, err
 	}
-	key, err := exportKey(passphrase, salt, log2n)
+	key, err := exportKey(passphrase, c.salt, c.log2n)
 	if err != nil {
 		return nil, err
 	}
 	defer wipe(key)
 	aead, _ := chacha20poly1305.New(key)
-	pt, err := aead.Open(nil, nonce, ct, b[:exportHeaderSize])
+	pt, err := aead.Open(nil, c.nonce, c.ciphertext, b[:exportHeaderSize])
 	if err != nil {
 		return nil, ErrDecrypt
 	}
 	defer wipe(pt)
 	return ParseExportPayload(pt)
+}
+
+type exportContainer struct {
+	log2n       uint8
+	salt, nonce []byte
+	ciphertext  []byte
+}
+
+// parseExportContainer decodes the container strictly, before any key
+// derivation.
+func parseExportContainer(b []byte) (*exportContainer, error) {
+	r := reader{b: b}
+	r.magic("SHYX")
+	r.version()
+	c := &exportContainer{}
+	c.log2n = r.u8("log2_n")
+	if r.err == nil && (c.log2n < MinLog2N || c.log2n > MaxLog2N) {
+		return nil, malformed(ReasonScryptCost, "log2_n")
+	}
+	c.salt = r.take(exportSaltSize, "salt")
+	c.nonce = r.take(chacha20poly1305.NonceSize, "nonce")
+	c.ciphertext = r.var32("ciphertext")
+	if err := r.end(); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // exportKey is scrypt(NFC(passphrase), salt, N = 2^log2n, r = 8, p = 1,
