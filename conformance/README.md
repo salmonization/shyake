@@ -24,11 +24,11 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `endorsement.json` | §6.4, §7.2 | Key Endorsements, key IDs, the validity window |
 | `burn.json` | §6.7 | Burn Statements |
 | `replacement.json` | §6.8 | Identity Replacement Statements |
-| `export.json` | §14 | Account exports: container, payload, and the import checks of §14.3 steps 2 to 4 |
+| `export.json` | §14 | Account exports: container, payload with its ordering rules, and the import checks of §14.3 steps 2 to 4 |
 | `fingerprint.json` | §5.7, §8.5, §8.6 | Fingerprints, the display form, verification URIs |
 | `recovery_phrase.json` | §6.9 | Recovery phrases both ways, bad checksums, unknown words |
 | `randomart.json` | Appendix A | Randomart cells |
-| `request.json` | §9.3 | Request signing bytes and signatures |
+| `request.json` | §9.1, §9.3 | Request signing bytes, signatures, and the method and path rules |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
 
 ## Format
@@ -84,12 +84,18 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `padding_length` | Sealed Content whose length is not `padme(max(L, 1024))` |
 | `sealed_content_length` | An envelope whose `sealed_content` breaks the rule of §6.5 |
 | `not_after_before_not_before` | A Key Endorsement whose `not_after` is not greater than `not_before` |
+| `kem_key_check` | A Key Endorsement whose `kem_key` fails the FIPS 203 encapsulation key check (§6.4) |
 | `contact_state` | A contact state other than 1 and 2 |
 | `scrypt_cost` | An export `log2_n` outside 15 to 20 |
+| `kem_keys_empty` | An export payload without an encryption key (§14.2) |
+| `kem_keys_order` | `kem_keys` not in strictly decreasing order of `not_before` (§14.2) |
+| `contacts_order` | `contacts` not in strictly increasing order of `address`, a repeated address included (§14.2) |
+| `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
+| `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2) |
 | `unknown_word`, `bad_checksum`, `word_count` | Recovery phrase errors |
 
-When an input breaks more than one rule, `reason` names the first one a decoder meets when it reads
-fields in order. Vectors are built to break one rule where they can.
+Every invalid vector breaks exactly one rule, so an implementation that checks the rules in another
+order still gets the same reason.
 
 Other failures:
 
@@ -101,7 +107,15 @@ Other failures:
 | `content_malformed` | The content does not decrypt or does not decode (§17.1) |
 | `decrypt_failed` | An export does not decrypt: wrong passphrase or changed container |
 | `empty_passphrase` | An export passphrase that is empty |
-| `key_mismatch` | Import: a secret key does not belong to its public key, or the statements do not lead to the identity (§14.3) |
+| `key_mismatch` | Import: a secret key does not belong to its public key or is not in its canonical FIPS encoding, or the last statement does not introduce the identity (§14.3) |
+| `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, or a repeated fingerprint (§14.3 step 4, §8.4) |
+
+### Size
+
+`export.json` is the largest file, because every export holds full ML-DSA and ML-KEM keys. Each
+invalid export vector uses the smallest payload that breaks only its one rule: one encryption key,
+and no contacts or statements unless the rule needs them. The two limit vectors, 65 replaced keys
+and 65 statements, cannot be smaller: every entry has to decode, and a statement is about 9.9 KB.
 
 ## Fixed Randomness
 

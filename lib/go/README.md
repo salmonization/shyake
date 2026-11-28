@@ -13,8 +13,11 @@ Go 1.26 or later. No cgo.
 ```bash
 cd lib/go
 go vet ./...
+golangci-lint run ./...
 go test ./...
 ```
+
+golangci-lint must be built with Go 1.26 or later (v2.15.0 or later), or it refuses the module.
 
 `go test` runs the conformance vectors in `../../conformance/vectors`, checks that the vector
 files are what the generator makes, and runs the unit tests.
@@ -46,11 +49,11 @@ go test ./shyake -run TestVectorsUpToDate -update
 | SPEC.md | API |
 |---|---|
 | §4.1.1 | `Address`, `ParseAddress`, `CanonicalizeAddress`, `ParseHost`, `CanonicalizeHost` |
-| §5.4, §5.5, §6.5 | `Header`, `Envelope`, `SealEnvelope`, `ParseEnvelope`, `Verify`, `OpenSlot`, `OpenContent`, `Open` |
+| §5.4, §5.5, §6.5, §8.2 | `Header`, `Envelope`, `SealEnvelope`, `ParseEnvelope`, `Envelope.Verify`, `VerifiedEnvelope` with `OpenSlot`, `OpenContent`, `Open` |
 | §5.7 | `MailID`, `KeyID`, `Fingerprint`, `MailIDOf`, `KeyIDOf`, `FingerprintOf` |
 | §5.8 | `SigningKeyFromSeed` |
 | §6.2 | `EncodeBase64`, `DecodeBase64`, `EncodeHex`, `DecodeHex`, `ParseMailID`, ... |
-| §6.4 | `Endorsement`, `SignEndorsement`, `ParseEndorsement`, `Verify`, `ValidAt` |
+| §6.4, §8.3 | `Endorsement`, `SignEndorsement`, `ParseEndorsement`, `Endorsement.Verify`, `VerifiedEndorsement` with `ValidAt` |
 | §6.6 | `Content`, `ParseContent`, `Padme`, `PaddedLen`, `ValidPaddedLen` |
 | §6.7 | `BurnStatement`, `SignBurn`, `ParseBurnStatement` |
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
@@ -66,7 +69,8 @@ Keys: `SigningKey` (ML-DSA-87: `NewSigningKey`, `SigningKeyFromSeed`, `ParseSign
 
 Errors are values. Every strict decoding failure matches `ErrMalformed` and is a
 `*MalformedError` whose `Reason` is one of the names in `conformance/README.md`. Other failures
-are `ErrSignature`, `ErrValidity`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`, and `ErrInvalid`.
+are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`,
+`ErrChain`, and `ErrInvalid`.
 
 ## Design Notes
 
@@ -82,13 +86,20 @@ are `ErrSignature`, `ErrValidity`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`, an
   through an unexported `signer` interface, which `*SigningKey` implements with hedged signing.
   The deterministic signer that the conformance vectors need is defined in a `_test.go` file, so
   it is not part of any build except the tests.
-- **What the library does not do.** It does not look at clocks, fetch identities, or decide trust.
-  `Endorsement.ValidAt` takes the time as an argument. Section 8.2 checks run in the caller's
-  order: `ParseEnvelope`, `MailID`, the address check, `Verify`, then `Open`.
+- **Verification is a type.** `Envelope.Verify` returns a `*VerifiedEnvelope`, and only that type
+  opens a slot or decrypts content. `Endorsement.Verify` returns a `*VerifiedEndorsement`, and
+  `SealEnvelope` accepts encryption keys only in that form, valid at the envelope's `created_at`.
+  Both verified types hold their own copy, so a change to the decoded object afterwards does not
+  reach them. No exported function opens an unverified envelope or encrypts to a bare public key.
+- **What the library does not do.** It does not read clocks, fetch identities, or decide trust.
+  `ValidAt` takes the time as an argument. The caller runs the steps of Section 8.2 in order:
+  `ParseEnvelope`, `MailID`, the address check, `Verify`, then `Open` on the result.
 - **Secrets.** `Wipe` methods overwrite secret keys, and internal buffers of keys and plaintext
   are cleared after use. Go can copy memory behind the program's back, and circl keeps part of an
   ML-KEM key behind pointers that this package cannot reach, so this is best effort.
-- **Export import.** `OpenExport` decrypts and decodes (step 1 of §14.3). `ExportPayload.Check`
-  runs steps 2 to 4. It recomputes the ML-DSA public key from the secret key, checks the `tr` hash
-  inside it, and round-trips an encapsulation for each ML-KEM key. Step 5 needs the network and
-  belongs to the caller. See docs/SPEC-ISSUES.md for open questions on steps 3 and 4.
+- **Export import.** `OpenExport` decrypts and decodes (step 1 of §14.3), with the ordering rules
+  of §14.2. `ExportPayload.Check` runs steps 2 to 4. For step 2 it recomputes the ML-DSA public key
+  from the secret key, checks the `tr` hash inside it, requires both secret keys to be in their
+  canonical FIPS encoding, and round-trips an encapsulation for each ML-KEM key. Step 3 verifies
+  the current key's endorsement only. Step 4 checks the statement chain as §8.4 does, except the
+  first signature. Step 5 needs the network and belongs to the caller.
