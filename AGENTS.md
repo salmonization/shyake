@@ -106,8 +106,7 @@ Linux kernel coding style
 - Tabs, 8 columns wide. 80-column limit where sensible. No trailing whitespace.
 - K&R braces. Function opening braces go on the next line. Omit braces for single-statement
   bodies.
-- Comments: brief English phrases at the start of major blocks only. Multi-line `/* ... */`
-  blocks for file-format and protocol layouts.
+- Comments follow the Comments rules below. Use `/* ... */`.
 - Internal code uses short fixed-width aliases (`u8`, `u16`, `u32`, `u64`, `i8` ... `i64`,
   `usize`, `isize`, `f32`, `f64`, `uptr`), defined in an internal header. The public header keeps
   the `<stdint.h>` spellings.
@@ -124,17 +123,39 @@ Linux kernel coding style
 ### Go
 
 - Go 1.26+. No cgo. `gofmt` formatting, `go vet` clean.
-- Short purpose comments at block level. Doc comments on exported identifiers follow Go
-  convention.
+- Comments follow the Comments rules below. Every exported identifier has a doc comment, as Go
+  convention expects.
+- `golangci-lint run` is clean with the repository's [.golangci.yml](.golangci.yml).
 - Errors are values: return them, wrap with `%w`, compare with `errors.Is`.
 - Library packages never log. Servers log through the `*slog.Logger` they receive, and log the
   route pattern (`r.Pattern`), never paths, addresses, or bodies.
 
 ### TypeScript
 
-- 4-space indentation, 100-column limit, no trailing whitespace. Prettier with the repository's
-  `.prettierrc`.
-- Short purpose comments at block level, not per line.
+- [Google TypeScript Style](https://google.github.io/styleguide/tsguide.html), enforced with
+  [`gts`](https://github.com/google/gts): 2-space indentation, 80-column limit. The repository's
+  [.prettierrc](.prettierrc) is the `gts` Prettier configuration. Do not change it by hand.
+- Comments follow the Comments rules below.
+
+### Comments
+
+Code explains itself. A comment is allowed only for:
+
+- A doc comment on an exported identifier or a public C declaration: one or two sentences, with
+  the SPEC.md section it implements.
+- A rule from outside the code that the code cannot show: the protocol, a platform, or a
+  dependency. Name the source, for example `SPEC.md §6.5` or the library and version.
+
+Everything else is not allowed:
+
+- No comment that narrates what the code does.
+- No `TODO`, `FIXME`, `HACK`, or "temporary" comment. Fix the cause, or record the open question
+  in [docs/SPEC-ISSUES.md](docs/SPEC-ISSUES.md).
+- No comment that justifies a deviation from SPEC.md. A deviation is an issue, not a comment.
+- No copy of a SPEC.md layout or table. Refer to the section. The conformance vectors keep the
+  code correct, and a copy goes stale without failing.
+
+Where a rule can be checked by a linter or a test, it is, and the check is the authority.
 
 ### General
 
