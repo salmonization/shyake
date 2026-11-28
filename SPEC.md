@@ -24,6 +24,9 @@ person or an automated agent. `Instance` means a server that hosts accounts and 
 mail. `Operator` means the person or organization that runs an instance. `Account` means one
 address on one instance and the keys registered for it.
 
+`Mail` means one signed, encrypted message, carried in an envelope. This document uses it as a
+countable noun: a mail, two mails.
+
 ## 1. Problem Statement
 
 Shyake is a mail system. A user writes to another user by address, the way they would with email,
@@ -243,6 +246,27 @@ Fields:
     `shyake-salmon.workers.dev`, `127.0.0.1:8787`).
   - Case-insensitive. The canonical form is lowercase. The port is omitted when it is 443.
 
+Syntax of the canonical form (RFC 5234):
+
+```abnf
+address = local "@" host
+local   = 4*32( lc / DIGIT / "_" )
+host    = name [ ":" port ]
+name    = label *( "." label )
+label   = 1*63( lc / DIGIT / "-" )
+port    = %x31-39 0*4DIGIT
+lc      = %x61-7A
+```
+
+Rules the grammar does not express:
+
+- The whole address is at most 255 bytes.
+- `local` contains at least one letter.
+- A `label` does not start or end with `-`. A `name` has no trailing dot.
+- `port` is 1 to 65535 and is never `443`.
+- An IPv4 address in dotted decimal fits `name`. IPv6 literals are not supported.
+- Internationalized domain names use their ASCII (Punycode) form.
+
 The canonical text form is `local@host`. The system always carries the full canonical form. A
 client MAY let users type only `local` for an account on their own instance, but it MUST expand it
 before it builds an envelope or a request.
@@ -337,6 +361,7 @@ Fields:
   - REQUIRED. `text/plain` or `application/json` in this version.
 - `subject` (string, UTF-8)
   - At most 256 bytes. MAY be empty.
+  - MUST NOT contain control characters (U+0000 to U+001F, and U+007F).
 - `in_reply_to` (Mail ID or none)
   - The mail this mail answers. None for a mail that starts a thread.
 - `body` (string, UTF-8)
@@ -383,6 +408,8 @@ Fields:
 - `address` (Address)
 - `identity_key` (bytes)
 - `recovery_key` (bytes)
+- `replaced_keys` (list of bytes)
+  - Earlier identity keys of the contact, kept after a proven replacement (Section 8.4).
 - `state` (enum)
   - `tofu`: pinned on first contact, not verified.
   - `verified`: the user compared the fingerprint through a trusted channel (Section 8.6).
@@ -496,14 +523,18 @@ Rules:
 
 A key slot carries the content key `K` to one endorsed encryption key (Section 4.1.5).
 
-To create a slot for the encryption key `pk` with key ID `kid`:
+`role` is one byte: `0x01` for `recipient_slot` and `0x02` for `sender_slot`.
+
+To create a slot with role `role` for the encryption key `pk` with key ID `kid`:
 
 1. `(ct, ss) = ML-KEM-1024.Encaps(pk)`
-2. `wk = HKDF-SHA-256(ikm = ss, salt = empty, info = "shyake/v1/key-slot" ‖ kid ‖ ct, L = 32)`
+2. `wk = HKDF-SHA-256(ikm = ss, salt = empty, info = "shyake/v1/key-slot" ‖ role ‖ kid ‖ ct,
+   L = 32)`
 3. `wrapped_key = ChaCha20-Poly1305.Seal(key = wk, nonce = 12 zero bytes, aad = header, pt = K)`
 4. The slot is `(kid, ct, wrapped_key)`. `wrapped_key` is 48 bytes.
 
-To open a slot with the secret key `sk` that belongs to `kid`:
+To open a slot with the secret key `sk` that belongs to `kid`, with the `role` of the slot's
+position in the envelope:
 
 1. `ss = ML-KEM-1024.Decaps(sk, ct)`
 2. Derive `wk` as above.
@@ -673,8 +704,8 @@ Rules:
 - The header, encoded exactly as above, is the `aad` for both key slots (Section 5.4) and for the
   sealed content (Section 5.5).
 - For a mail to oneself, both slots are made for the same key, with two separate encapsulations.
-- The length of `sealed_content` MUST be a padded size from Section 6.6 plus 16 bytes. An instance
-  MUST reject an envelope that breaks this rule.
+- Let `P` be the length of `sealed_content` minus 16. `P` MUST satisfy `P >= 1024` and
+  `padme(P) == P` (Section 6.6). An instance MUST reject an envelope that breaks this rule.
 - The envelope's total size MUST NOT exceed the recipient instance's `max_envelope_size` (Section
   4.1.10).
 
@@ -686,10 +717,14 @@ The plaintext that `sealed_content` encrypts:
 |---|---|---|
 | `version` | `u8` | `1` |
 | `content_type` | `ascii8` | `text/plain` or `application/json` |
-| `subject` | `text16` | At most 256 bytes |
+| `subject` | `text16` | At most 256 bytes, no control characters |
 | `in_reply_to` | `optional<bytes[32]>` | Mail ID of the answered mail |
 | `body` | `text32` | |
 | `padding` | remaining bytes | All zero |
+
+Subject:
+
+- A decoder MUST reject a `subject` that contains a control character (Section 4.1.6).
 
 Content type:
 
@@ -817,8 +852,11 @@ Rules:
   it (Section 9). The instance then publishes the new endorsement in place of the old one.
 - A client SHOULD rotate in the background, without asking the user. Rotation does not change the
   identity, so contacts see no alert.
-- An instance MUST publish exactly one endorsement per account: the most recently uploaded one
-  whose validity period has not ended.
+- An instance stores one endorsement per account. It MUST replace the stored one only with an
+  endorsement whose `not_before` is greater. An upload with an equal or smaller `not_before`
+  changes nothing, so the result does not depend on the order in which uploads arrive.
+- A client SHOULD set `not_after` to `not_before + rotation_interval + 14 days`, not to the
+  maximum. Rotation does not revoke the old key before its `not_after` (Section 18).
 
 Sending to an encryption key:
 
@@ -947,14 +985,20 @@ Before a client shows any part of a mail, it MUST do all of the following, in th
 3. Check that the client's own address is the `recipient`, or the `sender` for a sent mail.
 4. Get the sender's identity key: the pinned one if the sender is a contact, otherwise fetch it and
    pin it (Section 8.1). If a fetched identity differs from the pinned one, apply Section 8.4.
-5. Verify the envelope signature with that identity key (Section 5.6).
+5. Verify the envelope signature with that identity key (Section 5.6). If it fails, the client MAY
+   try the contact's `replaced_keys`. A mail that verifies only with a replaced key is
+   `signed_by_replaced_key` (Section 8.4).
 6. Open the key slot for the client: `recipient_slot` for received mail, `sender_slot` for sent
    mail (Section 5.4).
 7. Decrypt `sealed_content` (Section 5.5) and decode it strictly, padding and content type included
    (Section 6.6).
 
 If any step fails, the client MUST NOT show the subject, the body, or the reply reference. It MUST
-show that the mail failed verification and SHOULD say which step failed.
+show that the mail failed verification and SHOULD say which step failed. The one exception is a mail
+that is `signed_by_replaced_key`, which the client MAY show with that mark (Section 8.4).
+
+A client that never pinned an earlier identity of the sender cannot verify mail signed with it. It
+reports `signature_invalid`.
 
 Important boundary: an instance verifies the signature too (Section 10), but a client MUST NOT rely
 on that. Step 5 is what protects the user from a malicious instance.
@@ -977,15 +1021,22 @@ MUST check the Identity Replacement Statements that the instance publishes (Sect
 
 Replacement proven by the recovery key:
 
-- The statements form a valid chain when the first one names the pinned fingerprint and is signed
-  by the pinned recovery key, each later one names the fingerprint that the one before it
-  introduced and is signed by that one's new recovery key, and the last one introduces the fetched
+- The client starts at the statement whose `old_fingerprint` is the pinned fingerprint, and
+  ignores the statements before it. The chain from there is valid when all of these hold:
+  1. Every statement's `address` is the contact's address.
+  2. The first statement is signed by the pinned recovery key.
+  3. Each later statement names the fingerprint that the one before it introduced, and is signed
+     by that one's `new_recovery_key`.
+  4. No fingerprint appears twice in the chain.
+  5. The last statement introduces the fetched identity.
+- A client MUST reject a list of more than 64 statements. An instance MUST NOT accept a 65th
+  replacement for an account.
+- If the chain is valid, the client MUST accept the new identity, keep the contact's state, add the
+  replaced identity keys to `replaced_keys`, and tell the user that the contact replaced its
   identity.
-- If the chain is valid, the client MUST accept the new identity, keep the contact's state, and
-  tell the user that the contact replaced its identity.
 - After that, the client MUST NOT show mail signed by a replaced identity key, which it had not
-  verified before, as verified mail from the contact. It MAY show such mail marked as signed by a
-  replaced key. Whoever stole the old key could have signed it.
+  verified before, as verified mail from the contact. It MAY show such mail marked as
+  `signed_by_replaced_key`. Whoever stole the old key could have signed it.
 
 Replacement not proven:
 
@@ -1064,6 +1115,11 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   `=`, and `&`. Clients MUST send paths unencoded. An instance MUST use the raw request target it
   received, without decoding or normalizing it.
 - An instance MUST answer `421 wrong_host` to a request whose host is not the host it serves.
+- Every `2xx` response has a JSON object as its body. An endpoint with nothing to return answers
+  `{}`.
+- An instance SHOULD reject a request body larger than the request needs: for `POST mail` and
+  `POST relay`, `ceil(max_envelope_size × 4 / 3) + 4096` bytes, and 65536 bytes for any other
+  request. It answers `413 envelope_too_large` or `400 bad_request`.
 
 ### 9.2 Errors
 
@@ -1124,11 +1180,14 @@ The signature is over these bytes, encoded by the rules of Section 6.1, with the
 |---|---|---|
 | `method` | `ascii8` | For example `POST` |
 | `host` | `ascii8` | The canonical host of the instance |
-| `path` | `text16` | The path after the base URL, query string included, as sent |
+| `path` | `text16` | The request target after the base URL, with no leading `/`, as sent |
 | `address` | `address` | Same as `Shyake-Address` |
 | `key` | `u8` | `1` for `identity`, `2` for `recovery` |
 | `time` | `u64` | Same as `Shyake-Time` |
 | `body_hash` | `bytes[32]` | SHA-256 of the exact body bytes, or of the empty string |
+
+Example: for `GET https://eee.coffee/_shyake/v1/mail?folder=inbox&limit=50`, `path` is
+`mail?folder=inbox&limit=50`.
 
 An instance MUST verify the following. When the request needs a proof of work, the instance checks
 that first (Section 13.1).
@@ -1161,7 +1220,7 @@ Public endpoints need no signature:
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `instance` | The Instance Descriptor (Section 4.1.10) |
-| `GET` | `accounts/<address>` | The identity of an address |
+| `GET` | `accounts/<address>` | The identity of a local address. Another host needs a signature |
 
 Account endpoints. "Identity" and "recovery" name the key that signs. "PoW" means the request needs
 a proof of work (Section 13.1).
@@ -1215,9 +1274,13 @@ Answers the identity of the address:
   an account that never replaced its identity.
 - `instance` is the Instance Descriptor of the address's instance, so that a sender learns the
   recipient's `max_envelope_size` and `pow_bits` with the same request.
-- When the address belongs to another host, the instance MUST fetch the answer from that host and
-  return it unchanged, if its federation policy allows that host. It MAY cache the answer for up to
-  300 seconds. A client MAY also ask the other host directly.
+- `replacements` has at most 64 entries (Section 8.4).
+- When the address belongs to another host, the request MUST be signed by a local account's
+  identity key (Section 9.3). An unsigned request for another host answers `401 auth_failed`. The
+  instance then fetches the answer from that host and returns it unchanged, if its federation
+  policy allows that host and Section 10.5 allows the connection. It MAY cache the answer for up to
+  300 seconds.
+- A client MAY also ask the other host directly.
 - The answer is not trusted. A client verifies it as Section 8 says.
 - Errors: `account_not_found`, `account_destroyed`, `federation_refused`, `identity_unavailable`.
 
@@ -1232,9 +1295,11 @@ Registers an account. `Shyake-Address` is the new address. The signature is chec
 
 - `invite` is present only when the instance's registration policy is `invite`.
 - The PoW challenge is the fingerprint of the new identity followed by the address (Section 13.1).
-- The instance MUST verify the endorsement with the identity key and check its validity period.
-- Answers `201` with an empty object. When the address is already registered with the same
-  identity, the instance answers `201` again without checking the invite code a second time.
+- The instance MUST verify the endorsement with the identity key and check it as Section 9.5.4
+  says.
+- Answers `201` with `{}`. When the address is already registered with an identity of the same
+  fingerprint, the instance answers `201` again, changes nothing, and does not check the invite code
+  a second time.
 - Errors: `address_invalid`, `address_taken`, `registration_closed`, `invite_required`,
   `invite_invalid`, `pow_invalid`, `malformed_object`.
 
@@ -1244,9 +1309,11 @@ Registers an account. `Shyake-Address` is the new address. The signature is chec
 {"endorsement": "<b64>"}
 ```
 
-- The instance MUST verify the endorsement with the account's identity key. It MUST reject one whose
-  `not_after` has passed, or whose validity period is longer than `max_validity` (Section 7.2).
-- The instance then publishes it as Section 7.2 says. Answers `200`.
+- The instance MUST verify the endorsement with the account's identity key. It MUST reject one
+  whose `not_after` has passed, whose `not_before` is more than 300 seconds in the future, or whose
+  validity period is longer than `max_validity` (Section 7.2).
+- The instance then stores it as Section 7.2 says. Answers `200` with `{}`.
+- Errors: `malformed_object`, `time_out_of_window`, `auth_failed`.
 
 #### 9.5.5 `POST accounts/<address>/replacement`
 
@@ -1259,11 +1326,13 @@ Signed with the account's current recovery key.
 - The instance MUST check that the statement's `address` is the account, its `old_fingerprint` is
   the current fingerprint, and its signature is valid for the current recovery key.
 - It MUST verify the endorsement with the statement's `new_identity_key`.
-- It then applies Section 7.5. Answers `200`.
+- It MUST refuse a 65th statement for the account (`400 bad_request`).
+- It then applies Section 7.5. Answers `200` with `{}`.
 
 #### 9.5.6 `DELETE accounts/<address>`
 
-Signed with the account's recovery key. Destroys the account as Section 7.6 says. Answers `200`.
+Signed with the account's recovery key. Destroys the account as Section 7.6 says. Answers `200`
+with `{}`.
 
 #### 9.5.7 `POST mail`
 
@@ -1296,6 +1365,10 @@ Lists mailbox entries, oldest first.
 
 - `size` is the envelope's size in bytes.
 - `cursor` is opaque to the client. Passing it as `after` lists only newer entries.
+- `cursor` consists only of the characters `A-Z a-z 0-9 . _ ~ -`, and is at most 128 characters.
+- Cursors are monotonic. A cursor stays valid when the mail it points at is burned.
+- When `entries` is empty, `cursor` is the `after` that the client sent, or a cursor for the end of
+  the list when the client sent none. It is never empty.
 - An entry lists only what the envelope header already shows. To read a mail, the client fetches
   the envelope.
 
@@ -1315,7 +1388,8 @@ lets the client check that the instance returned the right one.
 - `<target>` is a canonical address (`flat_white@shyake-latte.workers.dev`) or a canonical host
   (`shyake-latte.workers.dev`).
 - `GET blocks` answers `{"blocks": ["<target>", "..."]}`.
-- `PUT` and `DELETE` answer `200` and are idempotent.
+- `PUT` and `DELETE` answer `200` with `{}` and are idempotent. A target that is neither a canonical
+  address nor a canonical host answers `400 address_invalid`.
 
 #### 9.5.11 `POST relay` and `POST relay/burn`
 
@@ -1337,7 +1411,7 @@ When an account submits an envelope (`POST mail`), its instance MUST check, in t
 
 1. The envelope is not larger than the instance's `max_envelope_size`.
 2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge. The Mail ID is
-   the SHA-256 of the envelope bytes, so this needs no decoding.
+   the SHA-256 of the envelope bytes, so this needs no decoding of the envelope itself.
 3. The request is signed by the account's identity key (Section 9.3).
 4. The envelope decodes strictly and follows the rules of Section 6.5, padding length included.
 5. The envelope's `sender` is the account.
@@ -1408,6 +1482,21 @@ Important boundary: the relay endpoint does not ask who is calling. Only the sen
 can say which identity key signs for the sender, so an envelope that passes step 8 is genuine,
 whoever delivers it.
 
+### 10.5 Outbound Requests
+
+An instance connects to other hosts for relays, relayed burns, and identity lookups. Those hosts
+come from addresses that anyone can write. An instance MUST therefore:
+
+- Resolve the host before it connects, and refuse it when any resolved address is a loopback,
+  private, link-local, unique local, multicast, unspecified, or otherwise reserved address.
+- Connect only to an address it checked, so that a second resolution cannot lead elsewhere.
+- Not follow HTTP redirects.
+- Use HTTPS, on port 443 or on the port in the address.
+
+A refused host gets `403 federation_refused`. An instance MAY allow reserved addresses by an
+explicit setting for development. An implementation whose platform cannot reach private networks
+MAY rely on the platform for the first two rules, and MUST document that it does.
+
 ## 11. Burn
 
 Burn removes a mail from every instance that holds it. The sender and the recipient can both burn
@@ -1418,36 +1507,46 @@ a mail, and burning removes it for both.
 1. The client signs a Burn Statement (Section 6.7) with its identity key. The `actor` is its own
    address.
 2. It sends the statement with `POST burn` to its own instance.
-3. The instance checks that the request's account is the `actor`, that it holds the mail, that the
-   `actor` is the mail's sender or recipient, and that the statement's signature is valid for the
-   actor's identity key.
-4. The instance deletes every entry of the mail on this instance, in both folders, and records the
-   Mail ID as burned.
-5. If the other party's host is another host, the instance sends `POST relay/burn` with the
-   statement to that host and waits at most 15 seconds.
-6. It answers `200` with `{"relay": "done"}`, `{"relay": "failed"}`, or `{"relay": "none"}` when the
+3. The instance MUST check that the request's account is the `actor`, and that the statement's
+   signature is valid for the actor's identity key.
+4. If the instance holds the mail, it MUST check that the `actor` is the mail's sender or
+   recipient. It then deletes every entry of the mail on this instance, in both folders, and keeps a
+   burn record (Section 11.3).
+5. If it does not hold the mail but keeps a burn record for the Mail ID, it MUST check that the
+   `actor` is the sender or the recipient in the record, and goes on to step 6. Otherwise it answers
+   `404 mail_not_found`.
+6. If the other party's host is another host, the instance sends `POST relay/burn` with the
+   statement to that host and waits at most 15 seconds. It marks the record as relayed when that
+   host answers `2xx`.
+7. It answers `200` with `{"relay": "done"}`, `{"relay": "failed"}`, or `{"relay": "none"}` when the
    other party is local.
 
-When the relay fails, the client MAY send the same statement again later. Burn Statements do not
-expire, because burning twice changes nothing.
+When the relay fails, the client MAY send the same statement with `POST burn` again later. The
+instance relays it again from its burn record. Burn Statements do not expire, because burning twice
+changes nothing.
 
 ### 11.2 Receiving a Burn
 
-When an instance receives `POST relay/burn`:
+When an instance receives `POST relay/burn`, it MUST:
 
-1. The statement decodes strictly.
-2. If the instance does not hold the mail, it answers `200` and does nothing.
-3. The `actor` MUST be the mail's sender or recipient, and the actor's host MUST NOT be the
+1. Decode the statement strictly.
+2. If it does not hold the mail, answer `200` with `{}` and do nothing more.
+3. Check that the `actor` is the mail's sender or recipient, and that the actor's host is not the
    instance's own host.
-4. The instance fetches the actor's identity from the actor's host. The statement's signature MUST
-   be valid for that identity key.
-5. The instance deletes every entry of the mail and records the Mail ID as burned. It answers `200`.
+4. Fetch the actor's identity from the actor's host (Section 10.5), and check that the statement's
+   signature is valid for that identity key.
+5. Delete every entry of the mail, keep a burn record, and answer `200` with `{}`.
 
-### 11.3 Burned Mail IDs
+### 11.3 Burn Records
 
-- An instance MUST refuse to store an envelope whose Mail ID it burned (`410 burned`).
-- It MUST keep the record until the envelope's `created_at` is more than 300 seconds in the past.
-  After that, the time check of Section 10 rejects the envelope anyway, so the record can go.
+- When an instance burns a mail, it keeps a burn record: the Mail ID, the sender and recipient
+  addresses, and the envelope's `created_at`. When the other party is on another host, the record
+  also holds the Burn Statement and whether its relay succeeded.
+- An instance MUST refuse to store an envelope whose Mail ID has a burn record (`410 burned`).
+- It MUST keep the record at least until the envelope's `created_at` is more than 300 seconds in the
+  past. After that, the time check of Section 10 rejects the envelope anyway.
+- It SHOULD keep a record whose relay has not succeeded for 7 days, so that the client can retry
+  (Section 11.1). After that it MAY drop the record.
 
 ### 11.4 Limits
 
@@ -1514,7 +1613,9 @@ h = SHA-256("shyake/v1/pow" ‖ challenge ‖ nonce)
 
 - `nonce` is 16 bytes, chosen by the client, sent in the `Shyake-Pow` header (or the `pow` field
   of a relay) as base64url.
-- The proof is valid when the first `pow_bits` bits of `h` are zero.
+- The proof is valid when the first `pow_bits` bits of `h` are zero, counting from the most
+  significant bit of `h[0]`.
+- The decoded nonce MUST be exactly 16 bytes.
 - `challenge` for registration: the fingerprint of the new identity (32 bytes) followed by the
   canonical address in ASCII.
 - `challenge` for mail: the Mail ID (32 bytes).
@@ -1577,6 +1678,9 @@ ciphertext = ChaCha20-Poly1305.Seal(key, nonce, aad = header, pt = payload)
 
 - `passphrase` is the UTF-8 encoding of the passphrase in Unicode Normalization Form C. It MUST NOT
   be empty.
+- scrypt with `r = 8` needs `1024 × N` bytes of memory: 32 MiB at `log2_n = 15`, 128 MiB at 17,
+  and 1 GiB at 20. A client on a small device SHOULD write a lower value. Every client MUST be able
+  to import every value from 15 to 20.
 - A client MUST NOT write an export without encryption.
 
 ### 14.2 Payload
@@ -1607,6 +1711,7 @@ Each `contact_entry`:
 | `address` | `address` | |
 | `identity_key` | `bytes[2592]` | |
 | `recovery_key` | `bytes[2592]` | |
+| `replaced_keys` | `list16<bytes[2592]>` | Earlier identity keys, oldest first |
 | `state` | `u8` | `1` for `tofu`, `2` for `verified` |
 | `first_seen` | `u64` | |
 
@@ -1620,7 +1725,9 @@ A client that imports an export MUST:
 2. Check that `identity_secret` belongs to `identity_key`, and that each `kem_secret` belongs to the
    key in its endorsement.
 3. Verify each endorsement with `identity_key`.
-4. Fetch the account's published identity (Section 9.5.2) and run the self-monitoring check
+4. Decode each of `statements` strictly. Check that each one names the fingerprint that the one
+   before it introduced, and that the last one introduces `identity_key` and `recovery_key`.
+5. Fetch the account's published identity (Section 9.5.2) and run the self-monitoring check
    (Section 7.7) before it sends anything.
 
 If any step fails, the client MUST reject the whole export.
@@ -1629,7 +1736,7 @@ If any step fails, the client MUST reject the whole export.
 
 - An account MUST be active on one client at a time. Two clients that rotate encryption keys for the
   same account would replace each other's endorsements.
-- A client SHOULD warn the user, when it exports, that the old client has to stop using the
+- A client SHOULD warn the user, when it exports, that the old client needs to stop using the
   account once the new one imports it.
 
 ### 14.5 Moving to Another Instance
@@ -1658,6 +1765,8 @@ A conforming client MUST:
 - Run self-monitoring as Section 7.7 says.
 - Never send contact records to an instance (Section 4.1.9).
 - Show fingerprints in the display form of Section 8.5.
+- Escape control characters, including terminal escape sequences, in text from other users before
+  it shows that text (Section 18).
 
 ### 15.2 Functions
 
@@ -1711,13 +1820,14 @@ A conforming instance MUST:
 - Treat every request as idempotent and keep no replay records (Section 9.4).
 - Check submissions and relays in the order of Section 10.1 and Section 10.4.
 - Relay synchronously and never queue (Section 10.3).
-- Burn as Section 11 says, and keep burned Mail IDs as Section 11.3 says.
+- Burn as Section 11 says, and keep burn records as Section 11.3 says.
 - Publish exactly one endorsement per account (Section 7.2), and every Identity Replacement
   Statement (Section 7.5).
 - Keep destroyed addresses reserved (Section 7.6).
 - Enforce its registration and federation policy (Section 12) and its blocks (Section 13.3).
 - Store envelopes byte for byte and never change them.
 - Never log request bodies (Section 13.4).
+- Guard its outbound requests as Section 10.5 says.
 
 ### 16.2 Implementation-Defined
 
@@ -1744,6 +1854,7 @@ Implementations SHOULD name failures with these codes, so that tools and logs ag
 | `not_addressed_to_me` | 3 | The client's address is neither recipient nor sender |
 | `identity_changed` | 4 | The sender's identity differs from the pinned one, with no valid chain |
 | `signature_invalid` | 5 | The envelope signature does not verify |
+| `signed_by_replaced_key` | 5 | The signature verifies only with a replaced identity key (Section 8.4) |
 | `slot_unopenable` | 6 | No own key matches the slot, or the slot does not open |
 | `content_malformed` | 7 | The content does not decrypt or does not decode strictly |
 
@@ -1791,6 +1902,16 @@ result for mail on an instance after retirement, unless the client stored the ma
   enter it only on a device they trust. A client SHOULD offer a new phrase after each use (Section
   7.5). An operator who shares one recovery key across many accounts makes that phrase a single
   point of failure for all of them.
+- **Shared recovery keys.** `GET accounts` publishes each account's recovery key. Anyone can
+  therefore link accounts that share one recovery key to one controller.
+- **Rotation is not revocation.** An endorsement stays valid until its `not_after`. A malicious
+  instance can keep serving an old endorsement to senders while it shows the new one to the
+  account's own client. A user who rotates because a secret key may have leaked stays exposed to
+  that instance until the old `not_after`. Short validity periods (Section 7.2) limit this.
+- **Untrusted text.** Subjects and bodies come from other users. Clients MUST escape control
+  characters, including terminal escape sequences, before they show them.
+- **Outbound requests.** Addresses name hosts that instances connect to. Section 10.5 keeps
+  instances from being turned against private networks or used as open proxies.
 - **Export passphrase.** An export is as strong as its passphrase. Clients SHOULD refuse weak
   passphrases.
 - **Clocks.** Request signatures, endorsements, and envelopes depend on reasonably correct clocks.
@@ -1839,7 +1960,9 @@ for these vectors. Production code MUST NOT use it.
 ### 19.2 Client Conformance
 
 - Each failure of Section 17.1, from a crafted envelope.
-- Identity changes with a valid chain, a broken chain, and no chain (Section 8.4).
+- Identity changes with a valid chain, a broken chain, a chain with a wrong address, a loop, more
+  than 64 statements, and no chain (Section 8.4).
+- Old mail signed by a replaced key, reported as `signed_by_replaced_key`.
 - Rotation, and retirement with mail still unprocessed and with all mail processed (Section 7.3).
 - Saved mail stays readable after retirement (Section 7.4).
 - Self-monitoring alerts on a foreign endorsement and a foreign statement (Section 7.7).
@@ -1851,9 +1974,11 @@ for these vectors. Production code MUST NOT use it.
 - Checks of Section 10.1 in order, one failing case each.
 - Idempotency: every request sent twice gives the same state.
 - Time window edges at ±300 seconds.
-- Burned Mail IDs refused, and released after the window.
+- Burn records: envelopes refused, records released after the window, and a failed burn relay
+  retried with the same statement.
 - Registration policies and invite codes.
 - `wrong_host` for a request to another host name.
+- Outbound requests refused for reserved addresses and redirects (Section 10.5).
 
 ### 19.4 Federation Conformance
 
