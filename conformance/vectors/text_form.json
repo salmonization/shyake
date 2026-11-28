@@ -1,0 +1,139 @@
+{
+  "topic": "text_form",
+  "spec": "SPEC.md §6.2",
+  "description": "Text forms. base64url is RFC 4648 Section 5 without padding. hex is lowercase. A hex vector with a length gives the byte length the decoder expects.",
+  "source": "Written by hand.",
+  "base64url_valid": [
+    {
+      "name": "empty",
+      "description": "Empty input.",
+      "text": "",
+      "bytes": ""
+    },
+    {
+      "name": "one_byte",
+      "description": "One byte.",
+      "text": "AA",
+      "bytes": "00"
+    },
+    {
+      "name": "two_bytes",
+      "description": "Two bytes.",
+      "text": "AAE",
+      "bytes": "0001"
+    },
+    {
+      "name": "three_bytes",
+      "description": "Three bytes, no partial group.",
+      "text": "AQID",
+      "bytes": "010203"
+    },
+    {
+      "name": "url_alphabet",
+      "description": "The characters - and _.",
+      "text": "-_8",
+      "bytes": "fbff"
+    },
+    {
+      "name": "letter",
+      "description": "One byte with zero trailing bits.",
+      "text": "Zg",
+      "bytes": "66"
+    }
+  ],
+  "base64url_invalid": [
+    {
+      "name": "padding",
+      "description": "Padding characters.",
+      "text": "AA=="
+    },
+    {
+      "name": "padding_one",
+      "description": "One padding character.",
+      "text": "AAE="
+    },
+    {
+      "name": "std_alphabet_plus",
+      "description": "The standard alphabet's +.",
+      "text": "+_8"
+    },
+    {
+      "name": "std_alphabet_slash",
+      "description": "The standard alphabet's /.",
+      "text": "-/8"
+    },
+    {
+      "name": "one_char",
+      "description": "A length of 1 mod 4 cannot occur.",
+      "text": "A"
+    },
+    {
+      "name": "newline",
+      "description": "A line break.",
+      "text": "AA\nAA"
+    },
+    {
+      "name": "space",
+      "description": "A space.",
+      "text": "AA AA"
+    }
+  ],
+  "hex_valid": [
+    {
+      "name": "bytes",
+      "description": "Two bytes.",
+      "text": "00ff",
+      "bytes": "00ff"
+    },
+    {
+      "name": "digits",
+      "description": "Every digit.",
+      "text": "0123456789abcdef",
+      "bytes": "0123456789abcdef"
+    }
+  ],
+  "hex_invalid": [
+    {
+      "name": "uppercase",
+      "description": "Uppercase digits.",
+      "text": "00FF",
+      "length": 2
+    },
+    {
+      "name": "mixed_case",
+      "description": "One uppercase digit.",
+      "text": "00fF",
+      "length": 2
+    },
+    {
+      "name": "not_hex",
+      "description": "A character outside the alphabet.",
+      "text": "0g",
+      "length": 1
+    },
+    {
+      "name": "odd",
+      "description": "An odd number of digits.",
+      "text": "0ff",
+      "length": 2
+    },
+    {
+      "name": "short",
+      "description": "Fewer bytes than expected.",
+      "text": "00ff",
+      "length": 3
+    },
+    {
+      "name": "long",
+      "description": "More bytes than expected.",
+      "text": "00ff00",
+      "length": 2
+    },
+    {
+      "name": "prefix",
+      "description": "A 0x prefix.",
+      "text": "0x00ff",
+      "length": 3
+    }
+  ]
+}

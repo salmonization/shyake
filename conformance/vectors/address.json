@@ -1,0 +1,285 @@
+{
+  "topic": "address",
+  "spec": "SPEC.md §4.1.1, §4.2, §6.1",
+  "description": "Address syntax. valid: canonical addresses, accepted as they are. noncanonical: rejected by a strict decoder, but canonicalize (lowercase, drop port 443) to the canonical form given. invalid: rejected, before and after canonicalization. host_valid and host_invalid do the same for a bare host (block targets, request host).",
+  "source": "Written by hand.",
+  "valid": [
+    {
+      "name": "salmon",
+      "description": "An ordinary address.",
+      "input": "salmon@eee.coffee",
+      "canonical": "salmon@eee.coffee"
+    },
+    {
+      "name": "flat_white",
+      "description": "Underscore in local, hyphen and three labels in host.",
+      "input": "flat_white@shyake-latte.workers.dev",
+      "canonical": "flat_white@shyake-latte.workers.dev"
+    },
+    {
+      "name": "ipv4_port",
+      "description": "A dotted IPv4 address with a port.",
+      "input": "salmon@127.0.0.1:8787",
+      "canonical": "salmon@127.0.0.1:8787"
+    },
+    {
+      "name": "single_label",
+      "description": "A host of one label.",
+      "input": "a1b2@localhost",
+      "canonical": "a1b2@localhost"
+    },
+    {
+      "name": "local_min",
+      "description": "Local part of 4 characters with one letter.",
+      "input": "000a@eee.coffee",
+      "canonical": "000a@eee.coffee"
+    },
+    {
+      "name": "local_max",
+      "description": "Local part of 32 characters.",
+      "input": "abcdefghijklmnopqrstuvwxyz012345@eee.coffee",
+      "canonical": "abcdefghijklmnopqrstuvwxyz012345@eee.coffee"
+    },
+    {
+      "name": "port_1",
+      "description": "Port 1.",
+      "input": "salmon@eee.coffee:1",
+      "canonical": "salmon@eee.coffee:1"
+    },
+    {
+      "name": "port_65535",
+      "description": "Port 65535.",
+      "input": "salmon@eee.coffee:65535",
+      "canonical": "salmon@eee.coffee:65535"
+    },
+    {
+      "name": "port_4430",
+      "description": "A port that starts like 443.",
+      "input": "salmon@eee.coffee:4430",
+      "canonical": "salmon@eee.coffee:4430"
+    },
+    {
+      "name": "label_63",
+      "description": "A label of 63 characters.",
+      "input": "salmon@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.coffee",
+      "canonical": "salmon@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.coffee"
+    },
+    {
+      "name": "max_length",
+      "description": "An address of exactly 255 bytes.",
+      "input": "abcdefghijklmnopqrstuvwxyz012345@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "canonical": "abcdefghijklmnopqrstuvwxyz012345@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "name": "punycode",
+      "description": "An internationalized domain name in Punycode.",
+      "input": "salmon@xn--bcher-kva.example",
+      "canonical": "salmon@xn--bcher-kva.example"
+    },
+    {
+      "name": "underscore_start",
+      "description": "Local part may start with an underscore.",
+      "input": "_salmon_@eee.coffee",
+      "canonical": "_salmon_@eee.coffee"
+    }
+  ],
+  "noncanonical": [
+    {
+      "name": "uppercase",
+      "description": "Uppercase letters.",
+      "input": "Salmon@EEE.Coffee",
+      "canonical": "salmon@eee.coffee"
+    },
+    {
+      "name": "port_443",
+      "description": "The default port is written.",
+      "input": "salmon@eee.coffee:443",
+      "canonical": "salmon@eee.coffee"
+    },
+    {
+      "name": "uppercase_port_443",
+      "description": "Both.",
+      "input": "FLAT_WHITE@SHYAKE-LATTE.WORKERS.DEV:443",
+      "canonical": "flat_white@shyake-latte.workers.dev"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "local_short",
+      "description": "Local part of 3 characters.",
+      "input": "sal@eee.coffee"
+    },
+    {
+      "name": "local_long",
+      "description": "Local part of 33 characters.",
+      "input": "abcdefghijklmnopqrstuvwxyz012345x@eee.coffee"
+    },
+    {
+      "name": "local_no_letter",
+      "description": "Local part without a letter.",
+      "input": "1234@eee.coffee"
+    },
+    {
+      "name": "local_hyphen",
+      "description": "Hyphen in the local part.",
+      "input": "sal-mon@eee.coffee"
+    },
+    {
+      "name": "local_dot",
+      "description": "Dot in the local part.",
+      "input": "sal.mon@eee.coffee"
+    },
+    {
+      "name": "no_at",
+      "description": "No @.",
+      "input": "salmon"
+    },
+    {
+      "name": "two_at",
+      "description": "Two @.",
+      "input": "salmon@eee@coffee"
+    },
+    {
+      "name": "empty_local",
+      "description": "Empty local part.",
+      "input": "@eee.coffee"
+    },
+    {
+      "name": "empty_host",
+      "description": "Empty host.",
+      "input": "salmon@"
+    },
+    {
+      "name": "empty_label",
+      "description": "Two dots in a row.",
+      "input": "salmon@eee..coffee"
+    },
+    {
+      "name": "trailing_dot",
+      "description": "Trailing dot.",
+      "input": "salmon@eee.coffee."
+    },
+    {
+      "name": "leading_dot",
+      "description": "Leading dot.",
+      "input": "salmon@.eee.coffee"
+    },
+    {
+      "name": "label_leading_hyphen",
+      "description": "Label starts with a hyphen.",
+      "input": "salmon@-eee.coffee"
+    },
+    {
+      "name": "label_trailing_hyphen",
+      "description": "Label ends with a hyphen.",
+      "input": "salmon@eee-.coffee"
+    },
+    {
+      "name": "label_64",
+      "description": "A label of 64 characters.",
+      "input": "salmon@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.coffee"
+    },
+    {
+      "name": "host_underscore",
+      "description": "Underscore in the host.",
+      "input": "salmon@eee_coffee.com"
+    },
+    {
+      "name": "port_0",
+      "description": "Port 0.",
+      "input": "salmon@eee.coffee:0"
+    },
+    {
+      "name": "port_leading_zero",
+      "description": "Port with a leading zero.",
+      "input": "salmon@eee.coffee:0443"
+    },
+    {
+      "name": "port_65536",
+      "description": "Port above 65535.",
+      "input": "salmon@eee.coffee:65536"
+    },
+    {
+      "name": "port_empty",
+      "description": "Empty port.",
+      "input": "salmon@eee.coffee:"
+    },
+    {
+      "name": "port_twice",
+      "description": "Two ports.",
+      "input": "salmon@eee.coffee:80:80"
+    },
+    {
+      "name": "ipv6",
+      "description": "IPv6 literals are not supported.",
+      "input": "salmon@[::1]"
+    },
+    {
+      "name": "unicode_host",
+      "description": "Non-ASCII host, not in Punycode.",
+      "input": "salmon@ëee.coffee"
+    },
+    {
+      "name": "kelvin_sign",
+      "description": "U+212A KELVIN SIGN, which Unicode lowercasing would turn into k.",
+      "input": "Kelvin@eee.coffee"
+    },
+    {
+      "name": "space",
+      "description": "Trailing space.",
+      "input": "salmon@eee.coffee "
+    },
+    {
+      "name": "too_long",
+      "description": "An address of 256 bytes.",
+      "input": "abcdefghijklmnopqrstuvwxyz012345@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "name": "empty",
+      "description": "Empty string.",
+      "input": ""
+    }
+  ],
+  "host_valid": [
+    {
+      "name": "host",
+      "description": "An ordinary host.",
+      "input": "eee.coffee",
+      "canonical": "eee.coffee"
+    },
+    {
+      "name": "host_port",
+      "description": "A host with a port.",
+      "input": "127.0.0.1:8787",
+      "canonical": "127.0.0.1:8787"
+    },
+    {
+      "name": "host_noncanonical",
+      "description": "Uppercase and port 443: not canonical, canonicalizes.",
+      "input": "Shyake-Latte.Workers.Dev:443",
+      "canonical": "shyake-latte.workers.dev"
+    }
+  ],
+  "host_invalid": [
+    {
+      "name": "host_empty",
+      "description": "Empty.",
+      "input": ""
+    },
+    {
+      "name": "host_trailing_dot",
+      "description": "Trailing dot.",
+      "input": "eee.coffee."
+    },
+    {
+      "name": "host_port_only",
+      "description": "Port without a name.",
+      "input": ":8787"
+    },
+    {
+      "name": "host_address",
+      "description": "An address is not a host.",
+      "input": "salmon@eee.coffee"
+    }
+  ]
+}

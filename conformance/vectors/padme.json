@@ -1,0 +1,234 @@
+{
+  "topic": "padme",
+  "spec": "SPEC.md §6.5, §6.6",
+  "description": "Padmé. padme: padme(length). padded_length: padme(max(length, 1024)), the plaintext length for fields of that encoded length. envelope_rule: whether p, the sealed content length minus 16, satisfies p \u003e= 1024 and padme(p) == p.",
+  "source": "Expected values computed by hand: E = floor(log2 L), S = floor(log2 E) + 1, z = E - S, result = L rounded up to a multiple of 2^z.",
+  "padme": [
+    {
+      "name": "padme_1024",
+      "description": "E = 10, S = 4, z = 6: multiples of 64. 1024 is one.",
+      "length": 1024,
+      "padded": 1024
+    },
+    {
+      "name": "padme_1025",
+      "description": "E = 10, z = 6: up to 17 × 64.",
+      "length": 1025,
+      "padded": 1088
+    },
+    {
+      "name": "padme_1087",
+      "description": "E = 10, z = 6.",
+      "length": 1087,
+      "padded": 1088
+    },
+    {
+      "name": "padme_1088",
+      "description": "E = 10, z = 6: already a multiple of 64.",
+      "length": 1088,
+      "padded": 1088
+    },
+    {
+      "name": "padme_1089",
+      "description": "E = 10, z = 6: up to 18 × 64.",
+      "length": 1089,
+      "padded": 1152
+    },
+    {
+      "name": "padme_2047",
+      "description": "E = 10, z = 6: rounds up to the next power of two.",
+      "length": 2047,
+      "padded": 2048
+    },
+    {
+      "name": "padme_2048",
+      "description": "E = 11, S = 4, z = 7: a power of two.",
+      "length": 2048,
+      "padded": 2048
+    },
+    {
+      "name": "padme_2049",
+      "description": "E = 11, z = 7: up to 17 × 128.",
+      "length": 2049,
+      "padded": 2176
+    },
+    {
+      "name": "padme_4095",
+      "description": "E = 11, z = 7.",
+      "length": 4095,
+      "padded": 4096
+    },
+    {
+      "name": "padme_4097",
+      "description": "E = 12, S = 4, z = 8: up to 17 × 256.",
+      "length": 4097,
+      "padded": 4352
+    },
+    {
+      "name": "padme_32767",
+      "description": "E = 14, S = 4, z = 10.",
+      "length": 32767,
+      "padded": 32768
+    },
+    {
+      "name": "padme_32769",
+      "description": "E = 15, S = 4, z = 11: up to 17 × 2048.",
+      "length": 32769,
+      "padded": 34816
+    },
+    {
+      "name": "padme_65535",
+      "description": "E = 15, z = 11.",
+      "length": 65535,
+      "padded": 65536
+    },
+    {
+      "name": "padme_65536",
+      "description": "E = 16, S = 5, z = 11: S grows, z stays 11.",
+      "length": 65536,
+      "padded": 65536
+    },
+    {
+      "name": "padme_65537",
+      "description": "E = 16, z = 11: up to 33 × 2048.",
+      "length": 65537,
+      "padded": 67584
+    },
+    {
+      "name": "padme_131071",
+      "description": "E = 16, z = 11.",
+      "length": 131071,
+      "padded": 131072
+    },
+    {
+      "name": "padme_131073",
+      "description": "E = 17, S = 5, z = 12: up to 33 × 4096.",
+      "length": 131073,
+      "padded": 135168
+    },
+    {
+      "name": "padme_262144",
+      "description": "E = 18, S = 5, z = 13: the recommended max_envelope_size.",
+      "length": 262144,
+      "padded": 262144
+    },
+    {
+      "name": "padme_262145",
+      "description": "E = 18, z = 13: up to 33 × 8192.",
+      "length": 262145,
+      "padded": 270336
+    },
+    {
+      "name": "padme_786432",
+      "description": "E = 19, S = 5, z = 14: 48 × 16384, the largest max_envelope_size.",
+      "length": 786432,
+      "padded": 786432
+    },
+    {
+      "name": "padme_786433",
+      "description": "E = 19, z = 14: up to 49 × 16384.",
+      "length": 786433,
+      "padded": 802816
+    }
+  ],
+  "padded_length": [
+    {
+      "name": "padded_19",
+      "description": "The smallest Sealed Content fields (empty subject and body) pad to 1024.",
+      "length": 19,
+      "padded": 1024
+    },
+    {
+      "name": "padded_1023",
+      "description": "Below 1024, the result is 1024.",
+      "length": 1023,
+      "padded": 1024
+    },
+    {
+      "name": "padded_1024",
+      "description": "Exactly 1024 needs no padding.",
+      "length": 1024,
+      "padded": 1024
+    },
+    {
+      "name": "padded_1025",
+      "description": "Above 1024, Padmé applies.",
+      "length": 1025,
+      "padded": 1088
+    }
+  ],
+  "envelope_rule": [
+    {
+      "name": "p_0",
+      "description": "Zero.",
+      "p": 0,
+      "valid": false
+    },
+    {
+      "name": "p_512",
+      "description": "A power of two below 1024.",
+      "p": 512,
+      "valid": false
+    },
+    {
+      "name": "p_1023",
+      "description": "Below 1024.",
+      "p": 1023,
+      "valid": false
+    },
+    {
+      "name": "p_1024",
+      "description": "The minimum.",
+      "p": 1024,
+      "valid": true
+    },
+    {
+      "name": "p_1025",
+      "description": "Not a multiple of 64.",
+      "p": 1025,
+      "valid": false
+    },
+    {
+      "name": "p_1088",
+      "description": "17 × 64.",
+      "p": 1088,
+      "valid": true
+    },
+    {
+      "name": "p_1089",
+      "description": "Not a multiple of 64.",
+      "p": 1089,
+      "valid": false
+    },
+    {
+      "name": "p_2112",
+      "description": "A multiple of 64 but not of 128 (E = 11).",
+      "p": 2112,
+      "valid": false
+    },
+    {
+      "name": "p_2176",
+      "description": "17 × 128.",
+      "p": 2176,
+      "valid": true
+    },
+    {
+      "name": "p_65536",
+      "description": "A power of two.",
+      "p": 65536,
+      "valid": true
+    },
+    {
+      "name": "p_66560",
+      "description": "65536 + 1024: not a multiple of 2048 (E = 16).",
+      "p": 66560,
+      "valid": false
+    },
+    {
+      "name": "p_67584",
+      "description": "33 × 2048.",
+      "p": 67584,
+      "valid": true
+    }
+  ]
+}

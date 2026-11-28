@@ -1,0 +1,157 @@
+# Conformance
+
+Test vectors for the `Object Conformance` profile of [SPEC.md](../SPEC.md) §19.1. Every library
+passes them. A vector changes only when SPEC.md changes.
+
+The other profiles of §19 (client, instance, federation) are black-box suites. They will live here
+too, and are not written yet.
+
+## Files
+
+All vectors are in `vectors/`, one JSON file per topic.
+
+| File | SPEC.md | What it covers |
+|---|---|---|
+| `keys.json` | §3.5, §5.8 | Named test keys, from seeds. Other files refer to them by name |
+| `primitives.json` | §3.5, §5.1 | ML-KEM-1024 and ML-DSA-87 spot checks from NIST ACVP |
+| `address.json` | §4.1.1 | Canonical, non-canonical, and invalid addresses and hosts |
+| `text_form.json` | §6.2 | base64url without padding, lowercase hex |
+| `padme.json` | §6.5, §6.6 | Padmé around each bucket edge, the envelope length rule |
+| `sealed_content.json` | §6.6 | Sealed Content plaintext, padding included |
+| `key_slot.json` | §5.4 | Key slots with fixed encapsulation randomness, and their intermediates |
+| `content_encryption.json` | §5.5 | Content encryption |
+| `envelope.json` | §5.4 to §5.7, §6.5 | Complete envelopes and Mail IDs, and the failures of §8.2 steps 1, 5, 6, 7 |
+| `endorsement.json` | §6.4, §7.2 | Key Endorsements, key IDs, the validity window |
+| `burn.json` | §6.7 | Burn Statements |
+| `replacement.json` | §6.8 | Identity Replacement Statements |
+| `export.json` | §14 | Account exports: container, payload, and the import checks of §14.3 steps 2 to 4 |
+| `fingerprint.json` | §5.7, §8.5, §8.6 | Fingerprints, the display form, verification URIs |
+| `recovery_phrase.json` | §6.9 | Recovery phrases both ways, bad checksums, unknown words |
+| `randomart.json` | Appendix A | Randomart cells |
+| `request.json` | §9.3 | Request signing bytes and signatures |
+| `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
+
+## Format
+
+Each file is one JSON object:
+
+```json
+{
+  "topic": "endorsement",
+  "spec": "SPEC.md §4.1.3, §6.4, §7.2",
+  "description": "What the vectors in this file mean, and how to check them.",
+  "source": "Where the expected values come from.",
+  "valid": [ ... ],
+  "invalid_decode": [ ... ]
+}
+```
+
+- After the four header fields come one or more lists of vectors. The `description` of each file
+  says what each list means. Lists named `valid` hold inputs and the outputs they give. Lists named
+  `invalid...` hold inputs that an implementation MUST reject.
+- Every vector has a `name`, unique within its list, and a one-line `description`.
+- Binary data is lowercase hex. Text is a JSON string. Integers are JSON numbers. Every integer in
+  these files is below 2^53, so any JSON parser reads it exactly.
+- A key is named, as in `"identity": "salmon_identity"`. Look the name up in `keys.json`, which
+  gives its seed, public key, and secret key.
+- Field names follow SPEC.md: `not_before`, `kem_key_id`, `created_at`.
+- Content (`content`) has `content_type`, `subject`, `in_reply_to` (a Mail ID in hex, or `null`),
+  and `body`.
+
+### Invalid vectors and `reason`
+
+Most invalid vectors carry a `reason`. It names the rule that the input breaks, so that a test can
+check that the input fails for the intended reason and not by accident. Checking the reason is
+OPTIONAL. Rejecting the input is REQUIRED.
+
+Decoding failures (SPEC.md §6.1 and the rules of each object):
+
+| Reason | Rule |
+|---|---|
+| `trailing_bytes` | Bytes left over after the last field |
+| `truncated` | A field or a length runs past the end of the input |
+| `bad_magic` | Unknown magic number |
+| `bad_version` | Unknown version |
+| `bad_optional_tag` | An `optional` tag other than 0 or 1 |
+| `noncanonical_address` | An `address` that is not canonical |
+| `not_printable_ascii` | An `ascii8` with a byte outside 0x21 to 0x7E |
+| `invalid_utf8` | A `text16` or `text32` that is not valid UTF-8 |
+| `nul_byte` | A `text16` or `text32` with a NUL byte |
+| `content_type` | A content type other than `text/plain` and `application/json` |
+| `subject_control_character` | A subject with U+0000 to U+001F or U+007F |
+| `subject_too_long` | A subject longer than 256 bytes |
+| `padding_not_zero` | Sealed Content padding that is not all zero |
+| `padding_length` | Sealed Content whose length is not `padme(max(L, 1024))` |
+| `sealed_content_length` | An envelope whose `sealed_content` breaks the rule of §6.5 |
+| `not_after_before_not_before` | A Key Endorsement whose `not_after` is not greater than `not_before` |
+| `contact_state` | A contact state other than 1 and 2 |
+| `scrypt_cost` | An export `log2_n` outside 15 to 20 |
+| `unknown_word`, `bad_checksum`, `word_count` | Recovery phrase errors |
+
+When an input breaks more than one rule, `reason` names the first one a decoder meets when it reads
+fields in order. Vectors are built to break one rule where they can.
+
+Other failures:
+
+| Reason | Meaning |
+|---|---|
+| `signature_invalid` | The signature does not verify (SPEC.md §17.1) |
+| `validity_too_long` | An endorsement period longer than `max_validity` (§7.2) |
+| `slot_unopenable` | The key slot does not open, or the key does not match it (§17.1) |
+| `content_malformed` | The content does not decrypt or does not decode (§17.1) |
+| `decrypt_failed` | An export does not decrypt: wrong passphrase or changed container |
+| `empty_passphrase` | An export passphrase that is empty |
+| `key_mismatch` | Import: a secret key does not belong to its public key, or the statements do not lead to the identity (§14.3) |
+
+## Fixed Randomness
+
+Every vector is reproducible:
+
+- Keys come from seeds: `ML-DSA-87.KeyGen_internal(seed)` with a 32-byte seed, and
+  `ML-KEM-1024.KeyGen_internal(d, z)` with `seed = d ‖ z`, 64 bytes.
+- Encapsulation uses `ML-KEM-1024.Encaps_internal(ek, m)`. The vectors give `m`
+  (`encaps_m`, `recipient_encaps_m`, `sender_encaps_m`).
+- Signatures are deterministic ML-DSA-87: the hedged variant with `rnd` set to 32 zero bytes
+  (FIPS 204 Algorithm 2), pure, with the context string of SPEC.md §5.3.
+- Content keys, salts, and nonces are given in each vector.
+
+SPEC.md §19.1 says this plainly: implementations need test-only access to deterministic key
+generation, encapsulation, and signing for these vectors, and production code MUST NOT use it.
+
+## Sources
+
+Where an independent reference exists, the expected values come from it and not from the
+generator:
+
+- `primitives.json`: NIST ACVP-Server `gen-val/json-files`, commit
+  `975de31eb83d87039ec88934fdc47d8c312b892d`. The ML-KEM-1024 key generation and encapsulation
+  tests, the FIPS 203 key checks, ML-DSA-87 key generation, and deterministic ML-DSA-87 signing
+  with a context (external interface, pure).
+- `recovery_phrase.json`: the `bip39_*` vectors are every entry with 256 bits of entropy in the
+  BIP-39 reference vectors (`trezor/python-mnemonic`, commit
+  `b57a5ad77a981e743f4167ab2f7927a55c1e82a8`). The word list is `bitcoin/bips`
+  `bip-0039/english.txt`, SHA-256 `2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda`.
+- `randomart.json`: the `openssh_*` vectors were captured from OpenSSH 9.6p1
+  (`ssh-keygen -lv -E sha256`). The input is the decoded SHA256 fingerprint of the key, and the
+  rows are the cells OpenSSH drew. They include a cell at the cap of 14 visits and walks that end
+  on the start cell.
+- `padme.json`: computed by hand from the definition. Each description shows `E`, `S`, and `z`.
+- `fingerprint.json`: the `display` vectors are computed by hand.
+- Everything else is made by the generator in `lib/go` from the fixed inputs in each vector. The
+  non-post-quantum parts of those vectors (layouts, identifiers, HKDF, ChaCha20-Poly1305, scrypt,
+  Padmé, phrases, randomart, request bytes, proofs of work) were also checked by an independent
+  implementation written from SPEC.md, using the intermediate values that the vectors include
+  (`shared_secret`, `wrapping_key`, `header`, `plaintext`, `key`).
+
+## Regenerating
+
+The generator is test code in `lib/go/shyake` (`vectors_gen_test.go`), so its deterministic
+signing never reaches a production build.
+
+```bash
+cd lib/go
+go test ./shyake -run TestVectorsUpToDate            # check that the files are current
+go test ./shyake -run TestVectorsUpToDate -update    # rewrite them
+```
+
+Regenerate only when SPEC.md changes, and review the diff.

@@ -1,0 +1,160 @@
+# Randomart captured from OpenSSH_9.6p1 'ssh-keygen -lv -E sha256' for
+# random Ed25519 keys. Comments are removed. Each block is the fingerprint
+# line, then the framed art exactly as ssh-keygen printed it.
+
+SHA256:wCqYnhK2ntH4HsD6ebKXrtnyxnKrQx19dPqKrMDwzbY
++--[ED25519 256]--+
+|                 |
+|     .  . .      |
+|     .o. o       |
+|.o  ....o        |
+|=+.... .S.       |
+|+=B+.     .      |
+|oB+++o . .       |
+|o.O*O.o .        |
+| oO^Eo           |
++----[SHA256]-----+
+
+SHA256:Mj3vOPTQoD8/QueCdLtTnu5j0SXOvQKnHQs/YY+wmYc
++--[ED25519 256]--+
+|                 |
+|                 |
+|                 |
+|       ..   . .  |
+|      o.So + +   |
+|      oo=oO O .  |
+|     . * O.^ * . |
+|      . OoE O o  |
+|        o%=+ o   |
++----[SHA256]-----+
+
+SHA256:RDGejhlKXbOgAIAAUCfwQIA+6phHtS15qu53x0fmhVs
++--[ED25519 256]--+
+|^=+ . . *.       |
+|oo + o = =       |
+|. . o o =        |
+| o ... *         |
+|. ...+o S  .     |
+|. . + o   + E    |
+|oo   + . + +     |
+|o.. o . o +      |
+| ++o . . .       |
++----[SHA256]-----+
+
+SHA256:7wk/vvrjrda67Iuc6dnVmcC1V5qIlpq10BJaw0AvJG8
++--[ED25519 256]--+
+|    ..+          |
+|     + +         |
+|      E *     . .|
+|     . + + + o +.|
+|      . S * + + .|
+|         O . o + |
+|        + o.. +  |
+|       . @++.    |
+|       .OB^O.    |
++----[SHA256]-----+
+
+SHA256:pZuwmG0Lm36b/OcpL/25HWii4dYeAjZOnnCPFaJ9fJg
++--[ED25519 256]--+
+|                 |
+|                 |
+|      . . .      |
+|     o o *       |
+|    o O E .      |
+|     @ @ +   .   |
+|    + O *oo o .  |
+|     *.++++= o . |
+|   .+.=++B=.+..  |
++----[SHA256]-----+
+
+SHA256:NBoykIaBiQ7EDnyP0KRSpp0eo2Mq2t45knSO4/Xc4lE
++--[ED25519 256]--+
+|B=*o             |
+|BO+=             |
+|BoB = . o        |
+|.= + + + .       |
+|o..   . E        |
+|o.. .  .         |
+|o. =. .          |
+|o.=oo+.o         |
+|.o+ooo+..        |
++----[SHA256]-----+
+
+SHA256:pXq76VezsOa+rjzVDu2gAQ/NKIqiaH88thTN79FMmKI
++--[ED25519 256]--+
+|                 |
+|                 |
+|       +  .      |
+|    . * ooo      |
+| . . o BSo +     |
+|o .   o.= O =    |
+|+   .E. .* @ o   |
+|o.  .= o+o= +    |
+|. ..o.o.B@=.     |
++----[SHA256]-----+
+
+SHA256:n+/DnPLLVN7F/rd5EViUZzUKzTFkNA4akS98kROprm8
++--[ED25519 256]--+
+|         oo+OBoo+|
+|         .o==o+o+|
+|        ..o ooo..|
+|         + o . o |
+|        S o   . +|
+|         o . o +.|
+|        . oo... +|
+|       . E.+=   =|
+|        o. +*o o=|
++----[SHA256]-----+
+
+SHA256:9JJw37xDBiJa0kUO2VUYEBWyhYC9Hw6DMpYvYuDoXM8
++--[ED25519 256]--+
+|     oo=***=.    |
+|    ..o+o+.      |
+|   ...=.* .      |
+|. = .++=.= +     |
+|+. +.  =S.o =    |
+|oo...   o. o .   |
+|+...o       o    |
+| o   E       .   |
+|                 |
++----[SHA256]-----+
+
+SHA256:djvUe2TQQ72jno+sA452NYWUdog8b26BQRWIKrG+WO0
++--[ED25519 256]--+
+|        +.+o+ .. |
+|   .   . * = +  .|
+|    o .   B + o .|
+|   o .   . * o + |
+|  . o   S = + + .|
+|   o . . + * =   |
+|  o o   o * + o  |
+| . . E o o o.+.  |
+|      . .  .oo.. |
++----[SHA256]-----+
+
+SHA256:rvs7ThWyE3JLb+ZyhB0LCV3LDJP2hhc3YE80Ntc5hkY
++--[ED25519 256]--+
+|      ..oo+oBEo..|
+|       .+B.=o* +.|
+|      ..Bo*oo.. .|
+|       +.X++     |
+|        SoO      |
+|       . B       |
+|        + o      |
+|       o.o       |
+|      o++o       |
++----[SHA256]-----+
+
+SHA256:148CPAclnJ9jFNePTNkqBzoK6luT88HVmXe0CLbP4jA
++--[ED25519 256]--+
+|       ...o... o |
+|        oo... + .|
+|        .o = + +.|
+|      .. .Oo+o*.o|
+|     . .So++=+...|
+|    .  o.*  o+ . |
+|   .  = oE...o.  |
+|    .. + .+..    |
+|    ..  .  .     |
++----[SHA256]-----+
+
