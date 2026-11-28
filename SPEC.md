@@ -577,6 +577,7 @@ Types:
 | `ascii8` | A `var8` whose bytes are printable ASCII (0x21 to 0x7E) |
 | `address` | An `ascii8` that holds a canonical address (Section 4.1.1) |
 | `optional<T>` | A `u8` tag: `0` for none, or `1` followed by a `T` |
+| `list16<T>`, `list32<T>` | A `u16` or `u32` count `n`, then `n` values of type `T` |
 
 Fields follow each other with no gaps and no alignment.
 
@@ -1549,6 +1550,350 @@ no record of used proofs.
 - An instance MUST NOT log request bodies, and SHOULD NOT log addresses or client network
   addresses beyond what its limits need. What it logs is implementation-defined and MUST be
   documented.
+
+## 14. Account Export Format
+
+An account export moves an account to another client. It is the only client storage format that
+this specification fixes, so that any client can import what another exported.
+
+### 14.1 Container
+
+| Field | Type | Notes |
+|---|---|---|
+| `magic` | `bytes[4]` | `SHYX` |
+| `version` | `u8` | `1` |
+| `log2_n` | `u8` | scrypt cost, `N = 2^log2_n`. MUST be 15 to 20. RECOMMENDED: 17 |
+| `salt` | `bytes[32]` | Random |
+| `nonce` | `bytes[12]` | Random |
+| `ciphertext` | `var32` | The encrypted payload (Section 14.2) and its tag |
+
+Encryption:
+
+```text
+key        = scrypt(passphrase, salt, N = 2^log2_n, r = 8, p = 1, dkLen = 32)
+header     = magic ‖ version ‖ log2_n ‖ salt ‖ nonce
+ciphertext = ChaCha20-Poly1305.Seal(key, nonce, aad = header, pt = payload)
+```
+
+- `passphrase` is the UTF-8 encoding of the passphrase in Unicode Normalization Form C. It MUST NOT
+  be empty.
+- A client MUST NOT write an export without encryption.
+
+### 14.2 Payload
+
+| Field | Type | Notes |
+|---|---|---|
+| `version` | `u8` | `1` |
+| `address` | `address` | The account |
+| `identity_key` | `bytes[2592]` | ML-DSA-87 public key |
+| `identity_secret` | `bytes[4896]` | ML-DSA-87 secret key, FIPS 204 encoding |
+| `recovery_key` | `bytes[2592]` | ML-DSA-87 public key. Never the recovery secret |
+| `kem_keys` | `list16<kem_entry>` | Every encryption key not yet deleted, newest first |
+| `contacts` | `list32<contact_entry>` | Every contact |
+| `statements` | `list16<var32>` | The account's own Identity Replacement Statements, oldest first |
+| `exported_at` | `u64` | |
+
+Each `kem_entry`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `kem_secret` | `bytes[3168]` | ML-KEM-1024 decapsulation key, FIPS 203 encoding |
+| `endorsement` | `bytes[6216]` | The key's Key Endorsement |
+
+Each `contact_entry`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `address` | `address` | |
+| `identity_key` | `bytes[2592]` | |
+| `recovery_key` | `bytes[2592]` | |
+| `state` | `u8` | `1` for `tofu`, `2` for `verified` |
+| `first_seen` | `u64` | |
+
+Saved mail and drafts are not part of the export. How a client moves them is implementation-defined.
+
+### 14.3 Import
+
+A client that imports an export MUST:
+
+1. Decrypt it and decode the payload strictly (Section 6.1).
+2. Check that `identity_secret` belongs to `identity_key`, and that each `kem_secret` belongs to the
+   key in its endorsement.
+3. Verify each endorsement with `identity_key`.
+4. Fetch the account's published identity (Section 9.5.2) and run the self-monitoring check
+   (Section 7.7) before it sends anything.
+
+If any step fails, the client MUST reject the whole export.
+
+### 14.4 One Active Client
+
+- An account MUST be active on one client at a time. Two clients that rotate encryption keys for the
+  same account would replace each other's endorsements.
+- A client SHOULD warn the user, when it exports, that the old client has to stop using the
+  account once the new one imports it.
+
+### 14.5 Moving to Another Instance
+
+There is no move procedure. A user who moves registers the same identity at a new address and tells
+contacts the new address. Contacts add it as a new contact and see the same fingerprint, so they
+can tell that it is the same identity.
+
+## 15. Client Conformance Requirements
+
+This section collects the requirements on clients. The sections it cites are normative.
+
+### 15.1 Security
+
+A conforming client MUST:
+
+- Generate all keys on the device, and never send a secret key anywhere except inside an encrypted
+  export (Section 7.1, Section 14).
+- Never store the recovery seed or the recovery secret key (Section 7.1).
+- Verify every mail as Section 8.2 says before it shows any part of it.
+- Verify the recipient's endorsement as Section 8.3 says before it sends.
+- Pin identities and handle identity changes as Section 8.4 says. It never accepts an unproven
+  identity change without an explicit user action.
+- Delete retired encryption secret keys as Section 7.3 says, and keep saved mail readable as
+  Section 7.4 says.
+- Run self-monitoring as Section 7.7 says.
+- Never send contact records to an instance (Section 4.1.9).
+- Show fingerprints in the display form of Section 8.5.
+
+### 15.2 Functions
+
+A conforming client MUST be able to:
+
+- Create an account, with a new recovery phrase or with a given recovery public key (Section 7.1).
+- Register it, with an invite code when the instance needs one (Section 9.5.3).
+- Add a contact and verify it by comparing the fingerprint (Section 8.1, Section 8.6).
+- Send a mail, a reply, and a mail to itself (Section 6.5).
+- List and read the inbox and the sent mail (Section 9.5.8).
+- Burn a mail (Section 11).
+- Block and unblock an address or a host (Section 9.5.10).
+- Rotate encryption keys (Section 7.2).
+- Replace the identity with the recovery phrase (Section 7.5).
+- Destroy the account (Section 7.6).
+- Export and import the account (Section 14).
+
+### 15.3 Recommended
+
+A client SHOULD:
+
+- Rotate keys and process mail in the background (Section 7.2, Section 7.3).
+- Keep a failed mail as a draft (Section 10.3).
+- Accept a pasted verification URI (Section 8.6).
+- Show the randomart of fingerprints (Appendix A).
+- Wait for new mail with `wait` instead of polling often (Section 9.5.8).
+- Read the Instance Descriptor before registering (Section 12.1).
+- Show threads, by following `in_reply_to`.
+- Encrypt secret keys at rest and clear them from memory after use (Section 7.8).
+- Offer every function without interaction, for automated use. For example: options instead of
+  prompts, machine-readable output, and a passphrase from a file or a key store instead of a
+  terminal.
+
+### 15.4 Implementation-Defined
+
+A client MUST document:
+
+- Its `rotation_interval` (Section 7.2).
+- How it stores secret keys, saved mail, and drafts.
+- What it does with mail that its instance no longer lists (Section 11.4).
+
+## 16. Instance Conformance Requirements
+
+### 16.1 Requirements
+
+A conforming instance MUST:
+
+- Serve exactly one host, under `/_shyake/v1/` (Section 4.1.1, Section 9.1).
+- Answer every endpoint of Section 9.5 with the bodies and error codes of Section 9.
+- Check requests as Section 9.3 says, and proofs of work as Section 13.1 says.
+- Treat every request as idempotent and keep no replay records (Section 9.4).
+- Check submissions and relays in the order of Section 10.1 and Section 10.4.
+- Relay synchronously and never queue (Section 10.3).
+- Burn as Section 11 says, and keep burned Mail IDs as Section 11.3 says.
+- Publish exactly one endorsement per account (Section 7.2), and every Identity Replacement
+  Statement (Section 7.5).
+- Keep destroyed addresses reserved (Section 7.6).
+- Enforce its registration and federation policy (Section 12) and its blocks (Section 13.3).
+- Store envelopes byte for byte and never change them.
+- Never log request bodies (Section 13.4).
+
+### 16.2 Implementation-Defined
+
+An instance MUST document:
+
+- Its `pow_bits` and `max_envelope_size` (Section 12.4, Section 13.1).
+- How invite codes are created and limited (Section 12.2).
+- How the federation allowlist is set (Section 12.3).
+- Its rate limits, mailbox quotas, and retention (Section 12.4, Section 13.4).
+- What it logs (Section 13.4).
+- How it recovers an account whose recovery phrase is lost, if it does (Section 7.5).
+
+## 17. Failure Model
+
+### 17.1 Verification Failures on the Client
+
+When a mail fails one of the steps of Section 8.2, the client shows the failure instead of the mail.
+Implementations SHOULD name failures with these codes, so that tools and logs agree:
+
+| Code | Step | Meaning |
+|---|---|---|
+| `envelope_malformed` | 1 | The envelope does not decode strictly |
+| `mail_id_mismatch` | 2 | The envelope's hash is not the Mail ID asked for |
+| `not_addressed_to_me` | 3 | The client's address is neither recipient nor sender |
+| `identity_changed` | 4 | The sender's identity differs from the pinned one, with no valid chain |
+| `signature_invalid` | 5 | The envelope signature does not verify |
+| `slot_unopenable` | 6 | No own key matches the slot, or the slot does not open |
+| `content_malformed` | 7 | The content does not decrypt or does not decode strictly |
+
+Before sending, a failure of Section 8.3 is `endorsement_invalid` (bad signature or validity
+period) or `identity_changed`.
+
+A client that has deleted the key a slot needs reports `slot_unopenable`. This is the expected
+result for mail on an instance after retirement, unless the client stored the mail first
+(Section 7.4).
+
+### 17.2 Instance Errors
+
+| Kind | Codes | What the client does |
+|---|---|---|
+| Transient | `relay_unreachable`, `identity_unavailable`, `rate_limited`, any `5xx` | Keep the draft and retry later |
+| Clock | `time_out_of_window` | Tell the user to check the clock, then retry |
+| Policy | `blocked`, `federation_refused`, `registration_closed`, `invite_required`, `invite_invalid` | Tell the user. Do not retry |
+| Account | `account_not_found`, `account_destroyed`, `address_taken` | Tell the user. Do not retry |
+| Request | `bad_request`, `malformed_object`, `address_invalid`, `auth_failed`, `pow_invalid`, `wrong_host` | Treat as a bug in the client or a mismatch with the instance |
+| Content | `envelope_too_large`, `mailbox_full`, `burned`, `not_a_party`, `mail_not_found` | Tell the user |
+
+### 17.3 Partial Outcomes
+
+- A burn can succeed locally and fail to relay (`{"relay": "failed"}`). The client SHOULD keep the
+  Burn Statement and send it again later (Section 11.1).
+- A relay that times out may still have reached the other instance. Submitting the same envelope
+  again is safe (Section 9.4).
+- A client that was offline for a long time keeps its retired keys until it has processed its mail
+  (Section 7.3). No mail is lost because of an outage.
+
+## 18. Security Considerations
+
+- **Post-quantum only.** The suite has no classical component. If ML-KEM or ML-DSA were broken,
+  nothing would remain to protect mail. This is a deliberate choice (Section 5.1). Implementations
+  SHOULD use libraries that are tested against the FIPS vectors and that compute in constant time.
+- **Non-repudiation.** Every mail is signed. A recipient can prove to anyone who wrote it. Users who
+  need deniability should not use this system for that purpose.
+- **First contact.** A contact in state `tofu` can have been substituted by the instance that
+  answered the first lookup. Only verification (Section 8.6) rules this out.
+- **Metadata.** Instances see who mails whom and when (Section 3.4). Self-hosting limits this to
+  the instances of the other parties.
+- **Stolen identity key.** Until the user notices, an attacker can sign mail and endorse its own
+  encryption key. Self-monitoring (Section 7.7) shortens this window. The recovery phrase ends it.
+- **Recovery phrase.** The phrase controls the account completely. Users SHOULD keep it offline and
+  enter it only on a device they trust. A client SHOULD offer a new phrase after each use (Section
+  7.5). An operator who shares one recovery key across many accounts makes that phrase a single
+  point of failure for all of them.
+- **Export passphrase.** An export is as strong as its passphrase. Clients SHOULD refuse weak
+  passphrases.
+- **Clocks.** Request signatures, endorsements, and envelopes depend on reasonably correct clocks.
+  A client with a wrong clock cannot send, but cannot be tricked into accepting expired keys beyond
+  the 300-second tolerance either.
+- **Replays.** Requests can be replayed within 300 seconds by a party that can read them in transit.
+  All requests are idempotent, so the only effect is on blocks (Section 9.4).
+- **Padding.** Padmé hides the exact length of a mail, not its order of magnitude.
+- **Burn.** Burn depends on every instance holding a copy to follow Section 11. It is not a
+  guarantee.
+- **Instances.** A malicious instance can refuse service, drop mail, or delay it. The system makes
+  this visible to users at most as missing mail. It cannot prevent it.
+- **Parsers.** Every decoder handles data from untrusted parties. Implementations SHOULD fuzz their
+  decoders of Section 6 and Section 14.
+
+## 19. Test and Validation Matrix
+
+Test profiles:
+
+- `Object Conformance`: a library's encoders, decoders, and cryptographic constructions.
+- `Client Conformance`: a client's verification and key lifecycle.
+- `Instance Conformance`: one instance, tested through its HTTP API.
+- `Federation Conformance`: two instances relaying to each other.
+
+The repository's `conformance/` directory holds the vectors and the black-box suites. Every
+library, client, and instance MUST pass the profiles that apply to it.
+
+### 19.1 Object Conformance
+
+- Encode and decode every object of Section 6 and Section 14 against fixed vectors, byte for byte.
+- Reject every invalid vector: trailing bytes, short lengths, unknown magic or version, bad
+  `optional` tags, non-canonical addresses, invalid UTF-8, NUL bytes, wrong padding, wrong content
+  type.
+- Key slots and content encryption with fixed randomness. Vectors fix the ML-KEM encapsulation
+  randomness (FIPS 203 `Encaps_internal`) and use deterministic ML-DSA signing, so results are
+  reproducible.
+- Padmé for lengths around each bucket edge.
+- Fingerprints and their display form.
+- Recovery phrases, both ways, including bad checksums and unknown words.
+- Randomart cells.
+- Request signing bytes (Section 9.3) and proofs of work (Section 13.1).
+
+Implementations need test-only access to deterministic key generation, encapsulation, and signing
+for these vectors. Production code MUST NOT use it.
+
+### 19.2 Client Conformance
+
+- Each failure of Section 17.1, from a crafted envelope.
+- Identity changes with a valid chain, a broken chain, and no chain (Section 8.4).
+- Rotation, and retirement with mail still unprocessed and with all mail processed (Section 7.3).
+- Saved mail stays readable after retirement (Section 7.4).
+- Self-monitoring alerts on a foreign endorsement and a foreign statement (Section 7.7).
+- Export and import round trip, and rejection of a tampered export (Section 14).
+
+### 19.3 Instance Conformance
+
+- Every endpoint of Section 9.5, every error code of Section 9.2 that the endpoint can return.
+- Checks of Section 10.1 in order, one failing case each.
+- Idempotency: every request sent twice gives the same state.
+- Time window edges at ±300 seconds.
+- Burned Mail IDs refused, and released after the window.
+- Registration policies and invite codes.
+- `wrong_host` for a request to another host name.
+
+### 19.4 Federation Conformance
+
+- Relay, both directions, between two instances.
+- Refusals forwarded with their codes. Timeouts reported as `relay_unreachable`.
+- Burn relayed, and a relayed burn for an unknown mail ignored.
+- Federation policies `allowlist` and `off`, both directions.
+- Identity lookups through the proxy, unchanged.
+- Every pair of server implementations, for example Go with Go and Go with the Worker.
+
+## 20. Implementation Checklist (Definition of Done)
+
+### 20.1 Library
+
+- Algorithm suite of Section 5.1, with context strings and seeded ML-DSA key generation.
+- Every object of Section 6 and Section 14, encoded and decoded strictly.
+- Key slots, content encryption, fingerprints, recovery phrases, Padmé, request signing, proofs of
+  work.
+- `Object Conformance` passes.
+
+### 20.2 Client
+
+- Everything in Section 15.1 and Section 15.2.
+- `Client Conformance` passes.
+- Section 15.4 documented.
+
+### 20.3 Instance
+
+- Everything in Section 16.1.
+- `Instance Conformance` and `Federation Conformance` pass, against itself and against every other
+  server implementation.
+- Section 16.2 documented.
+
+### 20.4 Before Production (RECOMMENDED)
+
+- Fuzz every decoder.
+- Review constant-time behavior of the cryptographic libraries in use.
+- Model the mail flow and the identity replacement in a protocol verifier (for example, ProVerif or
+  Tamarin).
+- Have the specification and `libshyake` reviewed by an outside party.
 
 ## Appendix A. Randomart
 
