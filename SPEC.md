@@ -1,9 +1,10 @@
-# Shyake Protocol Specification
+# Shyake System Specification
 
 Status: Draft v1 (language-agnostic)
 
-Purpose: Define an end-to-end encrypted, post-quantum mail protocol that any client and any
-instance can implement independently.
+Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
+and the clients that use it. Any client and any instance can be implemented independently from this
+document.
 
 ## Normative Language
 
@@ -14,38 +15,40 @@ The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHOULD`, `SHOULD NOT`, `RECOMMEND
 specification does not prescribe one universal policy. Implementations MUST document the selected
 behavior.
 
-`Client` means software that holds a user's secret keys and acts for that user. `Instance` means a
-server that hosts accounts and stores and relays mail. `Operator` means the person or organization
-that runs an instance.
+`Client` means software that holds a user's secret keys and acts for that user. The user can be a
+person or an automated agent. `Instance` means a server that hosts accounts and stores and relays
+mail. `Operator` means the person or organization that runs an instance. `Account` means one
+address on one instance and the keys registered for it.
 
 ## 1. Problem Statement
 
-Shyake is a mail protocol. A user writes to another user by address, the way they would with email,
+Shyake is a mail system. A user writes to another user by address, the way they would with email,
 but every instance between them handles only ciphertext. The recipient's client, not any server,
 decides whether a mail is authentic.
 
-The protocol solves five problems:
+The system solves five problems:
 
 - It keeps the subject, the body, and the reply relation of every mail secret from every instance,
   including the instances of the sender and the recipient.
 - It lets the recipient verify who sent a mail and that nobody changed it, without trusting any
   instance.
-- It uses post-quantum algorithms for every public-key operation, so ciphertext collected today
-  stays protected against a future quantum adversary.
-- It lets anyone run an instance at almost no cost, as a serverless worker or a single binary. Open
-  public instances and private self-hosted instances exchange mail with each other.
-- It limits the damage of a stolen key: a user's encryption keys rotate on their own, and old secret
-  keys are deleted, so a key stolen today does not open mail from earlier periods.
+- It is post-quantum throughout. Key encapsulation and signatures both use post-quantum algorithms,
+  so ciphertext collected today stays protected and signatures stay unforgeable against a future
+  quantum adversary.
+- It lets anyone run an instance at almost no cost, as a serverless worker or as a single binary.
+  Open public instances and private self-hosted instances form one network.
+- It limits the damage of a stolen key. Encryption keys rotate on their own and old secret keys are
+  deleted, so a key stolen today does not open mail from earlier periods. A stolen identity key can
+  be replaced with an offline recovery key.
 
 Important boundary:
 
-- This document defines a protocol, not a client. It specifies what every client and every
-  instance MUST do to interoperate and to stay secure.
-- Commands, user interface, configuration, and local storage layout are not part of the protocol.
-  Each client defines its own.
+- This document specifies what every client and every instance MUST do to interoperate and to stay
+  secure.
+- Commands, user interface, configuration, and local storage layout are not part of this
+  specification. Each client defines its own.
 - A conforming client is conforming because it follows this document, not because it uses a
-  particular library. `libshyake` is one implementation of the client-side protocol, not its
-  definition.
+  particular library. `libshyake` is one implementation of the client side, not its definition.
 
 ## 2. Goals and Non-Goals
 
@@ -54,27 +57,34 @@ Important boundary:
 - Encrypt the subject, the body, and the reply reference of every mail end to end.
 - Let the recipient's client verify the sender's signature on every mail before it shows any
   content.
-- Use post-quantum algorithms (ML-KEM-768, ML-DSA-65) for all key encapsulation and signatures.
-- Provide forward secrecy per key period: encryption keys rotate automatically, and retired secret
+- Use post-quantum algorithms at the CNSA 2.0 level (ML-KEM-1024, ML-DSA-87) for all key
+  encapsulation and all signatures.
+- Provide forward secrecy per key period. Encryption keys rotate automatically, and retired secret
   keys are deleted.
-- Make key rotation invisible to users: a user verifies a contact's identity once, out of band, and
-  never again for routine rotation.
+- Make key rotation invisible to users. A user verifies a contact's identity once and never again
+  for routine rotation.
+- Let a user recover from a stolen identity key without asking every contact to verify again.
 - Give every mail one content-addressed identifier that is the same on every instance and every
   client.
 - Let open public instances and self-hosted instances federate on equal terms.
-- Keep the protocol small enough that an implementer can build a client or an instance in any
-  language from this document and the conformance vectors alone.
-- Let a user move an account between clients and between instances.
+- Serve automated agents as well as people. Every operation can run without interaction, and an
+  account can run unattended without holding its recovery key.
+- Keep the system small enough to audit. Where two designs give the same security, choose the one
+  with fewer parts.
 
 ### 2.2 Non-Goals
 
 - Hiding from instances who sends mail to whom. Instances see addresses and timestamps (Section
   3.4). Users who need more metadata privacy run their own instance.
-- Key escrow, or any way for an operator or administrator to read mail. The protocol has no such
+- Deniability. Every mail is signed with the sender's identity key, so a recipient can prove to a
+  third party who wrote it.
+- A public key directory or a key transparency log. Instances do not publish lists of their
+  accounts.
+- Key escrow, or any way for an operator or administrator to read mail. The system has no such
   mechanism and MUST NOT gain one.
-- Per-message forward secrecy or ratcheting. The protocol does not assume that both parties are
+- Per-message forward secrecy or ratcheting. The system does not assume that both parties are
   online. Mail can wait unread for weeks.
-- Multi-device accounts. In this version an account is active on one device at a time (Appendix A).
+- Multi-device accounts. In this version an account is active on one device at a time.
 - Guaranteed deletion of every copy. Burn removes the copies on instances but cannot remove a copy
   that a client has saved.
 - Store-and-forward queues. Instances relay mail synchronously. A client that fails to send keeps
@@ -91,12 +101,14 @@ Important boundary:
    - Generates and holds the user's secret keys. Secret keys never leave the client, except inside
      an encrypted account export (Section 14).
    - Encrypts, signs, verifies, and decrypts mail.
-   - Pins the identity keys of contacts and tracks their verification state.
+   - Keeps the user's contacts, pins their identities, and tracks their verification state.
    - Rotates the user's encryption keys and deletes retired secret keys.
+   - Checks that its own instance publishes only keys that the client made.
 
 2. `Instance`
-   - Hosts accounts: stores each account's identity public key and current key endorsement.
-   - Accepts mail from its own accounts, delivers it locally, or relays it to the recipient's
+   - Hosts accounts. For each account it stores the identity key, the recovery key, the current key
+     endorsement, and any identity replacement statements.
+   - Accepts mail from its own accounts and delivers it locally or relays it to the recipient's
      instance.
    - Accepts mail relayed from other instances for its own accounts.
    - Stores envelopes and serves them to the account that owns the mailbox.
@@ -107,7 +119,6 @@ Important boundary:
    - Deploys and configures an instance.
    - Chooses the instance policy: registration (`open`, `invite`, or `closed`) and federation
      (`open`, `allowlist`, or `off`).
-     an allowlist, or none.
    - Has no access to mail content. The operator sees what the instance sees (Section 3.4).
 
 ### 3.2 Abstraction Layers
@@ -115,20 +126,20 @@ Important boundary:
 Shyake is easiest to implement when kept in these layers:
 
 1. `Primitive Layer`
-   - ML-KEM-768, ML-DSA-65, ChaCha20-Poly1305, SHA-256, HKDF-SHA-256, scrypt.
+   - ML-KEM-1024, ML-DSA-87, ChaCha20-Poly1305, SHA-256, HKDF-SHA-256, scrypt.
    - Domain separation labels (Section 5).
 
 2. `Object Layer`
-   - The binary encoding of key endorsements, envelopes, sealed content, and account exports
-     (Section 6, Section 14).
+   - The binary encoding of key endorsements, envelopes, sealed content, statements, and account
+     exports (Section 6, Section 14).
    - Pure functions: bytes in, bytes or a verified object out. No I/O.
 
 3. `Protocol Layer`
    - The HTTP API, request authentication, delivery, federation, and burn (Sections 9 to 11).
 
 4. `Client Behavior Layer`
-   - Trust decisions, key rotation, retirement, and what a client MUST check before it shows
-     content (Sections 7, 8, 15).
+   - Contacts, trust decisions, key rotation, retirement, recovery, and what a client MUST check
+     before it shows content (Sections 7, 8, 15).
 
 5. `Implementation Layer` (not specified)
    - Commands, user interface, configuration, local storage, packaging, and updates.
@@ -138,30 +149,44 @@ isolation and shared between clients and instances written in the same language.
 
 ### 3.3 Threat Model
 
-The protocol assumes that any instance, including the user's own, can be malicious or compromised.
+The system assumes that any instance, including the user's own, can be malicious or compromised.
 
 An instance can:
 
 - Read the metadata listed in Section 3.4.
 - Refuse, drop, or delay mail.
 - Refuse to burn a mail, or keep a copy after it reports a burn.
-- Serve a wrong identity key for a user that the client has not contacted before. Out-of-band
-  verification (Section 8) detects this.
-- Replay an old envelope to a client. The client detects a repeated mail by its mail ID.
+- Serve a wrong identity for an address that the client has not pinned yet. Verification (Section
+  8) detects this.
 
 An instance cannot, against a conforming client:
 
 - Read the subject, the body, or the reply reference of a mail.
 - Forge a mail from any user, or change a mail without detection.
-- Substitute the identity key of a contact that the client has already pinned without the client
-  raising an alert.
+- Substitute the identity of a pinned contact without the client raising an alert.
 - Make a client encrypt to an encryption key that the recipient's identity key has not endorsed.
+- Publish an encryption key for an account without that account's client detecting it (Section
+  7.7).
 
-The protocol does not protect against:
+An attacker who steals a user's identity secret key, but not the recovery phrase, can:
 
-- A compromised client device. An attacker with the device and the passphrase has everything the
-  user has.
+- Sign mail as the user and endorse encryption keys of its own choice, until the user notices.
+
+It cannot:
+
+- Read mail sent to encryption keys that were retired before the theft.
+- Replace the user's identity or destroy the account. Both need the recovery key (Section 7).
+
+The system does not protect against:
+
+- A compromised client device. An attacker with the device and its passphrase has everything the
+  user has, except the recovery phrase.
 - Traffic analysis by a network observer beyond what TLS hides.
+- Substitution on first contact when the user never verifies the contact (Section 8.1).
+
+The system does not provide:
+
+- Deniability. A signed mail proves its author to anyone who has the author's identity key.
 
 ### 3.4 Metadata Exposure
 
@@ -169,27 +194,30 @@ Each instance that stores or relays a mail sees:
 
 - The sender address and the recipient address.
 - The time it received the mail, and the creation time the sender's client put in the envelope.
-- The padded size of the mail (Section 6), not its exact size.
+- The padded size of the mail (Section 6.6), not its exact size.
 - The mail ID, and therefore whether two instances hold the same mail.
 - The time an account fetches or burns a mail.
 - The client's network address, unless the client hides it.
 
 An instance does not see:
 
-- The subject, the body, or the reply reference. The instance cannot tell whether a mail is a reply
-  or which mail it answers.
+- The subject, the body, the content type, or the reply reference. The instance cannot tell
+  whether a mail is a reply or which mail it answers.
 
 On a public instance the operator sees this metadata for every account on that instance. When
-sender and recipient share an instance, one operator sees both sides of the conversation.
+sender and recipient share an instance, one operator sees both sides of the conversation. Even
+across instances, the timing of a send and a delivery can link sender and recipient on a small
+instance.
 
 ### 3.5 External Dependencies
 
-- ML-KEM-768: FIPS 203.
-- ML-DSA-65: FIPS 204, with the context string parameter.
+- ML-KEM-1024: FIPS 203.
+- ML-DSA-87: FIPS 204, with the context string parameter and key generation from a seed.
 - ChaCha20-Poly1305: RFC 8439.
 - SHA-256: FIPS 180-4.
 - HKDF-SHA-256: RFC 5869.
 - scrypt: RFC 7914.
+- The BIP-39 English word list, for the recovery phrase (Section 6.9).
 - Transport: HTTPS (TLS 1.2 or later). An instance MAY serve plain HTTP only on a loopback address
   for development.
 
@@ -207,39 +235,49 @@ Fields:
   - REQUIRED. 4 to 32 characters from `a-z`, `0-9`, and `_`, with at least one letter.
   - Case-insensitive. The canonical form is lowercase.
 - `host` (string)
-  - REQUIRED. The host name of the instance, with an optional port (example:
-    `mail.example.org`, `shyake-salmon.workers.dev`, `127.0.0.1:8787`).
+  - REQUIRED. The host name of the instance, with an optional port (example: `eee.coffee`,
+    `shyake-salmon.workers.dev`, `127.0.0.1:8787`).
   - Case-insensitive. The canonical form is lowercase. The port is omitted when it is 443.
 
-The canonical text form is `local@host`. The protocol always carries the full canonical form. A
+The canonical text form is `local@host`. The system always carries the full canonical form. A
 client MAY let users type only `local` for an account on their own instance, but it MUST expand it
 before it builds an envelope or a request.
 
-Important boundary: the host in an address is the instance that serves it. There is no delegation.
-`coffee@example.org` is served by `https://example.org`.
+The instance for an address is reached at `https://<host>/_shyake/v1/`. The host can serve other
+content under other paths. For example, `salmon@eee.coffee` is served at
+`https://eee.coffee/_shyake/v1/` while a blog runs on the rest of `eee.coffee`.
+
+Important boundary:
+
+- The host in an address is the instance. There is no delegation and no lookup step.
+- An instance serves exactly one host. It MUST refuse requests made to any other host name, so that
+  two host names never become aliases for the same accounts.
 
 #### 4.1.2 Identity
 
-A user's long-term signing key. The identity is what other users verify and pin.
+What other users verify and pin.
 
 Fields:
 
 - `identity_key` (bytes)
-  - REQUIRED. ML-DSA-65 public key.
+  - REQUIRED. ML-DSA-87 public key. Signs mail, requests, and key endorsements.
+- `recovery_key` (bytes)
+  - REQUIRED. ML-DSA-87 public key, derived from the recovery phrase (Section 5.8). Signs only
+    identity replacement and account destruction.
 - `fingerprint` (bytes)
-  - Derived: SHA-256 over a domain-separated encoding of `identity_key` (Section 8).
+  - Derived from both keys (Section 5.7).
 
-An identity does not contain an address. The same identity can move to another address (Section
-8). An identity does not change during normal use. A new identity key is a new identity.
+An identity does not contain an address. The identity key does not change during normal use. Only
+the recovery key can replace it (Section 7.5).
 
 #### 4.1.3 Key Endorsement
 
-An encryption public key, signed by an identity. Senders encrypt only to endorsed keys.
+An encryption public key, signed by an identity key. Senders encrypt only to endorsed keys.
 
 Fields:
 
 - `kem_key` (bytes)
-  - REQUIRED. ML-KEM-768 public key.
+  - REQUIRED. ML-KEM-1024 public key.
 - `kem_key_id` (bytes, 8)
   - Derived: the first 8 bytes of SHA-256 over `kem_key`.
 - `not_before` (integer, Unix seconds)
@@ -247,7 +285,7 @@ Fields:
 - `not_after` (integer, Unix seconds)
   - REQUIRED. After this time senders MUST NOT encrypt to the key.
 - `signature` (bytes)
-  - REQUIRED. ML-DSA-65 signature by the identity key over the encoded fields above.
+  - REQUIRED. ML-DSA-87 signature by the identity key over the encoded fields above.
 
 #### 4.1.4 Envelope
 
@@ -261,15 +299,16 @@ Fields:
 - `recipient` (Address)
 - `created_at` (integer, Unix seconds)
   - Set by the sender's client.
-- `key_slots` (list of Key Slot)
-  - REQUIRED. At least one slot for the recipient. A conforming client also adds one slot for the
-    sender, so that the sender can read their own sent mail.
+- `recipient_slot` (Key Slot)
+  - REQUIRED. The content key for the recipient.
+- `sender_slot` (Key Slot)
+  - REQUIRED. The content key for the sender, so that the sender can read their own sent mail.
 - `sealed_content` (bytes)
   - REQUIRED. Sealed Content (Section 4.1.6), encrypted with the content key.
 - `signature` (bytes)
-  - REQUIRED. ML-DSA-65 signature by the sender's identity key over all preceding fields.
+  - REQUIRED. ML-DSA-87 signature by the sender's identity key over all preceding fields.
 
-The binary layout is in Section 6.
+The binary layout is in Section 6.5.
 
 #### 4.1.5 Key Slot
 
@@ -280,12 +319,9 @@ Fields:
 - `kem_key_id` (bytes, 8)
   - Names the endorsed key the slot is encapsulated to.
 - `kem_ciphertext` (bytes)
-  - ML-KEM-768 ciphertext.
+  - ML-KEM-1024 ciphertext.
 - `wrapped_key` (bytes)
-  - The content key, encrypted with a key derived from the KEM shared secret (Section 5).
-
-Design note: the envelope carries a list of slots, not exactly two, so that a future multi-device
-extension (Appendix A) does not change the envelope format.
+  - The content key, encrypted with a key derived from the KEM shared secret (Section 5.4).
 
 #### 4.1.6 Sealed Content
 
@@ -293,17 +329,19 @@ The plaintext a client encrypts as one unit. Instances never see it.
 
 Fields:
 
+- `content_type` (string)
+  - REQUIRED. `text/plain` or `application/json` in this version.
 - `subject` (string, UTF-8)
   - At most 256 bytes. MAY be empty.
-- `body` (string, UTF-8)
-  - MAY be empty.
 - `in_reply_to` (Mail ID or none)
   - The mail this mail answers. None for a mail that starts a thread.
+- `body` (string, UTF-8)
+  - MAY be empty.
 - `padding` (bytes)
-  - Zero bytes that round the encoded size up to a size bucket (Section 6).
+  - Zero bytes that round the encoded size up to a size bucket (Section 6.6).
 
-Important boundary: subject, body, and reply reference are encrypted together, under one key and
-one nonce. An instance cannot swap one field for another.
+Important boundary: all fields are encrypted together, under one key and one nonce. An instance
+cannot swap one field for another.
 
 #### 4.1.7 Mail ID
 
@@ -312,7 +350,8 @@ The identifier of a mail.
 - The lowercase hex encoding of SHA-256 over the complete encoded envelope, signature included.
 - The same on every instance and every client that holds the mail.
 - A client MUST accept the full Mail ID. It MAY also accept a prefix, resolved against the mail the
-  client knows, and MUST reject a prefix that matches more than one known mail.
+  client knows, and MUST reject a prefix that matches more than one known mail. How a client helps
+  the user enter an ID (for example, completion) is implementation-defined.
 - A client that shows a shortened Mail ID MUST show at least 7 hex digits, and more when 7 digits
   do not tell the known mail apart.
 - The HTTP API (Section 9) accepts only full Mail IDs.
@@ -326,8 +365,8 @@ Fields:
 - `mail_id` (Mail ID)
 - `envelope` (bytes)
 - `folder` (enum)
-  - `inbox` when the account is the recipient and `sent` when the account is the sender.
-    A mail from an account to itself appears in both.
+  - `inbox` when the account is the recipient and `sent` when the account is the sender. A mail
+    from an account to itself appears in both.
 - `received_at` (integer, Unix seconds)
   - Set by the instance.
 
@@ -339,14 +378,15 @@ Fields:
 
 - `address` (Address)
 - `identity_key` (bytes)
+- `recovery_key` (bytes)
 - `state` (enum)
-  - `tofu`: pinned on first contact, not verified out of band.
-  - `verified`: the user compared the fingerprint through a trusted channel.
+  - `tofu`: pinned on first contact, not verified.
+  - `verified`: the user compared the fingerprint through a trusted channel (Section 8.6).
 - `first_seen` (integer, Unix seconds)
 
 Contacts are client state. A client MUST NOT send contact records to an instance. An instance can
 infer from metadata whom an account mails (Section 3.4), but it MUST NOT learn which contacts the
-user has verified: that would tell an attacker which identity keys it could substitute without
+user has verified: that would tell an attacker which identities it could substitute without
 detection. Contacts are part of an account export (Section 14).
 
 #### 4.1.10 Instance Descriptor
@@ -357,6 +397,8 @@ Fields:
 
 - `protocol` (integer)
   - REQUIRED. The protocol version. `1` for this specification.
+- `host` (string)
+  - REQUIRED. The canonical host the instance serves (Section 4.1.1).
 - `registration` (enum)
   - REQUIRED. `open`, `invite`, or `closed`.
 - `federation` (enum)
@@ -374,21 +416,20 @@ Fields:
   canonicalize an address before it stores, compares, or relays it.
 - Two accounts on one instance MUST NOT have the same canonical address.
 - Mail IDs, fingerprints, and key IDs are compared as bytes. Their text form is lowercase hex.
+- Content types are lowercase ASCII and compared as bytes.
 - All integers on the wire are unsigned and big-endian unless a section says otherwise.
 - All times are Unix seconds in UTC.
-
-<!--- PART 2 --->
 
 ## 5. Cryptographic Primitives
 
 ### 5.1 Algorithm Suite
 
-Protocol version 1 uses exactly one suite. There is no negotiation.
+Protocol version 1 uses exactly one suite, at the CNSA 2.0 level. There is no negotiation.
 
 | Purpose | Algorithm | Standard |
 |---|---|---|
-| Key encapsulation | ML-KEM-768 | FIPS 203 |
-| Signatures | ML-DSA-65 (pure, with context string) | FIPS 204 |
+| Key encapsulation | ML-KEM-1024 | FIPS 203 |
+| Signatures | ML-DSA-87 (pure, with context string) | FIPS 204 |
 | Authenticated encryption | ChaCha20-Poly1305 | RFC 8439 |
 | Hash | SHA-256 | FIPS 180-4 |
 | Key derivation | HKDF-SHA-256 | RFC 5869 |
@@ -398,18 +439,23 @@ Sizes, in bytes:
 
 | Value | Size |
 |---|---|
-| ML-KEM-768 public key | 1184 |
-| ML-KEM-768 ciphertext | 1088 |
-| ML-KEM-768 shared secret | 32 |
-| ML-DSA-65 public key | 1952 |
-| ML-DSA-65 signature | 3309 |
+| ML-KEM-1024 public key | 1568 |
+| ML-KEM-1024 ciphertext | 1568 |
+| ML-KEM-1024 shared secret | 32 |
+| ML-DSA-87 public key | 2592 |
+| ML-DSA-87 signature | 4627 |
+| ML-DSA-87 seed | 32 |
 | ChaCha20-Poly1305 key | 32 |
 | ChaCha20-Poly1305 nonce | 12 |
 | Poly1305 tag | 16 |
 | SHA-256 output | 32 |
 
-Design note: a new suite needs a new protocol version. A single fixed suite keeps every
-implementation small and removes downgrade attacks.
+Design notes:
+
+- A new suite needs a new protocol version. A single fixed suite keeps every implementation small
+  and removes downgrade attacks.
+- The suite is post-quantum only, with no classical component. This is a deliberate choice: the
+  system stays post-quantum for signatures as well as for encryption.
 
 ### 5.2 Randomness
 
@@ -417,7 +463,7 @@ implementation small and removes downgrade attacks.
   generator provided by the operating system or the cryptographic library.
 - An operation that cannot get enough random bytes MUST fail. It MUST NOT continue with a partly
   filled buffer.
-- ML-DSA-65 signing SHOULD use the hedged (randomized) variant of FIPS 204.
+- ML-DSA-87 signing SHOULD use the hedged (randomized) variant of FIPS 204.
 
 ### 5.3 Domain Separation
 
@@ -429,11 +475,11 @@ derived.
 |---|---|
 | `shyake/v1/endorsement` | ML-DSA context of a Key Endorsement (Section 6.4) |
 | `shyake/v1/envelope` | ML-DSA context of an Envelope (Section 6.5) |
-| `shyake/v1/move` | ML-DSA context of an Address Change Statement (Section 6.7) |
-| `shyake/v1/burn` | ML-DSA context of a Burn Statement (Section 6.8) |
+| `shyake/v1/burn` | ML-DSA context of a Burn Statement (Section 6.7) |
+| `shyake/v1/replace` | ML-DSA context of an Identity Replacement Statement (Section 6.8) |
 | `shyake/v1/request` | ML-DSA context of a signed HTTP request (Section 9) |
 | `shyake/v1/key-slot` | HKDF `info` prefix for a key slot wrapping key (Section 5.4) |
-| `shyake/v1/fingerprint` | Hash prefix of an identity fingerprint (Section 8) |
+| `shyake/v1/fingerprint` | Hash prefix of an identity fingerprint (Section 5.7) |
 
 Rules:
 
@@ -447,14 +493,14 @@ A key slot carries the content key `K` to one endorsed encryption key (Section 4
 
 To create a slot for the encryption key `pk` with key ID `kid`:
 
-1. `(ct, ss) = ML-KEM-768.Encaps(pk)`
+1. `(ct, ss) = ML-KEM-1024.Encaps(pk)`
 2. `wk = HKDF-SHA-256(ikm = ss, salt = empty, info = "shyake/v1/key-slot" ‖ kid ‖ ct, L = 32)`
 3. `wrapped_key = ChaCha20-Poly1305.Seal(key = wk, nonce = 12 zero bytes, aad = header, pt = K)`
 4. The slot is `(kid, ct, wrapped_key)`. `wrapped_key` is 48 bytes.
 
 To open a slot with the secret key `sk` that belongs to `kid`:
 
-1. `ss = ML-KEM-768.Decaps(sk, ct)`
+1. `ss = ML-KEM-1024.Decaps(sk, ct)`
 2. Derive `wk` as above.
 3. `K = ChaCha20-Poly1305.Open(key = wk, nonce = 12 zero bytes, aad = header, ct = wrapped_key)`
 4. If `Open` fails, the slot is invalid. The client MUST NOT try the content with any other key.
@@ -472,17 +518,18 @@ encrypts exactly one value.
 - `K` MUST encrypt exactly one plaintext. A client MUST NOT reuse `K` for another envelope, a draft,
   or anything else.
 - A client MAY store `K` itself, wrapped under a local key, so that it can still read a saved mail
-  after the encryption key that the mail was sent to is retired (Section 7).
+  after the encryption key that the mail was sent to is retired (Section 7.4).
 
-Design note: the fixed zero nonce is safe for the same reason as in Section 5.4: each `K` encrypts
+Design note: the fixed zero nonce is safe for the same reason as in Section 5.4. Each `K` encrypts
 exactly one value.
 
 ### 5.6 Signatures
 
-- Signatures are ML-DSA-65 in pure mode (not pre-hashed), over the exact bytes that the relevant
-  section of Section 6 names, with the context string from Section 5.3.
-- Every signature in this protocol is made with the signer's identity key.
-- A verifier MUST check the length of a signature (3309 bytes) and of a public key (1952 bytes)
+- Signatures are ML-DSA-87 in pure mode (not pre-hashed), over the exact bytes that the relevant
+  part of Section 6 or Section 9 names, with the context string from Section 5.3.
+- The identity key makes every signature, except two that only the recovery key makes: Identity
+  Replacement Statements (Section 6.8) and account destruction requests (Section 7.6).
+- A verifier MUST check the length of a signature (4627 bytes) and of a public key (2592 bytes)
   before it calls the verify function.
 
 ### 5.7 Hashes and Derived Identifiers
@@ -491,15 +538,25 @@ exactly one value.
 |---|---|
 | Mail ID | `SHA-256(envelope)`, over the complete encoded envelope |
 | Key ID (`kem_key_id`) | first 8 bytes of `SHA-256(kem_key)` |
-| Fingerprint | `SHA-256("shyake/v1/fingerprint" ‖ identity_key)` |
+| Fingerprint | `SHA-256("shyake/v1/fingerprint" ‖ identity_key ‖ recovery_key)` |
 
-The envelope begins with its own magic number (Section 6.5), so the Mail ID needs no label.
+The envelope begins with its own magic number (Section 6.5), so the Mail ID needs no label. Both
+keys in the fingerprint have a fixed length, so their concatenation is unambiguous.
+
+### 5.8 Recovery Key Derivation
+
+- The recovery key pair is `ML-DSA-87.KeyGen_internal(seed)` (FIPS 204, Algorithm 6), where `seed`
+  is 32 random bytes.
+- The seed is shown to the user as a recovery phrase of 24 words (Section 6.9). The phrase is the
+  only form in which the seed is kept.
+- An implementation MUST be able to derive an ML-DSA-87 key pair from a seed. A library that only
+  generates keys from its own randomness is not enough.
 
 ## 6. Wire Format
 
-This section defines the bytes of every signed or encrypted object. Signatures, Mail IDs, and
-key IDs are computed over these bytes. An implementation that encodes or decodes them differently
-does not interoperate.
+This section defines the bytes of every signed or encrypted object. Signatures, Mail IDs, and key
+IDs are computed over these bytes. An implementation that encodes or decodes them differently does
+not interoperate.
 
 ### 6.1 Encoding Rules
 
@@ -510,10 +567,11 @@ Types:
 | `u8`, `u16`, `u32`, `u64` | Unsigned integer, big-endian, 1, 2, 4, or 8 bytes |
 | `bytes[N]` | Exactly `N` bytes, no length prefix |
 | `var8`, `var16`, `var32` | A `u8`, `u16`, or `u32` length `n`, then `n` bytes |
-| `text16` | A `var16` whose bytes are valid UTF-8 |
-| `address` | A `var8` that holds a canonical address in ASCII (Section 4.1.1) |
+| `text16` | A `var16` whose bytes are valid UTF-8 with no NUL byte |
+| `text32` | A `var32` whose bytes are valid UTF-8 with no NUL byte |
+| `ascii8` | A `var8` whose bytes are printable ASCII (0x21 to 0x7E) |
+| `address` | An `ascii8` that holds a canonical address (Section 4.1.1) |
 | `optional<T>` | A `u8` tag: `0` for none, or `1` followed by a `T` |
-| `list8<T>` | A `u8` count `n`, then `n` values of type `T` |
 
 Fields follow each other with no gaps and no alignment.
 
@@ -523,8 +581,8 @@ Strict decoding:
 - A decoder MUST reject a length that runs past the end of the input.
 - A decoder MUST reject an unknown magic number or version.
 - A decoder MUST reject an `optional` tag other than `0` or `1`.
-- A decoder MUST reject an `address` that is not in canonical form, and a `text16` that is not
-  valid UTF-8 or contains a NUL byte.
+- A decoder MUST reject an `address` that is not in canonical form, and a `text16`, `text32`, or
+  `ascii8` that breaks its rule.
 
 Important boundary: every object has exactly one valid encoding. This is what makes the Mail ID
 stable and lets independent implementations agree on what was signed. A decoder that accepts a
@@ -546,8 +604,8 @@ Every top-level object begins with a 4-byte ASCII magic number and a `u8` versio
 |---|---|
 | `SHYN` | Key Endorsement |
 | `SHYE` | Envelope |
-| `SHYM` | Address Change Statement |
 | `SHYB` | Burn Statement |
+| `SHYR` | Identity Replacement Statement |
 | `SHYX` | Account Export (Section 14) |
 
 Version is `1` for every object in this specification.
@@ -558,15 +616,15 @@ Version is `1` for every object in this specification.
 |---|---|---|
 | `magic` | `bytes[4]` | `SHYN` |
 | `version` | `u8` | `1` |
-| `kem_key` | `bytes[1184]` | ML-KEM-768 public key |
+| `kem_key` | `bytes[1568]` | ML-KEM-1024 public key |
 | `not_before` | `u64` | |
 | `not_after` | `u64` | MUST be greater than `not_before` |
-| `signature` | `bytes[3309]` | Over all preceding bytes, context `shyake/v1/endorsement` |
+| `signature` | `bytes[4627]` | Identity key, over all preceding bytes, context `shyake/v1/endorsement` |
 
-Total size: 4518 bytes.
+Total size: 6216 bytes.
 
-A verifier MUST reject an endorsement whose validity period is longer than the maximum in
-Section 7.
+A verifier MUST reject an endorsement whose validity period is longer than `max_validity` (Section
+7.2).
 
 ### 6.5 Envelope
 
@@ -582,18 +640,19 @@ Header:
 | `recipient` | `address` | |
 | `created_at` | `u64` | Unix seconds, set by the sender's client |
 
-Key slots:
+Key slots, in this order:
 
 | Field | Type | Notes |
 |---|---|---|
-| `key_slots` | `list8<key_slot>` | 1 to 16 slots |
+| `recipient_slot` | `key_slot` | |
+| `sender_slot` | `key_slot` | |
 
 Each `key_slot`:
 
 | Field | Type | Notes |
 |---|---|---|
 | `kem_key_id` | `bytes[8]` | |
-| `kem_ciphertext` | `bytes[1088]` | |
+| `kem_ciphertext` | `bytes[1568]` | |
 | `wrapped_key` | `bytes[48]` | Section 5.4 |
 
 Sealed content and signature:
@@ -601,17 +660,17 @@ Sealed content and signature:
 | Field | Type | Notes |
 |---|---|---|
 | `sealed_content` | `var32` | Ciphertext and tag, Section 5.5 |
-| `signature` | `bytes[3309]` | Over all preceding bytes, context `shyake/v1/envelope` |
+| `signature` | `bytes[4627]` | Sender's identity key, over all preceding bytes, context `shyake/v1/envelope` |
 
 Rules:
 
-- The header, encoded exactly as above, is the `aad` for every key slot (Section 5.4) and for the
+- The header, encoded exactly as above, is the `aad` for both key slots (Section 5.4) and for the
   sealed content (Section 5.5).
-- Two key slots in one envelope MUST NOT have the same `kem_key_id`.
+- For a mail to oneself, both slots are made for the same key, with two separate encapsulations.
 - The length of `sealed_content` MUST be a padded size from Section 6.6 plus 16 bytes. An instance
   MUST reject an envelope that breaks this rule.
-- The envelope's total size MUST NOT exceed the recipient instance's `max_envelope_size`
-  (Section 4.1.10).
+- The envelope's total size MUST NOT exceed the recipient instance's `max_envelope_size` (Section
+  4.1.10).
 
 ### 6.6 Sealed Content
 
@@ -620,10 +679,18 @@ The plaintext that `sealed_content` encrypts:
 | Field | Type | Notes |
 |---|---|---|
 | `version` | `u8` | `1` |
+| `content_type` | `ascii8` | `text/plain` or `application/json` |
 | `subject` | `text16` | At most 256 bytes |
 | `in_reply_to` | `optional<bytes[32]>` | Mail ID of the answered mail |
-| `body` | `var32` | Valid UTF-8, no NUL bytes |
+| `body` | `text32` | |
 | `padding` | remaining bytes | All zero |
+
+Content type:
+
+- A sender MUST use `text/plain` or `application/json`.
+- A recipient MUST treat any other value as a decoding failure.
+- For `application/json`, the body SHOULD be one JSON value (RFC 8259). A client MAY show it as
+  plain text.
 
 Padding:
 
@@ -645,20 +712,7 @@ padme(L):
 Design note: Padmé leaks only the rough order of magnitude of a mail's length, with at most about
 12% overhead. Fixed power-of-two buckets would waste up to half the space.
 
-### 6.7 Address Change Statement
-
-Signed by an identity to announce that it moved from one address to another (Section 8).
-
-| Field | Type | Notes |
-|---|---|---|
-| `magic` | `bytes[4]` | `SHYM` |
-| `version` | `u8` | `1` |
-| `old_address` | `address` | |
-| `new_address` | `address` | MUST differ from `old_address` |
-| `issued_at` | `u64` | |
-| `signature` | `bytes[3309]` | Over all preceding bytes, context `shyake/v1/move` |
-
-### 6.8 Burn Statement
+### 6.7 Burn Statement
 
 Signed by the sender or the recipient of a mail to burn it on every instance that holds it
 (Section 11).
@@ -670,18 +724,353 @@ Signed by the sender or the recipient of a mail to burn it on every instance tha
 | `mail_id` | `bytes[32]` | |
 | `actor` | `address` | The sender or the recipient of the mail |
 | `issued_at` | `u64` | |
-| `signature` | `bytes[3309]` | Over all preceding bytes, context `shyake/v1/burn` |
+| `signature` | `bytes[4627]` | Actor's identity key, over all preceding bytes, context `shyake/v1/burn` |
 
-### 6.9 Size Summary
+### 6.8 Identity Replacement Statement
 
-A mail between two parties, with two key slots, has this fixed overhead:
+Signed by an account's recovery key to replace its identity (Section 7.5).
+
+| Field | Type | Notes |
+|---|---|---|
+| `magic` | `bytes[4]` | `SHYR` |
+| `version` | `u8` | `1` |
+| `address` | `address` | The account |
+| `old_fingerprint` | `bytes[32]` | Fingerprint of the identity being replaced |
+| `new_identity_key` | `bytes[2592]` | |
+| `new_recovery_key` | `bytes[2592]` | MAY equal the old recovery key |
+| `issued_at` | `u64` | |
+| `signature` | `bytes[4627]` | Old recovery key, over all preceding bytes, context `shyake/v1/replace` |
+
+### 6.9 Recovery Phrase
+
+The recovery phrase encodes the 32-byte recovery seed (Section 5.8) as 24 words from the BIP-39
+English word list:
+
+```text
+checksum = first byte of SHA-256(seed)
+bits     = seed ‖ checksum                      # 264 bits
+for i in 0 .. 23:
+    index[i] = bits[11i .. 11i+10], read as a big-endian integer
+    word[i]  = BIP-39 English word number index[i]
+phrase   = word[0] " " word[1] " " ... " " word[23]
+```
+
+- Only the encoding of BIP-39 is used. The seed is the 32 bytes themselves. The BIP-39 PBKDF2
+  step is not used.
+- A decoder MUST reject a word that is not in the list and a phrase whose checksum does not match.
+- A client MAY accept the first four letters of each word, which are unique in the list.
+
+### 6.10 Size Summary
+
+A mail has this fixed overhead:
 
 | Part | Bytes |
 |---|---|
-| Header | 14 + length of both addresses |
-| Two key slots | 1 + 2 × 1144 = 2289 |
+| Header | 15 + length of both addresses |
+| Two key slots | 2 × 1624 = 3248 |
 | Sealed content length prefix and tag | 4 + 16 = 20 |
-| Signature | 3309 |
-| Total fixed overhead | about 5.7 KiB |
+| Signature | 4627 |
+| Total fixed overhead | about 7.7 KiB |
 
 The sealed content adds its padded length, at least 1024 bytes.
+
+## 7. Key Lifecycle
+
+### 7.1 Account Creation
+
+1. The client generates a recovery seed and derives the recovery key pair (Section 5.8). It shows
+   the recovery phrase to the user once, then erases the seed and the recovery secret key.
+2. The client generates an ML-DSA-87 identity key pair.
+3. The client generates an ML-KEM-1024 key pair and signs a Key Endorsement for it (Section 6.4).
+4. The client registers the identity key, the recovery key, and the endorsement with an instance
+   (Section 9).
+
+Rules:
+
+- All key generation happens on the client. A secret key MUST NOT leave the client, except inside
+  an encrypted account export (Section 14).
+- A client MUST NOT store the recovery seed or the recovery secret key. An account export contains
+  the recovery public key only.
+- A client MUST also be able to create an account from a recovery public key that it is given,
+  instead of generating one. The recovery phrase then never reaches the machine that runs the
+  account. An operator of many automated accounts can keep one phrase for all of them.
+
+### 7.2 Encryption Key Rotation
+
+Parameters:
+
+- `rotation_interval`: RECOMMENDED 30 days. Implementation-defined.
+- `max_validity`: 90 days. A Key Endorsement MUST NOT have `not_after - not_before` greater than
+  this. Verifiers MUST reject one that does.
+
+Rules:
+
+- A client SHOULD rotate when its current encryption key is older than `rotation_interval`. It MUST
+  rotate before the current key's `not_after`.
+- To rotate, the client generates a new ML-KEM-1024 key pair, signs a new endorsement, and uploads
+  it (Section 9). The instance then publishes the new endorsement in place of the old one.
+- A client SHOULD rotate in the background, without asking the user. Rotation does not change the
+  identity, so contacts see no alert.
+- An instance MUST publish exactly one endorsement per account: the most recently uploaded one
+  whose validity period has not ended.
+
+Sending to an encryption key:
+
+- A sender's client MUST verify the recipient's endorsement with the recipient's pinned identity key
+  before it creates a key slot (Section 8.3).
+- A sender's client MUST NOT encrypt to a key outside its validity period. It SHOULD fetch the
+  endorsement again before each send. It MAY cache an endorsement, but never past `not_after`.
+- Implementations MUST allow a clock difference of up to 300 seconds when they check `not_before`
+  and `not_after`.
+
+### 7.3 Key Retirement
+
+An encryption key is retired when a newer one replaces it. Retirement is what gives the system
+forward secrecy: once the secret key is gone, nobody can open the key slots that were made for it,
+including the copies that instances still hold.
+
+A client MUST delete the secret key of a retired encryption key once both of these hold:
+
+1. At least 24 hours have passed since the key's `not_after`. Senders may encrypt to the key until
+   `not_after`, and relays take time.
+2. The client has processed every mailbox entry that has a key slot for the key. An entry is
+   processed when it has been burned, or when the client has stored what it needs to read the mail
+   without the retired key (Section 7.4).
+
+A client SHOULD process mailbox entries in the background, without asking the user. A client that
+stays offline keeps its retired keys until it next connects and processes its mail. No mail becomes
+unreadable because a client was offline.
+
+The sender slot follows the same rule. A sent mail stays readable to its sender through the same
+local storage.
+
+### 7.4 Saved Mail and Retired Keys
+
+- A client MUST NOT make saved mail depend on a retired secret key. Before it deletes a retired key,
+  it MUST keep each saved mail readable in another way. For example, it can store the mail's content
+  key `K` wrapped under a local key (Section 5.5).
+- A client SHOULD keep the original envelope bytes of each saved mail, so that the Mail ID and the
+  sender's signature can still be checked later.
+- How a client stores saved mail is implementation-defined.
+
+### 7.5 Identity Replacement
+
+Only the recovery key can replace an identity. The identity key cannot replace itself, so an
+attacker who steals it cannot lock the user out.
+
+To replace an identity:
+
+1. The user enters the recovery phrase on a client. The client derives the recovery secret key.
+2. The client generates a new identity key pair. It SHOULD also generate a new recovery phrase,
+   because the old one has now been typed on a device.
+3. The client signs an Identity Replacement Statement with the old recovery key (Section 6.8). It
+   signs a new Key Endorsement with the new identity key.
+4. The client submits both (Section 9) and erases the recovery seed and secret key.
+5. The instance verifies the statement with the recovery key it stores. It then stores the new
+   identity key, the new recovery key, and the new endorsement, and publishes the statement.
+
+Rules:
+
+- An instance MUST keep every Identity Replacement Statement of an account, in order, and publish
+  them with the identity (Section 9). Contacts follow the chain from the identity they pinned.
+- Identity replacement does not delete the account's mail. Mail sent to earlier encryption keys
+  stays readable to the client that still holds those keys.
+- If the recovery phrase is lost, the account cannot replace its identity through the protocol.
+  Recovery is then implementation-defined (for example, an operator resets the account), and
+  contacts see an unproven identity change (Section 8.4).
+
+### 7.6 Account Destruction
+
+- An account is destroyed by a request signed with its recovery key (Section 9). An attacker who
+  steals only the identity key cannot destroy it.
+- The instance MUST delete the account's keys, endorsement, and mailbox entries.
+- The instance MUST NOT assign the address to another identity afterward. A destroyed address stays
+  reserved, so that nobody can register it later and receive mail meant for the old owner.
+
+### 7.7 Self-Monitoring
+
+A client MUST check that its instance publishes only what the client made:
+
+- The client MUST keep a record of every Key Endorsement and Identity Replacement Statement it
+  created for its account.
+- The client MUST fetch its own published identity, endorsement, and replacement statements
+  (Section 9) each time it connects, and SHOULD do so at least once a day while it runs.
+- If the instance publishes an endorsement or a statement that the client did not create, or an
+  identity key that is not the client's own, the client MUST alert the user. The alert SHOULD say
+  that the identity key may be stolen and that the recovery phrase can replace it.
+
+Design note: an attacker with a stolen identity key gains most by quietly endorsing its own
+encryption key. Self-monitoring is what detects that.
+
+### 7.8 Secret Keys on the Client
+
+- A client SHOULD encrypt secret keys at rest with a key derived from a passphrase. The storage
+  format is implementation-defined. The account export format (Section 14) is the only format that
+  this specification fixes.
+- A client SHOULD overwrite secret key material in memory once it no longer needs it.
+
+## 8. Trust Model
+
+Shyake uses trust on first use (TOFU), with verification through a trusted channel. A client pins
+an identity: the identity key and the recovery key. Encryption keys are not pinned. They are
+trusted because the pinned identity key signs them.
+
+### 8.1 Contacts and Pinning
+
+- A user adds a contact before writing to it. To add a contact, the client fetches the identity of
+  the address (Section 9), pins it as a Contact with state `tofu` (Section 4.1.9), and SHOULD offer
+  to verify it at once (Section 8.6).
+- A client MUST NOT send to an address that is not a contact. It MAY add the contact as part of a
+  send, but it MUST tell the user that it pinned a new identity.
+- When a client verifies mail from an address that is not a contact, it MUST pin the sender's
+  identity as a Contact with state `tofu`. It MAY show contacts pinned this way apart from contacts
+  the user added.
+- Later the client compares every identity it receives for a contact with the pinned identity
+  (Section 8.4).
+
+Important boundary: a contact in state `tofu` is only as trustworthy as the first fetch. The
+instance that answered it could have served a wrong identity. Verification closes this gap.
+
+### 8.2 Verifying a Mail
+
+Before a client shows any part of a mail, it MUST do all of the following, in this order:
+
+1. Decode the envelope strictly (Section 6.1).
+2. Compute the Mail ID from the envelope bytes. If the client asked for the mail by ID, the ID
+   MUST match.
+3. Check that the client's own address is the `recipient`, or the `sender` for a sent mail.
+4. Get the sender's identity key: the pinned one if the sender is a contact, otherwise fetch it and
+   pin it (Section 8.1). If a fetched identity differs from the pinned one, apply Section 8.4.
+5. Verify the envelope signature with that identity key (Section 5.6).
+6. Open the key slot for the client: `recipient_slot` for received mail, `sender_slot` for sent
+   mail (Section 5.4).
+7. Decrypt `sealed_content` (Section 5.5) and decode it strictly, padding and content type included
+   (Section 6.6).
+
+If any step fails, the client MUST NOT show the subject, the body, or the reply reference. It MUST
+show that the mail failed verification and SHOULD say which step failed.
+
+Important boundary: an instance verifies the signature too (Section 10), but a client MUST NOT rely
+on that. Step 5 is what protects the user from a malicious instance.
+
+### 8.3 Verifying a Recipient's Key Before Sending
+
+Before it creates a key slot for a recipient, a client MUST:
+
+1. Take the recipient's identity key from the contact (Section 8.1).
+2. Fetch the recipient's Key Endorsement (Section 9).
+3. Verify the endorsement's signature with the identity key.
+4. Check that the current time is inside the endorsement's validity period (Section 7.2).
+
+If any step fails, the client MUST NOT send. It SHOULD keep the mail as a draft.
+
+### 8.4 Identity Changes
+
+When a client fetches the identity of a contact and it differs from the pinned identity, the client
+MUST check the Identity Replacement Statements that the instance publishes (Section 7.5).
+
+Replacement proven by the recovery key:
+
+- The statements form a valid chain when the first one names the pinned fingerprint and is signed
+  by the pinned recovery key, each later one names the fingerprint that the one before it
+  introduced and is signed by that one's new recovery key, and the last one introduces the fetched
+  identity.
+- If the chain is valid, the client MUST accept the new identity, keep the contact's state, and
+  tell the user that the contact replaced its identity.
+- After that, the client MUST NOT show mail signed by a replaced identity key, which it had not
+  verified before, as verified mail from the contact. It MAY show such mail marked as signed by a
+  replaced key. Whoever stole the old key could have signed it.
+
+Replacement not proven:
+
+- The client MUST NOT send to the contact.
+- The client MUST NOT show mail signed by the new identity key as mail from the contact.
+- The client MUST alert the user. The alert SHOULD say that this can be an attack, and that the user
+  should verify the new fingerprint through a trusted channel.
+- The client MUST NOT accept the new identity without an explicit action by the user. When the user
+  accepts it, the contact's state becomes `tofu`, or `verified` if the user verifies it at that
+  point.
+
+### 8.5 Fingerprint
+
+The fingerprint identifies an identity (Section 5.7):
+
+```text
+fp = SHA-256("shyake/v1/fingerprint" ‖ identity_key ‖ recovery_key)
+```
+
+Display form. Every client MUST show fingerprints in this form:
+
+```text
+for i in 0 .. 5:
+    n = the 5 bytes fp[5i .. 5i+4], read as a big-endian integer
+    group[i] = n mod 100000, written as 5 decimal digits with leading zeros
+display = group[0] " " group[1] " " ... " " group[5]
+```
+
+Example form: `38201 59934 07122 88410 61537 20096`.
+
+- The display form has 30 digits, about 100 bits. That is enough to make a second identity with the
+  same display form infeasible.
+- Two fingerprints are equal for verification only when all 30 digits are equal.
+- The fingerprint changes when the identity is replaced (Section 7.5), but not when encryption keys
+  rotate.
+
+Design note: digits are easy to read aloud in any language, which makes comparing them by phone
+practical.
+
+### 8.6 Verification
+
+A user verifies a contact by comparing its fingerprint through a channel that the contact's
+instance does not control.
+
+The verification URI of an identity is:
+
+```text
+shyake:<address>?fp=<lowercase hex of all 32 bytes of fp>
+```
+
+Example: `shyake:salmon@eee.coffee?fp=9c1e…`
+
+- Users publish their verification URI or the display form of their fingerprint where they are
+  already known, for example on a personal site or a social profile. A channel run by the same
+  party as the instance proves little. Publishing in more than one place is RECOMMENDED.
+- A client MUST let the user compare the display form of a contact's fingerprint with one the user
+  obtained elsewhere.
+- A client SHOULD accept a pasted verification URI. It MUST fetch the identity for the address,
+  compute `fp`, and compare all 32 bytes with the URI.
+  - If they match, the contact becomes `verified`. If there is no contact yet, the client adds one
+    with state `verified`.
+  - If they do not match, the client MUST alert the user and MUST NOT pin or change anything.
+- How a client shows or reads the URI (for example, as a QR code) is implementation-defined.
+- A client SHOULD also show the randomart of a fingerprint (Appendix A). It MUST NOT make randomart
+  the only way to verify.
+
+## Appendix A. Randomart
+
+Randomart helps a user notice that a familiar fingerprint changed. It is not a way to verify a
+fingerprint (Section 8.6).
+
+The randomart of a fingerprint is the OpenSSH "drunken bishop" walk over all 32 bytes of `fp`:
+
+```text
+width = 17, height = 9
+count[x][y] = 0 for all cells
+x = 8, y = 4                       # start in the center
+for each byte b of fp, in order:
+    repeat 4 times:
+        x = x + 1 if (b & 1) else x - 1
+        y = y + 1 if (b & 2) else y - 1
+        clamp x to 0 .. 16 and y to 0 .. 8
+        if count[x][y] < 14: count[x][y] = count[x][y] + 1
+        b = b >> 2
+symbols = " .o+=*BOX@%&#/^"        # index 0 .. 14
+cell(x, y) = symbols[count[x][y]]
+cell(8, 4) = "S"                   # start
+cell(x, y) = "E"                   # end, last position, overrides "S"
+```
+
+- The 17 × 9 cells are normative. Every client that draws randomart MUST draw the same cells for
+  the same fingerprint.
+- The frame and its labels are implementation-defined. RECOMMENDED: `[ML-DSA-87]` in the top border
+  and `[SHA256]` in the bottom border.
