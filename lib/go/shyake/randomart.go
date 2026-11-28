@@ -2,9 +2,7 @@ package shyake
 
 import "strings"
 
-// Randomart (SPEC.md Appendix A): the OpenSSH "drunken bishop" walk over all
-// 32 bytes of a fingerprint, on a field of 17 × 9 cells.
-
+// Randomart field size (SPEC.md Appendix A).
 const (
 	RandomartWidth  = 17
 	RandomartHeight = 9
@@ -12,8 +10,7 @@ const (
 
 const randomartSymbols = " .o+=*BOX@%&#/^"
 
-// Randomart returns the 9 rows of 17 cells. The cells are normative. The
-// frame is not: see RandomartFramed.
+// Randomart returns the 9 rows of 17 cells of SPEC.md Appendix A.
 func Randomart(fp Fingerprint) [RandomartHeight]string {
 	var count [RandomartWidth][RandomartHeight]int
 	x, y := RandomartWidth/2, RandomartHeight/2
@@ -54,8 +51,8 @@ func Randomart(fp Fingerprint) [RandomartHeight]string {
 	return rows
 }
 
-// RandomartFramed returns the randomart in the recommended frame, with
-// "[ML-DSA-87]" in the top border and "[SHA256]" in the bottom border.
+// RandomartFramed returns the randomart in the frame that SPEC.md Appendix A
+// recommends.
 func RandomartFramed(fp Fingerprint) string {
 	rows := Randomart(fp)
 	var sb strings.Builder
@@ -67,7 +64,6 @@ func RandomartFramed(fp Fingerprint) string {
 	return sb.String()
 }
 
-// border centers a label in a border line the way OpenSSH does.
 func border(label string) string {
 	pad := RandomartWidth - len(label)
 	left := pad / 2

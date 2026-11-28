@@ -9,32 +9,31 @@ import (
 // (SPEC.md §4.1.1).
 var ErrAddress = errors.New("shyake: address invalid")
 
-// MaxAddressLen is the largest encoded address, in bytes.
+// MaxAddressLen is the largest address, in bytes (SPEC.md §4.1.1).
 const MaxAddressLen = 255
 
-// Address is a canonical address, local@host (SPEC.md §4.1.1). Only
-// ParseAddress and CanonicalizeAddress produce one. The zero Address is not
-// valid and does not encode.
+// Address is a canonical address (SPEC.md §4.1.1). Only ParseAddress and
+// CanonicalizeAddress make one. The zero Address does not encode.
 type Address struct{ s string }
 
-// ParseAddress accepts an address only in canonical form.
+// ParseAddress accepts an address only in canonical form (SPEC.md §4.1.1).
 func ParseAddress(s string) (Address, error) {
 	if len(s) > MaxAddressLen {
 		return Address{}, ErrAddress
 	}
-	at := strings.IndexByte(s, '@')
-	if at < 0 || !validLocal(s[:at]) || !validHost(s[at+1:]) {
+	local, host, ok := strings.Cut(s, "@")
+	if !ok || !validLocal(local) || !validHost(host) {
 		return Address{}, ErrAddress
 	}
 	return Address{s}, nil
 }
 
-// CanonicalizeAddress lowercases ASCII letters and drops the default port
-// 443, then requires the result to be canonical.
+// CanonicalizeAddress lowercases ASCII letters and drops the port 443, then
+// requires the canonical form (SPEC.md §4.2).
 func CanonicalizeAddress(s string) (Address, error) {
 	s = lowerASCII(s)
-	if at := strings.IndexByte(s, '@'); at >= 0 {
-		s = s[:at+1] + stripDefaultPort(s[at+1:])
+	if local, host, ok := strings.Cut(s, "@"); ok {
+		s = local + "@" + stripDefaultPort(host)
 	}
 	return ParseAddress(s)
 }
@@ -47,23 +46,17 @@ func (a Address) IsZero() bool { return a.s == "" }
 
 // Local returns the part before "@".
 func (a Address) Local() string {
-	at := strings.IndexByte(a.s, '@')
-	if at < 0 {
-		return ""
-	}
-	return a.s[:at]
+	local, _, _ := strings.Cut(a.s, "@")
+	return local
 }
 
 // Host returns the canonical host, with its port when the port is not 443.
 func (a Address) Host() string {
-	at := strings.IndexByte(a.s, '@')
-	if at < 0 {
-		return ""
-	}
-	return a.s[at+1:]
+	_, host, _ := strings.Cut(a.s, "@")
+	return host
 }
 
-// ParseHost accepts a host only in canonical form.
+// ParseHost accepts a host only in canonical form (SPEC.md §4.1.1).
 func ParseHost(s string) (string, error) {
 	if len(s) > MaxAddressLen || !validHost(s) {
 		return "", ErrAddress
@@ -71,13 +64,15 @@ func ParseHost(s string) (string, error) {
 	return s, nil
 }
 
-// CanonicalizeHost lowercases ASCII letters and drops the default port 443,
-// then requires the result to be canonical.
+// CanonicalizeHost lowercases ASCII letters and drops the port 443, then
+// requires the canonical form (SPEC.md §4.2).
 func CanonicalizeHost(s string) (string, error) {
 	return ParseHost(stripDefaultPort(lowerASCII(s)))
 }
 
-// local = 4*32( lc / DIGIT / "_" ), with at least one letter.
+func isLower(c byte) bool { return c >= 'a' && c <= 'z' }
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+
 func validLocal(s string) bool {
 	if len(s) < 4 || len(s) > 32 {
 		return false
@@ -86,9 +81,9 @@ func validLocal(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
-		case c >= 'a' && c <= 'z':
+		case isLower(c):
 			letter = true
-		case c >= '0' && c <= '9', c == '_':
+		case isDigit(c), c == '_':
 		default:
 			return false
 		}
@@ -96,7 +91,6 @@ func validLocal(s string) bool {
 	return letter
 }
 
-// host = name [ ":" port ]
 func validHost(s string) bool {
 	name, port, hasPort := strings.Cut(s, ":")
 	if hasPort && !validPort(port) {
@@ -105,22 +99,16 @@ func validHost(s string) bool {
 	return validName(name)
 }
 
-// name = label *( "." label ), label = 1*63( lc / DIGIT / "-" ), no "-" at
-// either end of a label.
 func validName(s string) bool {
 	if s == "" {
 		return false
 	}
 	for label := range strings.SplitSeq(s, ".") {
-		if len(label) < 1 || len(label) > 63 {
-			return false
-		}
-		if label[0] == '-' || label[len(label)-1] == '-' {
+		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
 		for i := 0; i < len(label); i++ {
-			c := label[i]
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			if c := label[i]; !isLower(c) && !isDigit(c) && c != '-' {
 				return false
 			}
 		}
@@ -128,14 +116,13 @@ func validName(s string) bool {
 	return true
 }
 
-// port = %x31-39 0*4DIGIT, from 1 to 65535, never 443.
 func validPort(s string) bool {
-	if len(s) < 1 || len(s) > 5 || s[0] < '1' || s[0] > '9' {
+	if len(s) < 1 || len(s) > 5 || s[0] == '0' {
 		return false
 	}
 	n := 0
 	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
+		if !isDigit(s[i]) {
 			return false
 		}
 		n = n*10 + int(s[i]-'0')
@@ -150,8 +137,8 @@ func stripDefaultPort(host string) string {
 	return host
 }
 
-// lowerASCII lowercases A-Z only. strings.ToLower would also map non-ASCII
-// letters such as U+212A KELVIN SIGN onto ASCII.
+// lowerASCII maps A-Z only. Unicode lowercasing would also map letters such
+// as U+212A KELVIN SIGN onto ASCII (SPEC.md §4.1.1 allows ASCII only).
 func lowerASCII(s string) string {
 	b := []byte(s)
 	for i, c := range b {

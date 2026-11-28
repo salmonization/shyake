@@ -12,9 +12,6 @@ import (
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 )
 
-// TestConformance checks this package against conformance/vectors: the
-// Object Conformance profile of SPEC.md §19.1.
-
 func load(t *testing.T, name string, v any) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(vectorDir, name))
@@ -28,7 +25,6 @@ func load(t *testing.T, name string, v any) {
 	}
 }
 
-// vkeys holds the keys of keys.json.
 type vkeys struct {
 	dsa map[string]*SigningKey
 	kem map[string]*KEMKey
@@ -86,7 +82,6 @@ func loadKeys(t *testing.T) *vkeys {
 	return k
 }
 
-// wantReason checks that err is a decoding failure for the expected reason.
 func wantReason(t *testing.T, name string, err error, reason string) {
 	t.Helper()
 	if err == nil {
@@ -102,8 +97,6 @@ func wantReason(t *testing.T, name string, err error, reason string) {
 	}
 }
 
-// codeOf maps an error to the reason names the vectors use for failures
-// that are not decoding failures (SPEC.md §17.1 codes where they exist).
 func codeOf(err error) string {
 	switch {
 	case err == nil:
@@ -116,6 +109,10 @@ func codeOf(err error) string {
 		return "slot_unopenable"
 	case errors.Is(err, ErrKeyMismatch):
 		return "key_mismatch"
+	case errors.Is(err, ErrChain):
+		return "chain_invalid"
+	case errors.Is(err, ErrExpired):
+		return "endorsement_invalid"
 	case errors.Is(err, ErrDecrypt):
 		return "decrypt_failed"
 	case errors.Is(err, ErrMalformed):
@@ -409,14 +406,16 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 		if id, _ := d.MailID(); id.String() != v.MailID || d.Header != h {
 			t.Errorf("%s: decoded envelope differs", v.Name)
 		}
-		if err := d.Verify(keys.pub(t, v.SenderIdentity)); err != nil {
+		ve, err := d.Verify(keys.pub(t, v.SenderIdentity))
+		if err != nil {
 			t.Errorf("%s: verify: %v", v.Name, err)
+			continue
 		}
 		for _, o := range []struct {
 			role Role
 			key  string
 		}{{RoleRecipient, v.RecipientKEMKey}, {RoleSender, v.SenderKEMKey}} {
-			got, err := d.Open(o.role, keys.kemKey(t, o.key))
+			got, err := ve.Open(o.role, keys.kemKey(t, o.key))
 			if err != nil || !sameContent(got, c) {
 				t.Errorf("%s: open role %d: %v", v.Name, o.role, err)
 			}
@@ -432,7 +431,7 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: decode: %v", v.Name, err)
 			continue
 		}
-		if err := e.Verify(keys.pub(t, v.Key)); codeOf(err) != v.Reason {
+		if _, err := e.Verify(keys.pub(t, v.Key)); codeOf(err) != v.Reason {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
 		}
 	}
@@ -442,10 +441,12 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: decode: %v", v.Name, err)
 			continue
 		}
-		if err := e.Verify(keys.pub(t, v.Signer)); err != nil {
+		ve, err := e.Verify(keys.pub(t, v.Signer))
+		if err != nil {
 			t.Errorf("%s: verify: %v", v.Name, err)
+			continue
 		}
-		_, err = e.Open(Role(v.Role), keys.kemKey(t, v.KEMKey))
+		_, err = ve.Open(Role(v.Role), keys.kemKey(t, v.KEMKey))
 		got := codeOf(err)
 		if errors.Is(err, ErrMalformed) || errors.Is(err, ErrDecrypt) {
 			got = "content_malformed"
@@ -473,7 +474,8 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 		if d.KEMKey != pub || d.NotBefore != v.NotBefore || d.NotAfter != v.NotAfter || d.KeyID().String() != v.KeyID {
 			t.Errorf("%s: decoded fields differ", v.Name)
 		}
-		if err := d.Verify(keys.pub(t, v.Identity)); err != nil {
+		ve, err := d.Verify(keys.pub(t, v.Identity))
+		if err != nil || ve.KeyID().String() != v.KeyID || ve.NotAfter() != v.NotAfter || !bytes.Equal(ve.Marshal(), v.Encoded) {
 			t.Errorf("%s: verify: %v", v.Name, err)
 		}
 	}
@@ -487,12 +489,12 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: decode: %v", v.Name, err)
 			continue
 		}
-		if err := e.Verify(keys.pub(t, v.Key)); codeOf(err) != v.Reason {
+		if _, err := e.Verify(keys.pub(t, v.Key)); codeOf(err) != v.Reason {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
 		}
 	}
 	for _, v := range f.ValidityWindow {
-		e := &Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter}
+		e := &VerifiedEndorsement{Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter}}
 		if e.ValidAt(v.Now) != v.Valid {
 			t.Errorf("%s: ValidAt(%d) = %v", v.Name, v.Now, !v.Valid)
 		}
@@ -646,6 +648,20 @@ func checkExport(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: import check: %v", v.Name, err)
 		}
 	}
+	for _, v := range f.ValidImport {
+		p := payloadFrom(t, keys, v.Fields)
+		if pb, err := p.Marshal(); err != nil || !bytes.Equal(pb, v.Payload) {
+			t.Errorf("%s: payload differs: %v", v.Name, err)
+		}
+		got, err := ParseExportPayload(v.Payload)
+		if err != nil {
+			t.Errorf("%s: decode: %v", v.Name, err)
+			continue
+		}
+		if err := got.Check(); err != nil {
+			t.Errorf("%s: import check: %v", v.Name, err)
+		}
+	}
 	for _, v := range f.Open {
 		got, err := OpenExport(v.Export, v.Passphrase)
 		if err != nil {
@@ -733,7 +749,6 @@ func checkPhrase(t *testing.T, keys *vkeys) {
 		_, err = ParsePhraseAbbreviated(v.Phrase)
 		wantReason(t, v.Name+" (abbreviated)", err, v.Reason)
 	}
-	// The recovery phrase of salmon gives salmon's recovery key.
 	for _, v := range f.Valid {
 		if v.Name == "salmon_recovery" {
 			if SigningKeyFromSeed([32]byte(v.Seed)).PublicKey() != keys.pub(t, "salmon_recovery") {

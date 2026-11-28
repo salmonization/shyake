@@ -1,19 +1,12 @@
 package shyake
 
-// Request signing bytes (SPEC.md §9.3), context "shyake/v1/request":
-//
-//	method     ascii8     for example "POST"
-//	host       ascii8     canonical host of the instance
-//	path       text16     request target after the base URL, no leading "/"
-//	address    address    same as Shyake-Address
-//	key        u8         1 for identity, 2 for recovery
-//	time       u64        same as Shyake-Time
-//	body_hash  bytes[32]  SHA-256 of the exact body bytes
+import "strings"
 
-// KeyKind names the key that signs a request: the Shyake-Key header.
+// KeyKind names the key that signs a request: the Shyake-Key header (SPEC.md
+// §9.3).
 type KeyKind uint8
 
-// Request keys.
+// Request keys of SPEC.md §9.3.
 const (
 	KeyIdentity KeyKind = 1
 	KeyRecovery KeyKind = 2
@@ -41,7 +34,7 @@ func ParseKeyKind(s string) (KeyKind, error) {
 	return 0, ErrInvalid
 }
 
-// Request holds what a request signature covers.
+// Request holds what a request signature covers (SPEC.md §9.3).
 type Request struct {
 	Method  string
 	Host    string
@@ -52,9 +45,14 @@ type Request struct {
 	Body    []byte
 }
 
-// SigningBytes returns the bytes that the request signature covers. It
-// refuses a host that is not canonical and an unknown key.
+// SigningBytes returns the bytes a request signature covers (SPEC.md §9.3).
+// It refuses a method that is not uppercase ASCII letters, a host that is not
+// canonical, a path outside the characters of SPEC.md §9.1 or with a leading
+// "/", and an unknown key.
 func (q *Request) SigningBytes() ([]byte, error) {
+	if !validMethod(q.Method) || !validPath(q.Path) {
+		return nil, ErrInvalid
+	}
 	if _, err := ParseHost(q.Host); err != nil {
 		return nil, err
 	}
@@ -65,7 +63,7 @@ func (q *Request) SigningBytes() ([]byte, error) {
 	w := writer{}
 	w.ascii8(q.Method)
 	w.ascii8(q.Host)
-	w.text16(q.Path)
+	w.var16([]byte(q.Path))
 	w.address(q.Address)
 	w.u8(uint8(q.Key))
 	w.u64(q.Time)
@@ -73,8 +71,41 @@ func (q *Request) SigningBytes() ([]byte, error) {
 	return w.bytes()
 }
 
-// SignRequest signs q with k. The result is the Shyake-Signature header after
-// EncodeBase64.
+func validMethod(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 'A' || s[i] > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+// validPath allows A-Z a-z 0-9 - . _ ~ @ : / in the path, and ? = & as well
+// in the query (SPEC.md §9.1).
+func validPath(s string) bool {
+	if strings.HasPrefix(s, "/") {
+		return false
+	}
+	query := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case isLower(c), isDigit(c), c >= 'A' && c <= 'Z', strings.IndexByte("-._~@:/", c) >= 0:
+		case c == '?':
+			query = true
+		case query && (c == '=' || c == '&'):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// SignRequest signs q with k (SPEC.md §9.3). EncodeBase64 of the result is the
+// Shyake-Signature header.
 func SignRequest(k *SigningKey, q *Request) (Signature, error) { return signRequest(k, q) }
 
 func signRequest(s signer, q *Request) (Signature, error) {
@@ -85,8 +116,8 @@ func signRequest(s signer, q *Request) (Signature, error) {
 	return s.sign(labelRequest, b)
 }
 
-// VerifyRequest checks a request signature. It does not check the time or
-// which key the endpoint accepts.
+// VerifyRequest checks a request signature (SPEC.md §9.3 check 3). It does
+// not check the time or which key the endpoint accepts.
 func VerifyRequest(pub DSAPublicKey, q *Request, sig []byte) error {
 	b, err := q.SigningBytes()
 	if err != nil {

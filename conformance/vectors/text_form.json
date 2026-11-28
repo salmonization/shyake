@@ -76,6 +76,16 @@
       "name": "space",
       "description": "A space.",
       "text": "AA AA"
+    },
+    {
+      "name": "trailing_bits_two_chars",
+      "description": "AB: the 4 unused bits of the last character are not zero. AA is the only text form of the byte 0x00.",
+      "text": "AB"
+    },
+    {
+      "name": "trailing_bits_three_chars",
+      "description": "AAF: the 2 unused bits of the last character are not zero.",
+      "text": "AAF"
     }
   ],
   "hex_valid": [

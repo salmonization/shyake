@@ -6,35 +6,27 @@ import (
 	"math/bits"
 )
 
-// Proof of work (SPEC.md §13.1):
-//
-//	h = SHA-256("shyake/v1/pow" ‖ challenge ‖ nonce)
-//
-// valid when the first pow_bits bits of h are zero, from the most
-// significant bit of h[0]. The nonce is 16 bytes.
-
-// PowNonceSize is the size of a proof-of-work nonce.
+// PowNonceSize is the size of a proof-of-work nonce (SPEC.md §13.1).
 const PowNonceSize = 16
 
 // PowNonce is a proof-of-work nonce.
 type PowNonce [PowNonceSize]byte
 
-// RegistrationChallenge is the fingerprint of the new identity followed by
-// the canonical address in ASCII.
+// RegistrationChallenge is the registration challenge of SPEC.md §13.1.
 func RegistrationChallenge(fp Fingerprint, a Address) []byte {
 	return append(fp[:], a.String()...)
 }
 
-// MailChallenge is the Mail ID.
+// MailChallenge is the mail challenge of SPEC.md §13.1.
 func MailChallenge(id MailID) []byte { return id[:] }
 
-// PowHash returns h.
+// PowHash returns h of SPEC.md §13.1.
 func PowHash(challenge []byte, nonce PowNonce) [32]byte {
 	return sha256Sum([]byte(labelPow), challenge, nonce[:])
 }
 
-// LeadingZeroBits counts the zero bits of h from the most significant bit of
-// h[0].
+// LeadingZeroBits counts zero bits from the most significant bit of h[0]
+// (SPEC.md §13.1).
 func LeadingZeroBits(h [32]byte) int {
 	n := 0
 	for _, b := range h {
@@ -51,8 +43,7 @@ func PowValid(challenge []byte, nonce PowNonce, powBits int) bool {
 	return LeadingZeroBits(PowHash(challenge, nonce)) >= powBits
 }
 
-// ParsePowNonce decodes the base64url text form and requires exactly 16
-// bytes.
+// ParsePowNonce decodes the text form of a nonce (SPEC.md §6.2, §13.1).
 func ParsePowNonce(s string) (PowNonce, error) {
 	b, err := DecodeBase64(s)
 	if err != nil {
@@ -64,9 +55,9 @@ func ParsePowNonce(s string) (PowNonce, error) {
 	return PowNonce(b), nil
 }
 
-// MintPow searches for a nonce that meets powBits. It starts from a random
-// nonce and stops when ctx is done. A client MAY refuse powBits above 28
-// (SPEC.md §13.1). That choice is the caller's.
+// MintPow searches for a nonce that meets powBits, from a random start,
+// until ctx is done. Refusing powBits above 28 (SPEC.md §13.1) is the
+// caller's choice.
 func MintPow(ctx context.Context, challenge []byte, powBits int) (PowNonce, error) {
 	var nonce PowNonce
 	if powBits < 0 || powBits > 256 {

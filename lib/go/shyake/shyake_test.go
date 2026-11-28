@@ -11,30 +11,21 @@ import (
 	"time"
 )
 
-// Tests of the production paths, which take their randomness from the
-// operating system. The conformance vectors cover the deterministic cores.
-
 func TestWordList(t *testing.T) {
-	// SHA-256 of the BIP-39 English word list, bitcoin/bips bip-0039/english.txt.
+	// SHA-256 of bitcoin/bips bip-0039/english.txt.
 	const want = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 	sum := sha256.Sum256([]byte(wordListText))
-	if hex.EncodeToString(sum[:]) != want || len(wordList) != 2048 || len(abbrIndex) != 2048-countShort() {
+	short := 0
+	for _, w := range wordList {
+		if len(w) <= 4 {
+			short++
+		}
+	}
+	if hex.EncodeToString(sum[:]) != want || len(wordList) != 2048 || len(abbrIndex) != 2048-short {
 		t.Fatal("word list is not the BIP-39 English list")
 	}
 }
 
-func countShort() int {
-	n := 0
-	for _, w := range wordList {
-		if len(w) <= 4 {
-			n++
-		}
-	}
-	return n
-}
-
-// TestPadmeDefinition compares Padme with the floating-point pseudo-code of
-// SPEC.md §6.6 for every length up to 2^20 and around every power of two.
 func TestPadmeDefinition(t *testing.T) {
 	ref := func(l uint64) uint64 {
 		e := math.Floor(math.Log2(float64(l)))
@@ -60,66 +51,90 @@ func TestPadmeDefinition(t *testing.T) {
 	}
 }
 
-func TestMailRoundTrip(t *testing.T) {
-	salmon := must(NewSigningKey())
-	flat := must(NewSigningKey())
-	salmonKEM := must(NewKEMKey())
-	flatKEM := must(NewKEMKey())
-	now := uint64(time.Now().Unix())
+type party struct {
+	id      *SigningKey
+	kem     *KEMKey
+	endorse *VerifiedEndorsement
+}
 
-	// The recipient's endorsement, checked as SPEC.md §8.3 says.
-	end := must(SignEndorsement(flat, flatKEM.PublicKey(), now, now+44*day))
-	parsed := must(ParseEndorsement(end.Marshal()))
-	if err := parsed.Verify(flat.PublicKey()); err != nil || !parsed.ValidAt(now) {
-		t.Fatalf("endorsement: %v", err)
-	}
-	if err := parsed.Verify(salmon.PublicKey()); !errors.Is(err, ErrSignature) {
+func newParty(t *testing.T, now uint64) party {
+	t.Helper()
+	p := party{id: must(NewSigningKey()), kem: must(NewKEMKey())}
+	e := must(SignEndorsement(p.id, p.kem.PublicKey(), now-day, now+43*day))
+	p.endorse = must(must(ParseEndorsement(e.Marshal())).Verify(p.id.PublicKey()))
+	return p
+}
+
+func TestMailRoundTrip(t *testing.T) {
+	now := uint64(time.Now().Unix())
+	salmon, flat := newParty(t, now), newParty(t, now)
+
+	end := must(ParseEndorsement(flat.endorse.Marshal()))
+	if _, err := end.Verify(salmon.id.PublicKey()); !errors.Is(err, ErrSignature) {
 		t.Fatalf("endorsement verified with another key: %v", err)
 	}
 
 	c := &Content{ContentType: ContentTypeText, Subject: "Coffee?", Body: "At 3?"}
 	h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: now}
-	e := must(SealEnvelope(salmon, h, parsed.KEMKey, salmonKEM.PublicKey(), c))
+	e := must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c))
 	b := must(e.Marshal())
 
 	got := must(ParseEnvelope(b))
-	if err := got.Verify(salmon.PublicKey()); err != nil {
-		t.Fatal(err)
+	if _, err := got.Verify(flat.id.PublicKey()); !errors.Is(err, ErrSignature) {
+		t.Fatalf("verified with the recipient's key: %v", err)
 	}
+	ve := must(got.Verify(salmon.id.PublicKey()))
 	for _, o := range []struct {
 		role Role
 		k    *KEMKey
-	}{{RoleRecipient, flatKEM}, {RoleSender, salmonKEM}} {
-		out, err := got.Open(o.role, o.k)
+	}{{RoleRecipient, flat.kem}, {RoleSender, salmon.kem}} {
+		out, err := ve.Open(o.role, o.k)
 		if err != nil || !sameContent(out, c) {
 			t.Fatalf("open role %d: %v", o.role, err)
 		}
 	}
-	if _, err := got.Open(RoleRecipient, salmonKEM); !errors.Is(err, ErrSlot) {
+	if _, err := ve.Open(RoleRecipient, salmon.kem); !errors.Is(err, ErrSlot) {
 		t.Fatalf("recipient slot opened with the sender's key: %v", err)
 	}
 
-	// Two envelopes of the same content differ: fresh K and encapsulations.
-	again := must(must(SealEnvelope(salmon, h, parsed.KEMKey, salmonKEM.PublicKey(), c)).Marshal())
+	got.SealedContent[0] ^= 1
+	got.Header.CreatedAt++
+	if out, err := ve.Open(RoleRecipient, flat.kem); err != nil || !sameContent(out, c) || ve.Header().CreatedAt != now {
+		t.Fatalf("verified envelope changed with its source: %v", err)
+	}
+	copied := ve.Envelope()
+	copied.SealedContent[0] ^= 1
+	if _, err := ve.Open(RoleRecipient, flat.kem); err != nil {
+		t.Fatalf("verified envelope changed with a copy: %v", err)
+	}
+
+	again := must(must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c)).Marshal())
 	if bytes.Equal(again, b) {
 		t.Fatal("two envelopes are equal")
 	}
 
-	// Burn it.
-	id := MailIDOf(b)
-	burn := must(SignBurn(flat, id, addr(addrFlat), now))
-	pb := must(ParseBurnStatement(must(burn.Marshal())))
-	if err := pb.Verify(flat.PublicKey()); err != nil {
+	burn := must(SignBurn(flat.id, MailIDOf(b), addr(addrFlat), now))
+	if err := must(ParseBurnStatement(must(burn.Marshal()))).Verify(flat.id.PublicKey()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSealRefusesExpiredKeys(t *testing.T) {
+	now := uint64(time.Now().Unix())
+	salmon, flat := newParty(t, now), newParty(t, now)
+	c := &Content{ContentType: ContentTypeText}
+	for _, at := range []uint64{now - day - ClockSkew - 1, now + 43*day + ClockSkew + 1} {
+		h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: at}
+		if _, err := SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c); !errors.Is(err, ErrExpired) {
+			t.Errorf("created_at %d: %v", at, err)
+		}
 	}
 }
 
 func TestReplacementAndExport(t *testing.T) {
 	var seed [32]byte
 	copy(seed[:], must(randomBytes(32)))
-	phrase := EncodePhrase(seed)
-	back := must(ParsePhrase(phrase))
-	recovery := SigningKeyFromSeed(back)
+	recovery := SigningKeyFromSeed(must(ParsePhrase(EncodePhrase(seed))))
 	if recovery.PublicKey() != SigningKeyFromSeed(seed).PublicKey() {
 		t.Fatal("phrase does not give the same recovery key")
 	}
@@ -132,17 +147,20 @@ func TestReplacementAndExport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	kem := must(NewKEMKey())
+	current, retired := must(NewKEMKey()), must(NewKEMKey())
+	ce := must(SignEndorsement(identity2, current.PublicKey(), 100, 200)).Endorsement()
+	re := must(SignEndorsement(identity, retired.PublicKey(), 10, 20)).Endorsement()
 	p := &ExportPayload{
 		Address:     a,
 		IdentityKey: identity2.PublicKey(),
 		RecoveryKey: recovery.PublicKey(),
-		KEMKeys:     []KEMEntry{{Endorsement: must(SignEndorsement(identity2, kem.PublicKey(), 10, 20))}},
+		KEMKeys:     []KEMEntry{{Endorsement: &ce}, {Endorsement: &re}},
 		Statements:  []*ReplacementStatement{st},
-		ExportedAt:  30,
+		ExportedAt:  300,
 	}
 	copy(p.IdentitySecret[:], identity2.SecretBytes())
-	copy(p.KEMKeys[0].Secret[:], kem.SecretBytes())
+	copy(p.KEMKeys[0].Secret[:], current.SecretBytes())
+	copy(p.KEMKeys[1].Secret[:], retired.SecretBytes())
 	x := must(SealExport(p, "a long passphrase", MinLog2N))
 	out, err := OpenExport(x, "a long passphrase")
 	if err != nil {
@@ -160,6 +178,10 @@ func TestReplacementAndExport(t *testing.T) {
 	if _, err := SealExport(p, "x", MaxLog2N+1); err == nil {
 		t.Fatal("log2_n 21 accepted")
 	}
+	p.KEMKeys[0], p.KEMKeys[1] = p.KEMKeys[1], p.KEMKeys[0]
+	if _, err := p.Marshal(); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oldest-first kem_keys encoded: %v", err)
+	}
 	out.Wipe()
 	if out.IdentitySecret != ([DSASecretKeySize]byte{}) {
 		t.Fatal("Wipe left the identity secret")
@@ -168,11 +190,14 @@ func TestReplacementAndExport(t *testing.T) {
 
 func TestSignRefusals(t *testing.T) {
 	k := must(NewSigningKey())
-	var pub KEMPublicKey
+	good := must(NewKEMKey()).PublicKey()
 	for _, p := range [][2]uint64{{10, 10}, {10, 9}, {0, MaxValidity + 1}} {
-		if _, err := SignEndorsement(k, pub, p[0], p[1]); err == nil {
+		if _, err := SignEndorsement(k, good, p[0], p[1]); err == nil {
 			t.Errorf("period %v accepted", p)
 		}
+	}
+	if _, err := SignEndorsement(k, badKEMKey(), 0, 1); err == nil {
+		t.Error("key that fails the FIPS 203 check endorsed")
 	}
 	if _, err := k.sign("", []byte("x")); err == nil {
 		t.Error("empty context accepted")
@@ -193,14 +218,40 @@ func TestSignRefusals(t *testing.T) {
 	}
 }
 
-func TestValidAtExtremes(t *testing.T) {
-	e := &Endorsement{NotBefore: math.MaxUint64 - 10, NotAfter: math.MaxUint64}
-	if !e.ValidAt(math.MaxUint64) || e.ValidAt(0) {
-		t.Fatal("ValidAt near the top of the range")
+func TestParseKEMKeyCanonical(t *testing.T) {
+	k := must(NewKEMKey())
+	sk := k.SecretBytes()
+	if _, err := ParseKEMKey(sk); err != nil {
+		t.Fatal(err)
 	}
-	e = &Endorsement{NotBefore: 0, NotAfter: 10}
-	if !e.ValidAt(0) || !e.ValidAt(310) || e.ValidAt(311) {
-		t.Fatal("ValidAt near zero")
+	if _, err := ParseKEMKey(noncanonicalKEMSecret(sk)); !errors.Is(err, ErrKeyMismatch) {
+		t.Fatalf("coefficient of q or more accepted: %v", err)
+	}
+}
+
+func TestReaderFixedDoesNotCopy(t *testing.T) {
+	in := []byte{1, 2, 3, 4}
+	r := reader{b: in}
+	var dst [4]byte
+	r.fixed(dst[:], "x")
+	if r.err != nil || dst != [4]byte{1, 2, 3, 4} {
+		t.Fatal(r.err)
+	}
+	allocs := testing.AllocsPerRun(100, func() {
+		r := reader{b: in}
+		r.fixed(dst[:], "x")
+	})
+	if allocs != 0 {
+		t.Fatalf("fixed allocates %v times", allocs)
+	}
+}
+
+func TestValidAtExtremes(t *testing.T) {
+	if !validAt(math.MaxUint64-10, math.MaxUint64, math.MaxUint64) || validAt(math.MaxUint64-10, math.MaxUint64, 0) {
+		t.Fatal("validAt near the top of the range")
+	}
+	if !validAt(0, 10, 0) || !validAt(0, 10, 310) || validAt(0, 10, 311) {
+		t.Fatal("validAt near zero")
 	}
 }
 

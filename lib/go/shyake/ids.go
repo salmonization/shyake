@@ -6,20 +6,17 @@ import (
 	"strings"
 )
 
-// Hashes and derived identifiers of SPEC.md §5.7.
-
-// MailID is SHA-256 over a complete encoded envelope.
+// MailID is SHA-256 over a complete encoded envelope (SPEC.md §4.1.7, §5.7).
 type MailID [32]byte
 
-// KeyID is the first 8 bytes of SHA-256 over an encryption key.
+// KeyID is the first 8 bytes of SHA-256 over an encryption key (SPEC.md §5.7).
 type KeyID [8]byte
 
-// Fingerprint is SHA-256("shyake/v1/fingerprint" ‖ identity_key ‖
-// recovery_key).
+// Fingerprint identifies an identity (SPEC.md §5.7, §8.5).
 type Fingerprint [32]byte
 
-// MailIDOf hashes envelope bytes. It does not decode them, so an instance can
-// check the proof of work first (SPEC.md §10.1).
+// MailIDOf hashes envelope bytes without decoding them, as the proof-of-work
+// check of SPEC.md §10.1 needs.
 func MailIDOf(envelope []byte) MailID { return sha256Sum(envelope) }
 
 // KeyIDOf returns the key ID of an encryption key.
@@ -33,12 +30,16 @@ func FingerprintOf(identity, recovery DSAPublicKey) Fingerprint {
 	return sha256Sum([]byte(labelFingerprint), identity[:], recovery[:])
 }
 
-func (id MailID) String() string      { return EncodeHex(id[:]) }
-func (id KeyID) String() string       { return EncodeHex(id[:]) }
+// String returns the lowercase hex form (SPEC.md §6.2).
+func (id MailID) String() string { return EncodeHex(id[:]) }
+
+// String returns the lowercase hex form (SPEC.md §6.2).
+func (id KeyID) String() string { return EncodeHex(id[:]) }
+
+// String returns the lowercase hex form (SPEC.md §6.2).
 func (fp Fingerprint) String() string { return EncodeHex(fp[:]) }
 
-// ParseMailID decodes the full lowercase hex form. Resolving a prefix is
-// client behavior (SPEC.md §4.1.7) and needs the client's own list of mail.
+// ParseMailID decodes the full lowercase hex form (SPEC.md §4.1.7).
 func ParseMailID(s string) (MailID, error) {
 	b, err := DecodeHex(s, 32)
 	if err != nil {
@@ -65,8 +66,7 @@ func ParseFingerprint(s string) (Fingerprint, error) {
 	return Fingerprint(b), nil
 }
 
-// Display returns the display form of SPEC.md §8.5: six groups of five
-// digits, each group the 5 bytes fp[5i .. 5i+4] read big-endian, mod 100000.
+// Display returns the display form of SPEC.md §8.5.
 func (fp Fingerprint) Display() string {
 	var groups [6]string
 	for i := range groups {
@@ -77,13 +77,12 @@ func (fp Fingerprint) Display() string {
 	return strings.Join(groups[:], " ")
 }
 
-// VerificationURI returns shyake:<address>?fp=<hex> (SPEC.md §8.6).
+// VerificationURI returns the verification URI (SPEC.md §8.6).
 func VerificationURI(a Address, fp Fingerprint) string {
 	return "shyake:" + a.String() + "?fp=" + fp.String()
 }
 
-// ParseVerificationURI decodes a verification URI. The address must be
-// canonical and the fingerprint must be 64 lowercase hex digits.
+// ParseVerificationURI decodes a verification URI strictly (SPEC.md §8.6).
 func ParseVerificationURI(s string) (Address, Fingerprint, error) {
 	rest, ok := strings.CutPrefix(s, "shyake:")
 	if !ok {

@@ -1,26 +1,6 @@
 package shyake
 
-// Burn Statement (SPEC.md §6.7):
-//
-//	magic      bytes[4]     "SHYB"
-//	version    u8           1
-//	mail_id    bytes[32]
-//	actor      address      the sender or the recipient of the mail
-//	issued_at  u64
-//	signature  bytes[4627]  actor's identity key, context "shyake/v1/burn"
-//
-// Identity Replacement Statement (SPEC.md §6.8):
-//
-//	magic             bytes[4]     "SHYR"
-//	version           u8           1
-//	address           address      the account
-//	old_fingerprint   bytes[32]
-//	new_identity_key  bytes[2592]
-//	new_recovery_key  bytes[2592]
-//	issued_at         u64
-//	signature         bytes[4627]  old recovery key, context "shyake/v1/replace"
-
-// BurnStatement is a decoded Burn Statement.
+// BurnStatement is a decoded Burn Statement (SPEC.md §6.7).
 type BurnStatement struct {
 	MailID    MailID
 	Actor     Address
@@ -28,7 +8,8 @@ type BurnStatement struct {
 	Signature Signature
 }
 
-// SignBurn signs a Burn Statement with the actor's identity key.
+// SignBurn signs a Burn Statement with the actor's identity key (SPEC.md
+// §11.1).
 func SignBurn(identity *SigningKey, id MailID, actor Address, issuedAt uint64) (*BurnStatement, error) {
 	return signBurn(identity, id, actor, issuedAt)
 }
@@ -54,8 +35,8 @@ func (b *BurnStatement) signed() ([]byte, error) {
 	return w.bytes()
 }
 
-// Marshal returns the encoding. It fails only for a statement built by hand
-// with a zero Address.
+// Marshal returns the encoding (SPEC.md §6.7). It fails only for a statement
+// built by hand with a zero Address.
 func (b *BurnStatement) Marshal() ([]byte, error) {
 	s, err := b.signed()
 	if err != nil {
@@ -64,7 +45,7 @@ func (b *BurnStatement) Marshal() ([]byte, error) {
 	return append(s, b.Signature[:]...), nil
 }
 
-// ParseBurnStatement decodes strictly.
+// ParseBurnStatement decodes strictly (SPEC.md §6.1, §6.7).
 func ParseBurnStatement(in []byte) (*BurnStatement, error) {
 	r := reader{b: in}
 	r.magic("SHYB")
@@ -92,7 +73,8 @@ func (b *BurnStatement) Verify(identity DSAPublicKey) error {
 	return nil
 }
 
-// ReplacementStatement is a decoded Identity Replacement Statement.
+// ReplacementStatement is a decoded Identity Replacement Statement (SPEC.md
+// §6.8).
 type ReplacementStatement struct {
 	Address        Address
 	OldFingerprint Fingerprint
@@ -103,7 +85,7 @@ type ReplacementStatement struct {
 }
 
 // SignReplacement signs an Identity Replacement Statement with the old
-// recovery key.
+// recovery key (SPEC.md §7.5).
 func SignReplacement(oldRecovery *SigningKey, a Address, old Fingerprint,
 	newIdentity, newRecovery DSAPublicKey, issuedAt uint64) (*ReplacementStatement, error) {
 	return signReplacement(oldRecovery, a, old, newIdentity, newRecovery, issuedAt)
@@ -139,8 +121,8 @@ func (st *ReplacementStatement) signed() ([]byte, error) {
 	return w.bytes()
 }
 
-// Marshal returns the encoding. It fails only for a statement built by hand
-// with a zero Address.
+// Marshal returns the encoding (SPEC.md §6.8). It fails only for a statement
+// built by hand with a zero Address.
 func (st *ReplacementStatement) Marshal() ([]byte, error) {
 	s, err := st.signed()
 	if err != nil {
@@ -149,7 +131,7 @@ func (st *ReplacementStatement) Marshal() ([]byte, error) {
 	return append(s, st.Signature[:]...), nil
 }
 
-// ParseReplacementStatement decodes strictly.
+// ParseReplacementStatement decodes strictly (SPEC.md §6.1, §6.8).
 func ParseReplacementStatement(in []byte) (*ReplacementStatement, error) {
 	r := reader{b: in}
 	r.magic("SHYR")

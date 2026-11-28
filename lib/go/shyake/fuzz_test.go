@@ -8,14 +8,6 @@ import (
 	"testing"
 )
 
-// Fuzz tests for every decoder of untrusted input. Each one checks the rule
-// of SPEC.md §6.1 that every object has exactly one valid encoding: whatever
-// a decoder accepts encodes back to the same bytes. Seeds are the encodings
-// in conformance/vectors, valid and invalid.
-//
-//	go test ./shyake -run '^$' -fuzz FuzzParseEnvelope -fuzztime 60s
-
-// seedBytes adds every hex value under the given JSON keys of a vector file.
 func seedBytes(f *testing.F, file string, keys ...string) {
 	b, err := os.ReadFile(filepath.Join(vectorDir, file))
 	if err != nil {
@@ -52,7 +44,6 @@ func seedBytes(f *testing.F, file string, keys ...string) {
 	walk(doc)
 }
 
-// seedStrings adds every string under the given JSON keys of a vector file.
 func seedStrings(f *testing.F, file string, keys ...string) {
 	b, err := os.ReadFile(filepath.Join(vectorDir, file))
 	if err != nil {

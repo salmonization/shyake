@@ -5,18 +5,12 @@ import (
 	"strings"
 )
 
-// Recovery phrase (SPEC.md §6.9): the 32-byte recovery seed and the first
-// byte of its SHA-256, 264 bits, read as 24 big-endian 11-bit indexes into
-// the BIP-39 English word list. This is the BIP-39 entropy-to-mnemonic
-// encoding. The BIP-39 PBKDF2 step is not used.
-
-// bip39_english.txt is the BIP-39 English word list, byte for byte. Its
-// SHA-256 is checked by a test.
+// bip39_english.txt is bitcoin/bips bip-0039/english.txt, byte for byte.
 //
 //go:embed bip39_english.txt
 var wordListText string
 
-// PhraseWords is the number of words in a recovery phrase.
+// PhraseWords is the number of words in a recovery phrase (SPEC.md §6.9).
 const PhraseWords = 24
 
 var (
@@ -33,9 +27,6 @@ func indexWords(words []string) map[string]int {
 	return m
 }
 
-// indexAbbreviations maps the first four letters of each word to the word.
-// They are unique in the list. Words of three letters are their own
-// abbreviation.
 func indexAbbreviations(words []string) map[string]int {
 	m := make(map[string]int, len(words))
 	for i, w := range words {
@@ -46,7 +37,7 @@ func indexAbbreviations(words []string) map[string]int {
 	return m
 }
 
-// EncodePhrase returns the recovery phrase of a seed.
+// EncodePhrase returns the recovery phrase of a seed (SPEC.md §6.9).
 func EncodePhrase(seed [32]byte) string {
 	sum := sha256Sum(seed[:])
 	var bits [33]byte
@@ -60,13 +51,12 @@ func EncodePhrase(seed [32]byte) string {
 	return strings.Join(words, " ")
 }
 
-// ParsePhrase decodes a recovery phrase: 24 words from the list, each
-// separated by one space. It rejects an unknown word and a checksum that does
-// not match. The caller should wipe the result after use.
+// ParsePhrase decodes a recovery phrase strictly (SPEC.md §6.9). The caller
+// should wipe the result.
 func ParsePhrase(phrase string) ([32]byte, error) { return parsePhrase(phrase, false) }
 
-// ParsePhraseAbbreviated is ParsePhrase that also accepts the first four
-// letters of a word in place of the word (SPEC.md §6.9 allows this).
+// ParsePhraseAbbreviated also accepts the first four letters of a word in
+// place of the word (SPEC.md §6.9).
 func ParsePhraseAbbreviated(phrase string) ([32]byte, error) { return parsePhrase(phrase, true) }
 
 func parsePhrase(phrase string, abbreviated bool) ([32]byte, error) {
@@ -95,7 +85,6 @@ func parsePhrase(phrase string, abbreviated bool) ([32]byte, error) {
 	return seed, nil
 }
 
-// bitsAt reads 11 bits starting at bit offset off, most significant first.
 func bitsAt(b []byte, off int) int {
 	v := 0
 	for i := off; i < off+11; i++ {

@@ -1,28 +1,19 @@
 package shyake
 
-// Key Endorsement (SPEC.md §6.4):
-//
-//	magic       bytes[4]     "SHYN"
-//	version     u8           1
-//	kem_key     bytes[1568]  ML-KEM-1024 public key
-//	not_before  u64
-//	not_after   u64          greater than not_before
-//	signature   bytes[4627]  identity key, context "shyake/v1/endorsement"
-
 const (
-	// EndorsementSize is the encoded size of a Key Endorsement.
-	EndorsementSize = 4 + 1 + KEMPublicKeySize + 8 + 8 + DSASignatureSize // 6216
+	// EndorsementSize is the encoded size of a Key Endorsement (SPEC.md §6.4).
+	EndorsementSize = 4 + 1 + KEMPublicKeySize + 8 + 8 + DSASignatureSize
 
-	// MaxValidity is max_validity of SPEC.md §7.2: 90 days.
+	// MaxValidity is max_validity in seconds (SPEC.md §7.2).
 	MaxValidity = 90 * 24 * 60 * 60
 
-	// ClockSkew is the clock difference every time check allows (SPEC.md
-	// §7.2, §13.2).
+	// ClockSkew is the clock difference in seconds that every time check
+	// allows (SPEC.md §7.2, §13.2).
 	ClockSkew = 300
 )
 
-// Endorsement is a decoded Key Endorsement. NotAfter is always greater than
-// NotBefore.
+// Endorsement is a decoded Key Endorsement (SPEC.md §6.4). It is not trusted
+// until Verify returns a VerifiedEndorsement.
 type Endorsement struct {
 	KEMKey    KEMPublicKey
 	NotBefore uint64
@@ -30,14 +21,27 @@ type Endorsement struct {
 	Signature Signature
 }
 
-// SignEndorsement endorses an encryption key with an identity key. It refuses
-// a period that is empty, reversed, or longer than MaxValidity.
-func SignEndorsement(identity *SigningKey, kemKey KEMPublicKey, notBefore, notAfter uint64) (*Endorsement, error) {
-	return signEndorsement(identity, kemKey, notBefore, notAfter)
+// VerifiedEndorsement is a Key Endorsement whose signature and validity
+// period passed Verify. It is the only form of an encryption key that
+// SealEnvelope accepts (SPEC.md §8.3).
+type VerifiedEndorsement struct{ e Endorsement }
+
+// SignEndorsement endorses an encryption key with an identity key (SPEC.md
+// §6.4, §7.2). It refuses a key that fails the FIPS 203 check and a period
+// that is empty, reversed, or longer than MaxValidity.
+func SignEndorsement(identity *SigningKey, kemKey KEMPublicKey, notBefore, notAfter uint64) (*VerifiedEndorsement, error) {
+	e, err := signEndorsement(identity, kemKey, notBefore, notAfter)
+	if err != nil {
+		return nil, err
+	}
+	return &VerifiedEndorsement{*e}, nil
 }
 
 func signEndorsement(s signer, kemKey KEMPublicKey, notBefore, notAfter uint64) (*Endorsement, error) {
 	if notAfter <= notBefore || notAfter-notBefore > MaxValidity {
+		return nil, ErrInvalid
+	}
+	if _, err := unpackKEMPublicKey(&kemKey); err != nil {
 		return nil, ErrInvalid
 	}
 	e := &Endorsement{KEMKey: kemKey, NotBefore: notBefore, NotAfter: notAfter}
@@ -58,10 +62,11 @@ func (e *Endorsement) signed() []byte {
 	return w.b
 }
 
-// Marshal returns the encoding.
+// Marshal returns the encoding (SPEC.md §6.4).
 func (e *Endorsement) Marshal() []byte { return append(e.signed(), e.Signature[:]...) }
 
-// ParseEndorsement decodes strictly.
+// ParseEndorsement decodes strictly, including the FIPS 203 check of the
+// encryption key (SPEC.md §6.1, §6.4).
 func ParseEndorsement(b []byte) (*Endorsement, error) {
 	r := reader{b: b}
 	r.magic("SHYN")
@@ -77,29 +82,60 @@ func ParseEndorsement(b []byte) (*Endorsement, error) {
 	if e.NotAfter <= e.NotBefore {
 		return nil, malformed(ReasonValidityOrder, "not_after")
 	}
+	if _, err := unpackKEMPublicKey(&e.KEMKey); err != nil {
+		return nil, err
+	}
 	return e, nil
 }
 
 // KeyID returns the key ID of the endorsed key.
 func (e *Endorsement) KeyID() KeyID { return KeyIDOf(e.KEMKey) }
 
-// Verify checks the signature with an identity key, and that the validity
-// period is not longer than MaxValidity. It does not look at the clock: see
-// ValidAt.
-func (e *Endorsement) Verify(identity DSAPublicKey) error {
+// Verify checks the signature with an identity key and the period against
+// MaxValidity (SPEC.md §6.4). It does not look at the clock: see
+// VerifiedEndorsement.ValidAt.
+func (e *Endorsement) Verify(identity DSAPublicKey) (*VerifiedEndorsement, error) {
+	if e.NotAfter <= e.NotBefore {
+		return nil, malformed(ReasonValidityOrder, "not_after")
+	}
 	if e.NotAfter-e.NotBefore > MaxValidity {
-		return ErrValidity
+		return nil, ErrValidity
+	}
+	if _, err := unpackKEMPublicKey(&e.KEMKey); err != nil {
+		return nil, err
 	}
 	if !verifySignature(&identity, labelEndorsement, e.signed(), &e.Signature) {
-		return ErrSignature
+		return nil, ErrSignature
 	}
-	return nil
+	return &VerifiedEndorsement{*e}, nil
 }
 
-// ValidAt reports whether a sender may encrypt to the key at time now,
-// allowing ClockSkew seconds on both ends (SPEC.md §7.2).
-func (e *Endorsement) ValidAt(now uint64) bool {
-	started := e.NotBefore <= now || e.NotBefore-now <= ClockSkew
-	ended := now > e.NotAfter && now-e.NotAfter > ClockSkew
+// Endorsement returns a copy of the endorsement.
+func (v *VerifiedEndorsement) Endorsement() Endorsement { return v.e }
+
+// Marshal returns the encoding (SPEC.md §6.4).
+func (v *VerifiedEndorsement) Marshal() []byte { return v.e.Marshal() }
+
+// KEMKey returns the endorsed encryption key.
+func (v *VerifiedEndorsement) KEMKey() KEMPublicKey { return v.e.KEMKey }
+
+// KeyID returns the key ID of the endorsed key.
+func (v *VerifiedEndorsement) KeyID() KeyID { return v.e.KeyID() }
+
+// NotBefore returns not_before.
+func (v *VerifiedEndorsement) NotBefore() uint64 { return v.e.NotBefore }
+
+// NotAfter returns not_after.
+func (v *VerifiedEndorsement) NotAfter() uint64 { return v.e.NotAfter }
+
+// ValidAt reports whether a sender may encrypt to the key at time now, with
+// ClockSkew allowed on both ends (SPEC.md §7.2).
+func (v *VerifiedEndorsement) ValidAt(now uint64) bool {
+	return validAt(v.e.NotBefore, v.e.NotAfter, now)
+}
+
+func validAt(notBefore, notAfter, now uint64) bool {
+	started := notBefore <= now || notBefore-now <= ClockSkew
+	ended := now > notAfter && now-notAfter > ClockSkew
 	return started && !ended
 }

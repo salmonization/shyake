@@ -2,67 +2,78 @@ package shyake
 
 import "errors"
 
-// Errors returned by the object layer. Compare them with errors.Is.
 var (
-	// ErrMalformed is the base of every strict decoding failure (SPEC.md §6.1).
-	// The error is a *MalformedError that names the rule that was broken.
+	// ErrMalformed matches every strict decoding failure (SPEC.md §6.1). The
+	// error is a *MalformedError that names the broken rule.
 	ErrMalformed = errors.New("shyake: malformed object")
 
-	// ErrSignature reports a signature that does not verify.
+	// ErrSignature reports a signature that does not verify (SPEC.md §5.6).
 	ErrSignature = errors.New("shyake: signature invalid")
 
-	// ErrValidity reports a Key Endorsement whose validity period is longer
-	// than max_validity (SPEC.md §7.2).
+	// ErrValidity reports a Key Endorsement whose period is longer than
+	// max_validity (SPEC.md §7.2).
 	ErrValidity = errors.New("shyake: endorsement validity too long")
 
-	// ErrSlot reports a key slot that does not open, or a key that does not
-	// match the slot (SPEC.md §5.4).
+	// ErrExpired reports an endorsed key used outside its validity period,
+	// with the clock difference of SPEC.md §7.2 allowed.
+	ErrExpired = errors.New("shyake: endorsement not valid at this time")
+
+	// ErrSlot reports a key slot that does not open, or a key that the slot
+	// does not name (SPEC.md §5.4).
 	ErrSlot = errors.New("shyake: key slot does not open")
 
-	// ErrDecrypt reports content or an export that does not decrypt.
+	// ErrDecrypt reports sealed content or an export that does not decrypt.
 	ErrDecrypt = errors.New("shyake: decryption failed")
 
-	// ErrInvalid reports an argument that cannot be encoded.
+	// ErrInvalid reports a value that cannot be encoded.
 	ErrInvalid = errors.New("shyake: invalid value")
 
 	// ErrKeyMismatch reports a secret key that does not belong to its public
-	// key, or a statement chain that does not lead to the account's identity
-	// (SPEC.md §14.3).
+	// key, or statements that do not end at the account's identity (SPEC.md
+	// §14.3 steps 2 and 4).
 	ErrKeyMismatch = errors.New("shyake: key mismatch")
+
+	// ErrChain reports Identity Replacement Statements that break the chain
+	// rules of SPEC.md §8.4.
+	ErrChain = errors.New("shyake: statement chain invalid")
 )
 
-// Reasons for a MalformedError. The conformance vectors use the same names.
+// Reasons of a MalformedError. conformance/README.md uses the same names.
 const (
-	ReasonTrailingBytes   = "trailing_bytes"
-	ReasonTruncated       = "truncated"
-	ReasonMagic           = "bad_magic"
-	ReasonVersion         = "bad_version"
-	ReasonOptionalTag     = "bad_optional_tag"
-	ReasonAddress         = "noncanonical_address"
-	ReasonUTF8            = "invalid_utf8"
-	ReasonNUL             = "nul_byte"
-	ReasonASCII           = "not_printable_ascii"
-	ReasonContentType     = "content_type"
-	ReasonSubjectControl  = "subject_control_character"
-	ReasonSubjectLength   = "subject_too_long"
-	ReasonPaddingNonzero  = "padding_not_zero"
-	ReasonPaddingLength   = "padding_length"
-	ReasonSealedLength    = "sealed_content_length"
-	ReasonValidityOrder   = "not_after_before_not_before"
-	ReasonContactState    = "contact_state"
-	ReasonScryptCost      = "scrypt_cost"
-	ReasonStatement       = "statement"
-	ReasonKEMKey          = "kem_key"
-	ReasonTextForm        = "text_form"
-	ReasonPhraseWord      = "unknown_word"
-	ReasonPhraseChecksum  = "bad_checksum"
-	ReasonPhraseLength    = "word_count"
-	ReasonNonceLength     = "nonce_length"
-	ReasonVerificationURI = "verification_uri"
+	ReasonTrailingBytes     = "trailing_bytes"
+	ReasonTruncated         = "truncated"
+	ReasonMagic             = "bad_magic"
+	ReasonVersion           = "bad_version"
+	ReasonOptionalTag       = "bad_optional_tag"
+	ReasonAddress           = "noncanonical_address"
+	ReasonUTF8              = "invalid_utf8"
+	ReasonNUL               = "nul_byte"
+	ReasonASCII             = "not_printable_ascii"
+	ReasonContentType       = "content_type"
+	ReasonSubjectControl    = "subject_control_character"
+	ReasonSubjectLength     = "subject_too_long"
+	ReasonPaddingNonzero    = "padding_not_zero"
+	ReasonPaddingLength     = "padding_length"
+	ReasonSealedLength      = "sealed_content_length"
+	ReasonValidityOrder     = "not_after_before_not_before"
+	ReasonKEMKey            = "kem_key_check"
+	ReasonContactState      = "contact_state"
+	ReasonScryptCost        = "scrypt_cost"
+	ReasonKEMKeysEmpty      = "kem_keys_empty"
+	ReasonKEMKeysOrder      = "kem_keys_order"
+	ReasonContactsOrder     = "contacts_order"
+	ReasonReplacedKeyRepeat = "replaced_key_repeated"
+	ReasonListLength        = "list_too_long"
+	ReasonTextForm          = "text_form"
+	ReasonPhraseWord        = "unknown_word"
+	ReasonPhraseChecksum    = "bad_checksum"
+	ReasonPhraseLength      = "word_count"
+	ReasonNonceLength       = "nonce_length"
+	ReasonVerificationURI   = "verification_uri"
 )
 
 // MalformedError is a strict decoding failure. Reason is one of the Reason
-// constants. Field names the field being decoded, when there is one.
+// constants, and Field names the field, when there is one.
 type MalformedError struct {
 	Reason string
 	Field  string
@@ -82,7 +93,7 @@ func malformed(reason, field string) error {
 	return &MalformedError{Reason: reason, Field: field}
 }
 
-// ReasonOf returns the reason of a MalformedError in err's chain, or "".
+// ReasonOf returns the Reason of the MalformedError in err's chain, or "".
 func ReasonOf(err error) string {
 	var m *MalformedError
 	if errors.As(err, &m) {

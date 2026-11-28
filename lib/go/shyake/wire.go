@@ -2,22 +2,12 @@ package shyake
 
 import (
 	"encoding/binary"
+	"math"
 	"unicode/utf8"
 )
 
-// Encoding rules of SPEC.md §6.1.
-//
-//	u8, u16, u32, u64     unsigned, big-endian
-//	bytes[N]              exactly N bytes
-//	var8, var16, var32    u8, u16, or u32 length n, then n bytes
-//	text16, text32        var16 or var32 of valid UTF-8 with no NUL
-//	ascii8                var8 of printable ASCII (0x21 to 0x7E)
-//	address               ascii8 holding a canonical address
-//	optional<T>           u8 tag 0, or tag 1 followed by T
-//	list16<T>, list32<T>  u16 or u32 count n, then n values
-
-// reader decodes strictly. The first failure sticks and later reads return
-// zero values, so a decoder checks r.err once at the end.
+// reader decodes by the rules of SPEC.md §6.1. The first failure sticks,
+// later reads return zero values, and the decoder checks r.err at the end.
 type reader struct {
 	b   []byte
 	err error
@@ -29,9 +19,8 @@ func (r *reader) fail(reason, field string) {
 	}
 }
 
-// take returns the next n bytes, copied so that the result never aliases
-// the input.
-func (r *reader) take(n uint64, field string) []byte {
+// next returns the next n bytes of the input itself, not a copy.
+func (r *reader) next(n uint64, field string) []byte {
 	if r.err != nil {
 		return nil
 	}
@@ -39,20 +28,17 @@ func (r *reader) take(n uint64, field string) []byte {
 		r.fail(ReasonTruncated, field)
 		return nil
 	}
-	out := make([]byte, n)
-	copy(out, r.b[:n])
+	out := r.b[:n:n]
 	r.b = r.b[n:]
 	return out
 }
 
 func (r *reader) fixed(dst []byte, field string) {
-	if b := r.take(uint64(len(dst)), field); b != nil {
-		copy(dst, b)
-	}
+	copy(dst, r.next(uint64(len(dst)), field))
 }
 
 func (r *reader) u8(field string) uint8 {
-	b := r.take(1, field)
+	b := r.next(1, field)
 	if b == nil {
 		return 0
 	}
@@ -60,7 +46,7 @@ func (r *reader) u8(field string) uint8 {
 }
 
 func (r *reader) u16(field string) uint16 {
-	b := r.take(2, field)
+	b := r.next(2, field)
 	if b == nil {
 		return 0
 	}
@@ -68,7 +54,7 @@ func (r *reader) u16(field string) uint16 {
 }
 
 func (r *reader) u32(field string) uint32 {
-	b := r.take(4, field)
+	b := r.next(4, field)
 	if b == nil {
 		return 0
 	}
@@ -76,21 +62,19 @@ func (r *reader) u32(field string) uint32 {
 }
 
 func (r *reader) u64(field string) uint64 {
-	b := r.take(8, field)
+	b := r.next(8, field)
 	if b == nil {
 		return 0
 	}
 	return binary.BigEndian.Uint64(b)
 }
 
-func (r *reader) var8(field string) []byte  { return r.take(uint64(r.u8(field)), field) }
-func (r *reader) var16(field string) []byte { return r.take(uint64(r.u16(field)), field) }
-func (r *reader) var32(field string) []byte { return r.take(uint64(r.u32(field)), field) }
+func (r *reader) var8(field string) []byte  { return r.next(uint64(r.u8(field)), field) }
+func (r *reader) var16(field string) []byte { return r.next(uint64(r.u16(field)), field) }
+func (r *reader) var32(field string) []byte { return r.next(uint64(r.u32(field)), field) }
 
-func (r *reader) text16(field string) string { return r.text(r.var16(field), field) }
-func (r *reader) text32(field string) string { return r.text(r.var32(field), field) }
-
-func (r *reader) text(b []byte, field string) string {
+func (r *reader) text32(field string) string {
+	b := r.var32(field)
 	if r.err != nil {
 		return ""
 	}
@@ -126,7 +110,6 @@ func (r *reader) address(field string) Address {
 	return a
 }
 
-// optional reads an optional tag and reports whether a value follows.
 func (r *reader) optional(field string) bool {
 	switch r.u8(field) {
 	case 0:
@@ -153,7 +136,6 @@ func (r *reader) version() {
 	}
 }
 
-// end fails when bytes are left over after the last field.
 func (r *reader) end() error {
 	if r.err == nil && len(r.b) != 0 {
 		r.fail(ReasonTrailingBytes, "")
@@ -161,7 +143,8 @@ func (r *reader) end() error {
 	return r.err
 }
 
-// checkText returns the reason a text16 or text32 value is invalid, or "".
+// checkText returns why b is not a valid text16 or text32 (SPEC.md §6.1), or
+// "".
 func checkText(b []byte) string {
 	if !utf8.Valid(b) {
 		return ReasonUTF8
@@ -183,8 +166,8 @@ func isPrintableASCII(b []byte) bool {
 	return true
 }
 
-// writer encodes. Encoders check their values before writing, so the writer
-// only checks lengths.
+// writer encodes by the rules of SPEC.md §6.1. Every length and count goes
+// through a range check, and the first failure sticks.
 type writer struct {
 	b   []byte
 	err error
@@ -202,40 +185,33 @@ func (w *writer) u16(v uint16) { w.b = binary.BigEndian.AppendUint16(w.b, v) }
 func (w *writer) u32(v uint32) { w.b = binary.BigEndian.AppendUint32(w.b, v) }
 func (w *writer) u64(v uint64) { w.b = binary.BigEndian.AppendUint64(w.b, v) }
 
-func (w *writer) var8(b []byte) {
-	if len(b) > 0xff {
+func (w *writer) len8(n int) {
+	if n < 0 || n > math.MaxUint8 {
 		w.fail()
 		return
 	}
-	w.u8(uint8(len(b)))
-	w.raw(b)
+	w.u8(uint8(n))
 }
 
-func (w *writer) var16(b []byte) {
-	if len(b) > 0xffff {
+func (w *writer) len16(n int) {
+	if n < 0 || n > math.MaxUint16 {
 		w.fail()
 		return
 	}
-	w.u16(uint16(len(b)))
-	w.raw(b)
+	w.u16(uint16(n))
 }
 
-func (w *writer) var32(b []byte) {
-	if uint64(len(b)) > 0xffffffff {
+func (w *writer) len32(n int) {
+	if n < 0 || uint64(n) > math.MaxUint32 {
 		w.fail()
 		return
 	}
-	w.u32(uint32(len(b)))
-	w.raw(b)
+	w.u32(uint32(n))
 }
 
-func (w *writer) text16(s string) {
-	if checkText([]byte(s)) != "" {
-		w.fail()
-		return
-	}
-	w.var16([]byte(s))
-}
+func (w *writer) var8(b []byte)  { w.len8(len(b)); w.raw(b) }
+func (w *writer) var16(b []byte) { w.len16(len(b)); w.raw(b) }
+func (w *writer) var32(b []byte) { w.len32(len(b)); w.raw(b) }
 
 func (w *writer) text32(s string) {
 	if checkText([]byte(s)) != "" {

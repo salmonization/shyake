@@ -8,15 +8,8 @@ import (
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 )
 
-// Types shared by the conformance vector generator and checker. They define
-// the JSON format that conformance/README.md documents. Everything in this
-// file is test code: the deterministic signer below never reaches a
-// production build.
-
-// vectorDir is conformance/vectors, relative to this package.
 const vectorDir = "../../../conformance/vectors"
 
-// hexb is binary data in lowercase hex.
 type hexb []byte
 
 func (h hexb) MarshalJSON() ([]byte, error) { return json.Marshal(EncodeHex(h)) }
@@ -37,7 +30,6 @@ func (h *hexb) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// fileHeader starts every vector file.
 type fileHeader struct {
 	Topic       string `json:"topic"`
 	Spec        string `json:"spec"`
@@ -45,7 +37,6 @@ type fileHeader struct {
 	Source      string `json:"source"`
 }
 
-// invalidBytes is an encoding that a strict decoder rejects.
 type invalidBytes struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -53,7 +44,6 @@ type invalidBytes struct {
 	Reason      string `json:"reason"`
 }
 
-// invalidVerify is an encoding that decodes but does not verify with Key.
 type invalidVerify struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -61,8 +51,6 @@ type invalidVerify struct {
 	Key         string `json:"key"`
 	Reason      string `json:"reason"`
 }
-
-// keys.json
 
 type dsaKeyVector struct {
 	Name        string `json:"name"`
@@ -86,8 +74,6 @@ type keysFile struct {
 	MLDSA87   []dsaKeyVector `json:"ml_dsa_87"`
 	MLKEM1024 []kemKeyVector `json:"ml_kem_1024"`
 }
-
-// primitives.json
 
 type primitivesFile struct {
 	fileHeader
@@ -149,8 +135,6 @@ type acvpDSASign struct {
 	Signature   hexb   `json:"signature"`
 }
 
-// address.json
-
 type addressFile struct {
 	fileHeader
 	Valid        []addressValid   `json:"valid"`
@@ -172,8 +156,6 @@ type addressInvalid struct {
 	Description string `json:"description"`
 	Input       string `json:"input"`
 }
-
-// text_form.json
 
 type textFormFile struct {
 	fileHeader
@@ -197,8 +179,6 @@ type textInvalid struct {
 	Length      int    `json:"length,omitempty"`
 }
 
-// padme.json
-
 type padmeFile struct {
 	fileHeader
 	Padme     []padmeVector `json:"padme"`
@@ -220,8 +200,6 @@ type padmeRule struct {
 	Valid       bool   `json:"valid"`
 }
 
-// sealed_content.json
-
 type contentFields struct {
 	ContentType string  `json:"content_type"`
 	Subject     string  `json:"subject"`
@@ -241,8 +219,6 @@ type contentFile struct {
 	Valid   []contentValid `json:"valid"`
 	Invalid []invalidBytes `json:"invalid"`
 }
-
-// key_slot.json
 
 type slotValid struct {
 	Name         string `json:"name"`
@@ -277,8 +253,6 @@ type slotFile struct {
 	Invalid []slotInvalid `json:"invalid"`
 }
 
-// content_encryption.json
-
 type sealValid struct {
 	Name          string `json:"name"`
 	Description   string `json:"description"`
@@ -302,8 +276,6 @@ type sealFile struct {
 	Valid   []sealValid   `json:"valid"`
 	Invalid []sealInvalid `json:"invalid"`
 }
-
-// envelope.json
 
 type envelopeValid struct {
 	Name             string        `json:"name"`
@@ -342,8 +314,6 @@ type envelopeFile struct {
 	InvalidOpen   []envelopeOpenInvalid `json:"invalid_open"`
 }
 
-// endorsement.json
-
 type endorsementValid struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -372,8 +342,6 @@ type endorsementFile struct {
 	ValidityWindow []validityWindow   `json:"validity_window"`
 }
 
-// burn.json
-
 type burnValid struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -390,8 +358,6 @@ type burnFile struct {
 	InvalidDecode []invalidBytes  `json:"invalid_decode"`
 	InvalidVerify []invalidVerify `json:"invalid_verify"`
 }
-
-// replacement.json
 
 type replacementValid struct {
 	Name           string `json:"name"`
@@ -412,8 +378,6 @@ type replacementFile struct {
 	InvalidDecode []invalidBytes     `json:"invalid_decode"`
 	InvalidVerify []invalidVerify    `json:"invalid_verify"`
 }
-
-// export.json
 
 type exportKEMEntry struct {
 	KEMKey      string `json:"kem_key"`
@@ -468,16 +432,22 @@ type exportInvalid struct {
 	Reason      string `json:"reason"`
 }
 
-type exportFile struct {
-	fileHeader
-	Valid          []exportValid   `json:"valid"`
-	Open           []exportOpen    `json:"open"`
-	InvalidOpen    []exportInvalid `json:"invalid_open"`
-	InvalidPayload []invalidBytes  `json:"invalid_payload"`
-	InvalidImport  []invalidBytes  `json:"invalid_import"`
+type exportImportValid struct {
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Fields      exportFields `json:"payload_fields"`
+	Payload     hexb         `json:"payload"`
 }
 
-// fingerprint.json
+type exportFile struct {
+	fileHeader
+	Valid          []exportValid       `json:"valid"`
+	ValidImport    []exportImportValid `json:"valid_import"`
+	Open           []exportOpen        `json:"open"`
+	InvalidOpen    []exportInvalid     `json:"invalid_open"`
+	InvalidPayload []invalidBytes      `json:"invalid_payload"`
+	InvalidImport  []invalidBytes      `json:"invalid_import"`
+}
 
 type fingerprintValid struct {
 	Name            string `json:"name"`
@@ -510,8 +480,6 @@ type fingerprintFile struct {
 	URIInvalid []uriInvalid       `json:"verification_uri_invalid"`
 }
 
-// recovery_phrase.json
-
 type phraseValid struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
@@ -533,8 +501,6 @@ type phraseFile struct {
 	Invalid     []phraseInvalid `json:"invalid"`
 }
 
-// randomart.json
-
 type randomartVector struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
@@ -546,8 +512,6 @@ type randomartFile struct {
 	fileHeader
 	Valid []randomartVector `json:"valid"`
 }
-
-// request.json
 
 type requestFields struct {
 	Method  string `json:"method"`
@@ -590,8 +554,6 @@ type requestFile struct {
 	InvalidEncode []requestInvalid       `json:"invalid_encode"`
 	InvalidVerify []requestInvalidVerify `json:"invalid_verify"`
 }
-
-// pow.json
 
 type powHash struct {
 	Name            string `json:"name"`
@@ -647,8 +609,6 @@ func (d detSigner) sign(ctx string, msg []byte) (Signature, error) {
 	return sig, err
 }
 
-// ctxSigner signs with a fixed context, whatever the object asks for. It
-// makes the wrong-context vectors.
 type ctxSigner struct {
 	k   *SigningKey
 	ctx string
@@ -660,8 +620,6 @@ func (c ctxSigner) sign(_ string, msg []byte) (Signature, error) {
 	return detSigner{c.k}.sign(c.ctx, msg)
 }
 
-// testSeed derives a fixed seed from a name. The seeds are listed in
-// keys.json, so other implementations never need this derivation.
 func testSeed(name string, n int) []byte {
 	var out []byte
 	for i := 0; len(out) < n; i++ {
