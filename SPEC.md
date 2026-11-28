@@ -632,6 +632,8 @@ Where JSON (Section 9) or a URI carries binary data:
 - Objects, keys, and signatures use base64url without padding (RFC 4648, Section 5).
 - Mail IDs, fingerprints, and key IDs use lowercase hex.
 - A decoder MUST reject padding characters, characters outside the alphabet, and uppercase hex.
+- A decoder MUST reject base64url whose unused bits in the last character are not zero (RFC 4648,
+  Section 3.5). Every value then has one text form.
 
 ### 6.3 Magic Numbers
 
@@ -660,8 +662,13 @@ Version is `1` for every object in this specification.
 
 Total size: 6216 bytes.
 
-A verifier MUST reject an endorsement whose validity period is longer than `max_validity` (Section
-7.2).
+Rules:
+
+- A decoder MUST reject an endorsement whose `kem_key` fails the encapsulation key check of FIPS
+  203, Section 7.2. An instance then refuses it at upload (`400 malformed_object`), and a sender
+  reports `endorsement_invalid` (Section 17.1).
+- A verifier MUST reject an endorsement whose validity period is longer than `max_validity`
+  (Section 7.2).
 
 ### 6.5 Envelope
 
@@ -1715,6 +1722,17 @@ Each `contact_entry`:
 | `state` | `u8` | `1` for `tofu`, `2` for `verified` |
 | `first_seen` | `u64` | |
 
+Ordering rules, so that every payload has one valid encoding (Section 6.1):
+
+- `kem_keys` has at least one entry. Entries are in strictly decreasing order of their
+  endorsement's `not_before`. The first entry is the current encryption key.
+- `contacts` are in strictly increasing byte order of their canonical `address`, so no address
+  appears twice.
+- `replaced_keys` of a contact are oldest first, no key appears twice, and there are at most 64.
+- `statements` are oldest first, and there are at most 64.
+
+A decoder MUST reject a payload that breaks these rules.
+
 Saved mail and drafts are not part of the export. How a client moves them is implementation-defined.
 
 ### 14.3 Import
@@ -1724,9 +1742,16 @@ A client that imports an export MUST:
 1. Decrypt it and decode the payload strictly (Section 6.1).
 2. Check that `identity_secret` belongs to `identity_key`, and that each `kem_secret` belongs to the
    key in its endorsement.
-3. Verify each endorsement with `identity_key`.
-4. Decode each of `statements` strictly. Check that each one names the fingerprint that the one
-   before it introduced, and that the last one introduces `identity_key` and `recovery_key`.
+3. Verify the endorsement of the first entry of `kem_keys`, the current key, with
+   `identity_key`. The other entries are retired keys, kept only to read mail. An identity that was
+   replaced since may have signed their endorsements (Section 7.5), so an importer does not verify
+   them.
+4. Decode each of `statements` strictly and check them as Section 8.4 checks a chain, from the
+   first statement on: every statement's `address` is the payload's `address`, each later
+   statement names the fingerprint that the one before it introduced and verifies with that one's
+   `new_recovery_key`, no fingerprint appears twice, and the last one introduces `identity_key` and
+   `recovery_key`. The first statement's signature cannot be checked, because the export does not
+   hold the recovery key that made it.
 5. Fetch the account's published identity (Section 9.5.2) and run the self-monitoring check
    (Section 7.7) before it sends anything.
 
