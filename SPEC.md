@@ -1,6 +1,8 @@
 # Shyake System Specification
 
-Status: Draft v1 (language-agnostic)
+- Status: Draft
+- Version: 1
+- Updated: 2026-11-28
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -8,8 +10,10 @@ document.
 
 ## Normative Language
 
-The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHOULD`, `SHOULD NOT`, `RECOMMENDED`, `MAY`, and
-`OPTIONAL` in this document are to be interpreted as described in RFC 2119.
+The key words `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `SHOULD NOT`,
+`RECOMMENDED`, `NOT RECOMMENDED`, `MAY`, and `OPTIONAL` in this document are to be interpreted as
+described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown
+here.
 
 `Implementation-defined` means the behavior is part of the implementation contract, but this
 specification does not prescribe one universal policy. Implementations MUST document the selected
