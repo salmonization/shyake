@@ -353,7 +353,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		c.MustRegister(t, sender, "")
 		c.MustRegister(t, recip, "")
 
-		// Invalid query parameters -> 400 bad_request.
+		// SPEC.md §9.5.8: limit is 1 to 500, wait is 0 to 30; out-of-range
+		// values answer 400 bad_request.
 		for _, badTarget := range []string{
 			"mail",
 			"mail?folder=drafts",
@@ -367,6 +368,20 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 				t.Fatalf("GET %s: %v", badTarget, err)
 			}
 			resp.AssertError(t, http.StatusBadRequest, "bad_request")
+		}
+
+		// SPEC.md §9.5.8: boundary values limit=1, limit=500, and wait=0 are accepted.
+		for _, okTarget := range []string{
+			"mail?folder=inbox&limit=1",
+			"mail?folder=inbox&limit=500",
+			"mail?folder=inbox&wait=0",
+		} {
+			resp, err := c.DoSigned(context.Background(), http.MethodGet,
+				okTarget, recip, shyake.KeyIdentity, 0, "", nil)
+			if err != nil {
+				t.Fatalf("GET %s: %v", okTarget, err)
+			}
+			resp.AssertStatus(t, http.StatusOK)
 		}
 
 		// Empty inbox still returns a non-empty valid cursor.

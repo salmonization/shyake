@@ -117,17 +117,16 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 		respCheckSender.AssertError(t, http.StatusNotFound, "mail_not_found")
 	})
 
-	// SPEC.md §11.3, §19.3: burn record refuses resubmission inside the 300s
-	// window (410 burned); after created_at + 300 passes, resubmission fails
-	// with 401 time_out_of_window (see docs/SPEC-ISSUES.md for POST burn after
-	// window).
+	// SPEC.md §11.3, §19.3: envelopes are refused while the burn record is kept
+	// (410 burned), and refused by the time check once created_at is out of the
+	// 300-second window (401 time_out_of_window).
 	t.Run("BurnRecordWindowExpiry", func(t *testing.T) {
 		sender := mustNewAccount(t, env.open.Host, "")
 		recip := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, sender, "")
 		c.MustRegister(t, recip, "")
 
-		createdAt := NowUnix() - 295
+		createdAt := NowUnix() - 290
 		rawEnv, mailID := SealMail(t, sender, recip, createdAt, "edge burn", "body")
 		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertStatus(t, http.StatusCreated)
 
@@ -457,7 +456,9 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 	})
 
-	// SPEC.md §10.5: outbound requests MUST NOT follow HTTP redirects.
+	// SPEC.md §10.5, §10.3 step 5, §9.5.2: outbound requests MUST NOT follow
+	// HTTP redirects; a redirect answers 502 relay_unreachable on relay and
+	// 502 identity_unavailable on identity proxy.
 	t.Run("RefuseRedirects", func(t *testing.T) {
 		env.mockPeer.ResetRecords()
 		defer env.mockPeer.SetRelayHandler(nil)
@@ -485,8 +486,9 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 	})
 
-	// SPEC.md §9.5.2: GET accounts/<remote> requires local signature; proxies
-	// 200, 404, 410 unchanged and maps 500 to 502 identity_unavailable.
+	// SPEC.md §9.5.2: GET accounts/<remote> requires a local signature; 2xx
+	// and 4xx other than 408 and 429 are returned unchanged; 408, 429, 5xx,
+	// redirects, timeouts, and connection failures answer 502 identity_unavailable.
 	t.Run("RemoteIdentityProxy", func(t *testing.T) {
 		remote := mustNewAccount(t, env.mockPeer.Host, "")
 		env.mockPeer.AddAccount(remote)
@@ -512,7 +514,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			t.Fatalf("proxied address = %q, want %q", idResp.Address, remote.Address.String())
 		}
 
-		// Remote 404 -> 404 account_not_found.
+		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged (404).
 		missing := mustNewAccount(t, env.mockPeer.Host, "")
 		resp404, err := c.DoSigned(context.Background(), http.MethodGet,
 			"accounts/"+missing.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
@@ -521,7 +523,31 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 		resp404.AssertError(t, http.StatusNotFound, "account_not_found")
 
-		// Remote 500 -> 502 identity_unavailable.
+		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged (410).
+		destroyed := mustNewAccount(t, env.mockPeer.Host, "")
+		env.mockPeer.SetAccountHandler(destroyed.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusGone, "account_destroyed", "gone")
+		})
+		resp410, err := c.DoSigned(context.Background(), http.MethodGet,
+			"accounts/"+destroyed.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
+		if err != nil {
+			t.Fatalf("GET remote 410: %v", err)
+		}
+		resp410.AssertError(t, http.StatusGone, "account_destroyed")
+
+		// SPEC.md §9.5.2: 429 answers 502 identity_unavailable.
+		limited := mustNewAccount(t, env.mockPeer.Host, "")
+		env.mockPeer.SetAccountHandler(limited.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
+			writeError(w, http.StatusTooManyRequests, "rate_limited", "slow down")
+		})
+		resp429, err := c.DoSigned(context.Background(), http.MethodGet,
+			"accounts/"+limited.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
+		if err != nil {
+			t.Fatalf("GET remote 429: %v", err)
+		}
+		resp429.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+
+		// SPEC.md §9.5.2: 5xx answers 502 identity_unavailable.
 		broken := mustNewAccount(t, env.mockPeer.Host, "")
 		env.mockPeer.SetAccountHandler(broken.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusInternalServerError, "identity_unavailable", "down")
@@ -534,15 +560,15 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		resp500.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 	})
 
-	// SPEC.md §10.3 steps 2–5: 4xx (except 408/429) forwarded with status and
-	// error; 408/429/5xx and 15s timeout map to 502 relay_unreachable; nothing
-	// is stored in sent on failure.
+	// SPEC.md §10.3 steps 2–5: 4xx (except 408/429) and 507 are forwarded with
+	// their status and error; 408, 429, other 5xx, and 15s timeouts map to
+	// 502 relay_unreachable; nothing is stored in sent on failure.
 	t.Run("RelayErrorMappingAndTimeout", func(t *testing.T) {
 		defer env.mockPeer.SetRelayHandler(nil)
 		remote := mustNewAccount(t, env.mockPeer.Host, "")
 		env.mockPeer.AddAccount(remote)
 
-		// 4xx forwarded unchanged (§10.3 step 4).
+		// 4xx (other than 408/429) and 507 forwarded unchanged (§10.3 step 4).
 		for _, tc := range []struct {
 			status int
 			code   string
@@ -551,6 +577,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			{http.StatusNotFound, "account_not_found"},
 			{http.StatusGone, "account_destroyed"},
 			{http.StatusRequestEntityTooLarge, "envelope_too_large"},
+			{http.StatusInsufficientStorage, "mailbox_full"},
 		} {
 			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
 				writeError(w, tc.status, tc.code, "peer refused")
@@ -566,7 +593,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
 		}
 
-		// 408, 429, 500, 507 -> 502 relay_unreachable (§10.3 step 5).
+		// 408, 429, and other 5xx -> 502 relay_unreachable (§10.3 step 5).
 		for _, tc := range []struct {
 			status int
 			code   string
@@ -574,7 +601,6 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			{http.StatusRequestTimeout, "bad_request"},
 			{http.StatusTooManyRequests, "rate_limited"},
 			{http.StatusInternalServerError, "relay_unreachable"},
-			{http.StatusInsufficientStorage, "mailbox_full"},
 		} {
 			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
 				writeError(w, tc.status, tc.code, "transient")

@@ -55,7 +55,7 @@ wrapper script is fine when a server uses flags, environment variables, or a pla
 2. The suite writes a JSON configuration file and sets `SHYAKE_SUITE_CONFIG` in the child
    environment to its absolute path.
 3. The suite executes the configured command via `/bin/sh -c <command>` in its own process group.
-4. The instance MUST bind `127.0.0.1:<port>` over plain HTTP (SPEC.md §3.5) and serve the Shyake
+4. The instance MUST bind `127.0.0.1:<port>` over plain HTTP (SPEC.md §10.5) and serve the Shyake
    API at `http://127.0.0.1:<port>/_shyake/v1/`.
 5. The suite polls `GET http://127.0.0.1:<port>/_shyake/v1/instance` (with `Host: 127.0.0.1:<port>`)
    until it receives `200 OK` with a JSON body whose `host` equals the configured `host`, up to a
@@ -109,10 +109,8 @@ Field definitions:
 - **Rate limiting (§13.4):** Rate limits are implementation-defined. When started with
   `SHYAKE_SUITE_CONFIG`, an instance SHOULD disable rate limiting (or set limits high enough that
   the suite's loopback traffic does not trigger `429 rate_limited`).
-- **Burn record expiry (§11.3):** To test that burn records are released after `created_at` is more
-  than 300 seconds in the past without clock control (D29), the suite submits an envelope with
-  `created_at = now - 295`, burns it, waits until `now > created_at + 305`, and verifies the
-  instance enforces the time window. An instance MUST NOT keep a burn record indefinitely if it
-  would cause a different error than SPEC.md requires, and MUST keep it at least until
-  `created_at + 300` has passed.
+- **Burn record expiry (§11.3, §19.3):** Without clock control (D29), the suite submits an
+  envelope with `created_at = now - 290`, burns it, verifies that resubmitting it inside the window
+  answers `410 burned`, waits until `now > created_at + 300`, and verifies that resubmitting it
+  after the window answers `401 time_out_of_window`.
 - **No test-only endpoints:** The suite uses only the endpoints of SPEC.md §9.5.

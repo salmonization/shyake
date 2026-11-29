@@ -273,8 +273,8 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 		respIDOnDelete.AssertError(t, http.StatusUnauthorized, "auth_failed")
 	})
 
-	// SPEC.md §9.3, §9.5.4, §9.5.6: account cannot modify another account's
-	// endorsement or destroy another account -> 401 auth_failed.
+	// SPEC.md §9.3 check 2, §9.2: when the path holds an address after
+	// accounts/, it MUST be the requesting account's address (401 auth_failed).
 	t.Run("CrossAccountAccessRefused", func(t *testing.T) {
 		victim := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, victim, "")
@@ -324,7 +324,7 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 		respRes := c.Register(t, reserved, "")
 		respRes.AssertError(t, http.StatusConflict, "address_taken")
 
-		// SPEC.md §9.5.3, §4.1.1: non-canonical or wrong-host address -> 400 address_invalid.
+		// SPEC.md §9.5.3: the address's host MUST be the instance's host (400 address_invalid).
 		badAddrAcct := mustNewAccount(t, "other.example", "")
 		respWrongHost := c.Register(t, badAddrAcct, "")
 		respWrongHost.AssertError(t, http.StatusBadRequest, "address_invalid")
@@ -695,12 +695,22 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		rereg := mustNewAccount(t, env.open.Host, acct.Address.Local())
 		c.Register(t, rereg, "").AssertError(t, http.StatusConflict, "address_taken")
 
-		// SPEC.md §9.4: repeated destruction finds the account destroyed (410 account_destroyed).
+		// SPEC.md §9.4, §9.2, §9.3 check 2: repeated destruction finds the
+		// account destroyed (410 account_destroyed).
 		respDel2, err := c.DoSigned(context.Background(), http.MethodDelete,
 			"accounts/"+acct.Address.String(), acct, shyake.KeyRecovery, 0, "", nil)
 		if err != nil {
 			t.Fatalf("DELETE account repeat: %v", err)
 		}
 		respDel2.AssertError(t, http.StatusGone, "account_destroyed")
+
+		// SPEC.md §9.2, §9.3 check 2: any signed request for a destroyed
+		// account answers 410 account_destroyed.
+		respBlocks, err := c.DoSigned(context.Background(), http.MethodGet,
+			"blocks", acct, shyake.KeyIdentity, 0, "", nil)
+		if err != nil {
+			t.Fatalf("GET blocks for destroyed account: %v", err)
+		}
+		respBlocks.AssertError(t, http.StatusGone, "account_destroyed")
 	})
 }
