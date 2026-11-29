@@ -62,10 +62,21 @@ jobs:
 
       - name: Fuzz smoke test
         run: |
+          set -o pipefail
+          log="$RUNNER_TEMP/fuzz.log"
           for pkg in $(go list ./...); do
             for target in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz'); do
               echo "::group::$pkg $target"
-              go test -run '^$' -fuzz "^${target}\$" -fuzztime 10s -fuzzminimizetime 1s "$pkg"
+              for attempt in 1 2; do
+                if go test -run '^$' -fuzz "^${target}\$" -fuzztime 10s -fuzzminimizetime 1s "$pkg" 2>&1 | tee "$log"; then
+                  break
+                fi
+                if [ "$attempt" = 2 ] || grep -q 'Failing input written' "$log" ||
+                  ! grep -q 'context deadline exceeded' "$log"; then
+                  exit 1
+                fi
+                echo "::warning::$target stopped on a fuzzing engine timeout without a failing input. Running it again."
+              done
               echo "::endgroup::"
             done
           done
