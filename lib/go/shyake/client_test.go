@@ -63,8 +63,8 @@ func TestParseInstanceDescriptor(t *testing.T) {
 		{"pow_low", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 15`, 1), ReasonDescriptorValue},
 		{"pow_high", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 29`, 1), ReasonDescriptorValue},
 		{"missing", strings.Replace(descriptorJSON, `"federation": "open",`, ``, 1), ReasonJSONMissing},
-		{"invalid_utf8", strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1), ReasonJSONSyntax},
-		{"lone_surrogate", strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1), ReasonJSONSyntax},
+		{"invalid_utf8", strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1), ReasonJSONType},
+		{"lone_surrogate", strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1), ReasonJSONType},
 		{"control_character", strings.Replace(descriptorJSON, `v1.0.0`, "v1\n", 1), ReasonJSONSyntax},
 		{"deep", `{"x":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}`, ReasonJSONSyntax},
 	} {
@@ -181,5 +181,50 @@ func TestVerifyMailRefusesOtherContact(t *testing.T) {
 	mail, err := m.Verify(right, nil, []*KEMKey{flat.kem})
 	if err != nil || mail.Header().CreatedAt != now {
 		t.Fatal(err)
+	}
+}
+
+func TestParseJSONObject(t *testing.T) {
+	o, err := ParseJSONObject([]byte(`{"invite": "ab-1", "count": 3, "key": "AAEC", "plus": "a+b/", "extra": [1.5, -2]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := o.String("invite"); err != nil || s != "ab-1" {
+		t.Errorf("String: %q %v", s, err)
+	}
+	if n, err := o.Integer("count"); err != nil || n != 3 {
+		t.Errorf("Integer: %d %v", n, err)
+	}
+	if b, err := o.Binary("key"); err != nil || string(b) != "\x00\x01\x02" {
+		t.Errorf("Binary: %x %v", b, err)
+	}
+	if _, ok, err := o.OptionalString("absent"); ok || err != nil {
+		t.Errorf("absent optional: %v %v", ok, err)
+	}
+	if n, ok, err := o.OptionalInteger("count"); !ok || err != nil || n != 3 {
+		t.Errorf("present optional: %v %v", ok, err)
+	}
+	for name, read := range map[string]func() error{
+		"missing":           func() error { _, err := o.String("Invite"); return err },
+		"string_as_integer": func() error { _, err := o.Integer("invite"); return err },
+		"optional_wrong":    func() error { _, _, err := o.OptionalBinary("count"); return err },
+		"bad_base64":        func() error { _, err := o.Binary("plus"); return err },
+	} {
+		if err := read(); !errors.Is(err, ErrJSON) || errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for body, reason := range map[string]string{
+		`{"a": 1,}`:          ReasonJSONSyntax,
+		`{"a": 1, "a": 1}`:   ReasonJSONDuplicate,
+		`"a"`:                ReasonJSONType,
+		`{"a": "\ud800"} x`:  ReasonJSONSyntax,
+		`{"a": 1} ` + "\x00": ReasonJSONSyntax,
+	} {
+		_, err := ParseJSONObject([]byte(body))
+		var je *JSONError
+		if !errors.As(err, &je) || je.Reason != reason || errors.Is(err, ErrMalformed) {
+			t.Errorf("%q: %v, want %s", body, err, reason)
+		}
 	}
 }

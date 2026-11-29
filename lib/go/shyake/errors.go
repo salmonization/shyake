@@ -101,11 +101,44 @@ func malformed(reason, field string) error {
 	return &MalformedError{Reason: reason, Field: field}
 }
 
-// ReasonOf returns the Reason of the MalformedError in err's chain, or "".
+// ErrJSON matches every JSONError.
+var ErrJSON = errors.New("shyake: JSON body malformed")
+
+// JSONError is a JSON body that breaks the rules of SPEC.md §9.1: it is not
+// JSON, repeats a member name, has a member of the wrong type, or misses a
+// required member. An instance answers it 400 bad_request (SPEC.md §9.1). It
+// does not match ErrMalformed, which is malformed_object. Reason is one of
+// ReasonJSONSyntax, ReasonJSONDuplicate, ReasonJSONType, ReasonJSONMissing,
+// ReasonTextForm, and ReasonLength.
+type JSONError struct {
+	Reason string
+	Member string
+}
+
+func (e *JSONError) Error() string {
+	if e.Member == "" {
+		return "shyake: JSON body: " + e.Reason
+	}
+	return "shyake: JSON body: " + e.Member + ": " + e.Reason
+}
+
+// Is makes every JSONError match ErrJSON.
+func (e *JSONError) Is(target error) bool { return target == ErrJSON }
+
+func jsonError(reason, member string) error {
+	return &JSONError{Reason: reason, Member: member}
+}
+
+// ReasonOf returns the Reason of the MalformedError or JSONError in err's
+// chain, or "".
 func ReasonOf(err error) string {
 	var m *MalformedError
 	if errors.As(err, &m) {
 		return m.Reason
+	}
+	var j *JSONError
+	if errors.As(err, &j) {
+		return j.Reason
 	}
 	return ""
 }

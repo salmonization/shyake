@@ -76,7 +76,7 @@ func fetchedJSON(id, rec string, sts ...*ReplacementStatement) fetchedIdentity {
 
 func (g *gen) genIdentityChange() identityChangeFile {
 	f := identityChangeFile{fileHeader: header("identity_change", "SPEC.md §8.4, §19.2",
-		"Client Conformance. A client pinned contact and then fetched the identity fetched, with its replacements oldest first. Keys are names from keys.json. valid: the client accepts fetched and stores contact_after: the same state, and the replaced identity keys appended to replaced_keys oldest first. A fetched identity equal to the pinned one leaves the contact as it is. invalid: the client reports code (identity_changed, SPEC.md §17.1) and keeps contact. reason names the rule of §8.4 that fails: chain_invalid (no statement or more than one starts at the pinned fingerprint, an address, a link, a repeated fingerprint, or a last statement that does not introduce fetched), signature_invalid (rules 2 and 3), or list_too_long (more than 64 statements).",
+		"Client Conformance. A client pinned contact and then fetched the identity fetched, with its replacements oldest first. Keys are names from keys.json. valid: the client accepts fetched and stores contact_after: the same state, and the replaced identity keys appended to replaced_keys oldest first. A fetched identity equal to the pinned one leaves the contact as it is. invalid: the client reports code (identity_changed, SPEC.md §17.1) and keeps contact. reason names the rule of §8.4 that fails: chain_invalid (no statement or more than one starts at the pinned fingerprint, an address, a link, an identity key that appears twice, or a last statement that does not introduce fetched), signature_invalid (rules 2 and 3), or list_too_long (more than 64 statements). Rule 4 counts identity keys: the pinned one, replaced_keys, and each new_identity_key.",
 		clientGenerated)}
 	const (
 		a, b, c       = "salmon_identity", "salmon_identity_2", "salmon_identity_3"
@@ -125,6 +125,10 @@ func (g *gen) genIdentityChange() identityChangeFile {
 		pinA, fetchedJSON(c, rc, ab, g.statement(ra, addrSalmon, b, rb, c, rc, atC)), "signature_invalid")
 	invalid("loop", "The chain goes A, B, C, and back to B: a fingerprint appears twice (rule 4).",
 		pinA, fetchedJSON(b, rb, ab, bc, cb), "chain_invalid")
+	invalid("identity_key_reused", "The chain goes (K1, R1), (K2, R2), (K1, R3). The fingerprints differ, and the identity key K1 comes back (rule 4, D30).",
+		pinA, fetchedJSON(a, rc, ab, g.statement(rb, addrSalmon, b, rb, a, rc, atC)), "chain_invalid")
+	invalid("replaced_key_reintroduced", "The contact pinned the second identity and keeps the first identity key in replaced_keys. The chain brings that key back with a new recovery key (rule 4).",
+		pinB, fetchedJSON(a, rc, g.statement(rb, addrSalmon, b, rb, a, rc, atC)), "chain_invalid")
 	invalid("last_not_fetched", "The chain ends at the second identity, and the fetched identity is the third (rule 5).",
 		pinA, fetchedJSON(c, rc, ab), "chain_invalid")
 	many := make([]*ReplacementStatement, 0, MaxStatements+1)

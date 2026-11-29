@@ -154,11 +154,11 @@ func ParseIdentity(body []byte, asked Address) (*Identity, error) {
 	id.Replacements = make([]*ReplacementStatement, 0, len(list.array))
 	for _, item := range list.array {
 		if item.kind != jsonString {
-			return nil, malformed(ReasonJSONType, "replacements")
+			return nil, jsonError(ReasonJSONType, "replacements")
 		}
 		b, err := DecodeBase64(item.text)
 		if err != nil {
-			return nil, malformed(ReasonTextForm, "replacements")
+			return nil, jsonError(ReasonTextForm, "replacements")
 		}
 		st, err := ParseReplacementStatement(b)
 		if err != nil {

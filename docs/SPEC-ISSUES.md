@@ -18,7 +18,20 @@ Template:
 
 ## Open
 
-None yet.
+### Invalid strings and numbers in members a receiver does not read
+
+- Section: SPEC.md §9.1
+- Found by: lib/go, JSON body parser (F10.2)
+- Question: §9.1 makes a string that is not valid UTF-8, or holds an escaped unpaired surrogate, a
+  member of the wrong type "where this specification expects one", and says that unknown members
+  are ignored. It does not say what happens to such a string in an unknown member, or in a member
+  name. RFC 8259 §8.1 requires the whole text to be UTF-8, so many parsers refuse the body. The same
+  holds for a number that a parser cannot hold, such as `1E+400` in an unknown member: RFC 8259 §6
+  lets an implementation limit the range, and some refuse the body.
+- Options: (a) the body is malformed (`bad_request`), wherever the bad value is. (b) only the
+  members a receiver reads matter, and the rest is ignored.
+- Blocks: shared vectors for these cases. lib/go does (b) for strings, reads every number as text,
+  and json_bodies.json has no vector for either case.
 
 ## Resolved
 
