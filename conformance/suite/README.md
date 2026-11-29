@@ -1,0 +1,116 @@
+# Shyake Conformance Suite
+
+Black-box conformance test suites for [SPEC.md](../../SPEC.md) §19.3 (`Instance Conformance`) and
+§19.4 (`Federation Conformance`).
+
+The suites treat every server as a black box behind its HTTP API. They test only what SPEC.md
+requires, with no test-only endpoints and no clock control (see [docs/DECISIONS.md](../../docs/DECISIONS.md)
+D29).
+
+## Running
+
+Without a server command, black-box tests skip and only the suite's own unit tests (harness, mock
+peer, and test helpers) run:
+
+```bash
+cd conformance/suite
+go test -count=1 -race ./...
+```
+
+To run `Instance Conformance` and same-implementation `Federation Conformance` against a server:
+
+```bash
+SHYAKE_SUITE_SERVER='/path/to/shyake-server' go test -v -count=1 ./...
+```
+
+To run `Federation Conformance` across two different server implementations (for example, Go with
+Cloudflare Workers, or two independent Go servers):
+
+```bash
+SHYAKE_SUITE_SERVER='/path/to/server-a' \
+SHYAKE_SUITE_PEER='/path/to/server-b' \
+go test -v -count=1 ./...
+```
+
+Use `-run TestInstance` or `-run TestFederation` to run only one profile.
+
+### Environment Variables
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `SHYAKE_SUITE_SERVER` | No | Shell command that starts the instance under test. When unset or empty, all black-box tests skip. |
+| `SHYAKE_SUITE_PEER` | No | Shell command that starts the peer instance in `Federation Conformance` (§19.4). Defaults to `SHYAKE_SUITE_SERVER` when unset. |
+
+## Server Contract
+
+Every server implementation that runs against this suite MUST obey the contract below. A thin
+wrapper script is fine when a server uses flags, environment variables, or a platform tool such as
+`wrangler dev`.
+
+### Process Lifecycle
+
+1. The suite allocates a free TCP port on `127.0.0.1` and a fresh empty temporary directory
+   (`data_dir`) for each instance it needs. Multiple instances run concurrently to cover different
+   policies; the suite never restarts an instance to change its configuration.
+2. The suite writes a JSON configuration file and sets `SHYAKE_SUITE_CONFIG` in the child
+   environment to its absolute path.
+3. The suite executes the configured command via `/bin/sh -c <command>` in its own process group.
+4. The instance MUST bind `127.0.0.1:<port>` over plain HTTP (SPEC.md §10.5) and serve the Shyake
+   API at `http://127.0.0.1:<port>/_shyake/v1/`.
+5. The suite polls `GET http://127.0.0.1:<port>/_shyake/v1/instance` (with `Host: 127.0.0.1:<port>`)
+   until it receives `200 OK` with a JSON body whose `host` equals the configured `host`, up to a
+   30-second startup timeout.
+6. When tests finish, the suite sends `SIGTERM` to the server's process group, waits up to 5 seconds
+   for exit, sends `SIGKILL` if still running, and removes `data_dir` and the config file.
+
+### Configuration File (`SHYAKE_SUITE_CONFIG`)
+
+The configuration file is one JSON object with these fields:
+
+```json
+{
+  "host": "127.0.0.1:18421",
+  "port": 18421,
+  "data_dir": "/tmp/shyake-suite-123456/data",
+  "registration": "open",
+  "invites": [
+    {"code": "once-code", "max_uses": 1},
+    {"code": "expired-code", "max_uses": 5, "expires_at": 1700000000}
+  ],
+  "reserved_locals": ["admin"],
+  "federation": "open",
+  "federation_allowlist": ["127.0.0.1:18422"],
+  "pow_bits": 16,
+  "max_envelope_size": 65536,
+  "dev_allow_hosts": ["127.0.0.1:18422", "127.0.0.1:18423"],
+  "max_mailbox_bytes": 16384
+}
+```
+
+Field definitions:
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `host` | string | Yes | Canonical host the instance serves (SPEC.md §4.1.1), always `127.0.0.1:<port>`. Published in `GET instance` and enforced for `421 wrong_host` (§9.1). |
+| `port` | integer | Yes | TCP port on `127.0.0.1` to listen on with plain HTTP. Always matches the port in `host`. |
+| `data_dir` | string | Yes | Absolute path to a dedicated empty directory for this instance's persistent state. |
+| `registration` | string | Yes | Registration policy (§12.2): `"open"`, `"invite"`, or `"closed"`. |
+| `invites` | array | No | Pre-seeded invite codes when `registration` is `"invite"`. Each entry is `{"code": string, "max_uses": int, "expires_at": int}`. `max_uses` is the total number of distinct accounts that may register with the code (idempotent retries for the same account do not consume a use, §9.5.3). `expires_at` is an optional Unix timestamp in seconds; `0` or omitted means no expiry. |
+| `reserved_locals` | array of strings | No | Canonical local parts reserved by the operator (§12.2). Attempting to register `<local>@<host>` MUST answer `409 address_taken`. |
+| `federation` | string | Yes | Federation policy (§12.3): `"open"`, `"allowlist"`, or `"off"`. |
+| `federation_allowlist` | array of strings | No | Canonical hosts allowed when `federation` is `"allowlist"`. Empty when omitted. |
+| `pow_bits` | integer | Yes | Proof-of-work difficulty (§13.1). The suite sets `16` (the minimum) to keep runs fast. |
+| `max_envelope_size` | integer | Yes | Maximum envelope size in bytes (§12.4). The suite sets `65536` (the minimum) so size-limit tests stay small. |
+| `dev_allow_hosts` | array of strings | No | Explicit development setting of SPEC.md §10.5. Names canonical hosts that this instance MAY connect to at reserved addresses and over plain HTTP. MUST NOT widen §10.5 for any host not listed: other reserved addresses MUST still be refused (`403 federation_refused`), and HTTP redirects MUST still be refused. |
+| `max_mailbox_bytes` | integer | No | Optional per-account mailbox quota in bytes. `0` or omitted means no small test cap (use the implementation default). Set only on the dedicated quota instance so the suite can test `507 mailbox_full` (§10.2 step 3, §10.4) without uploading gigabytes of mail. The quota applies to stored envelopes in an account's mailbox (a single small envelope is ~9 KiB; the suite sets `16384` so one inbox envelope fits and a second fails with `507 mailbox_full`). |
+
+### Implementation-Defined Behavior Under Test
+
+- **Rate limiting (§13.4):** Rate limits are implementation-defined. When started with
+  `SHYAKE_SUITE_CONFIG`, an instance SHOULD disable rate limiting (or set limits high enough that
+  the suite's loopback traffic does not trigger `429 rate_limited`).
+- **Burn record expiry (§11.3, §19.3):** Without clock control (D29), the suite submits an
+  envelope with `created_at = now - 290`, burns it, verifies that resubmitting it inside the window
+  answers `410 burned`, waits until `now > created_at + 300`, and verifies that resubmitting it
+  after the window answers `401 time_out_of_window`.
+- **No test-only endpoints:** The suite uses only the endpoints of SPEC.md §9.5.
