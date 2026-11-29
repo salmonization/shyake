@@ -244,3 +244,27 @@ so that they are not proposed again without a new reason.
   address and see the same fingerprint.
 - **Why:** moves are rare, and one object type and its rules fewer is easier to audit.
 - **Gives up:** automatic contact updates on a move.
+
+### D28. Few error codes, chosen by rule
+
+- **Decision:** a failed check of request authentication answers `auth_failed` or
+  `time_out_of_window`. A failed check on an object in the body answers `malformed_object`, unless
+  the check names a more specific code. There is no separate code for a bad object signature or a
+  wrong field.
+- **Why:** clients act on the code, and for these failures every client does the same thing: it
+  treats them as a bug or a mismatch (SPEC.md §17.2). Fewer codes leave fewer ways for two servers
+  to answer the same request differently.
+- **Gives up:** the code alone does not say which rule failed. `message` can.
+
+### D29. A named development setting, not test endpoints
+
+- **Decision:** the conformance suites run instances on loopback over plain HTTP, through a
+  development setting that names the hosts it applies to (SPEC.md §10.5). There are no test-only
+  endpoints and no clock control.
+- **Why:** the suites test the same HTTP API that production serves. A setting that names its hosts
+  cannot open a production instance to private networks by accident.
+- **Gives up:** the suites do not test TLS. Tests that depend on time use envelopes near the edge
+  of the window instead of a fake clock.
+- **Rejected alternatives:** a test certificate authority in every instance (setup in every server
+  and platform, for nothing the suites check). Endpoints that set state or the clock (a second API
+  to secure).

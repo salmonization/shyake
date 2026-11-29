@@ -1159,7 +1159,7 @@ An error response has a non-2xx status and this body:
 | Code | Status | Meaning |
 |---|---|---|
 | `bad_request` | 400 | The request target, the JSON, or a parameter is malformed, or no endpoint matches |
-| `malformed_object` | 400 | A binary object fails strict decoding (Section 6.1) or its rules |
+| `malformed_object` | 400 | A binary object in the body fails strict decoding (Section 6.1), breaks a rule, or has a signature that does not verify |
 | `address_invalid` | 400 | An address is not valid or not canonical |
 | `auth_failed` | 401 | The request signature, account, or key is wrong |
 | `time_out_of_window` | 401 | A time is more than 300 seconds from the instance's clock |
@@ -1181,6 +1181,15 @@ An error response has a non-2xx status and this body:
 | `relay_unreachable` | 502 | The other instance did not answer in time, or answered with an error |
 | `identity_unavailable` | 502 | The instance could not fetch an identity it needs from another instance |
 | `mailbox_full` | 507 | The recipient's mailbox has no space left |
+
+Which code a failed check gives:
+
+- A failure of Section 9.3 is `time_out_of_window` (check 1) or `auth_failed` (checks 2 to 4).
+- A check on an object in the body gives the code that the check names. When it names none, the
+  answer is `malformed_object`. This covers a `sender`, `actor`, `address`, or `old_fingerprint`
+  that is not the one the endpoint needs, and a signature that does not verify.
+- A path segment that holds an address answers `address_invalid` when the address is not
+  canonical. Any other parameter that is malformed or out of range answers `bad_request`.
 
 When an instance forwards the refusal of another instance (Section 10.3), it MUST keep that
 instance's `error` code and status.
@@ -1234,7 +1243,11 @@ Every request has the same effect when it is repeated. Instances therefore keep 
 signatures or proofs of work. The time window of Section 9.3 is the only replay limit.
 
 - Submitting the same envelope twice stores it once. Both answers carry the same Mail ID.
-- Uploading, replacing, burning, blocking, or destroying a second time changes nothing more.
+- Uploading, replacing, burning, blocking, or destroying a second time changes nothing more. The
+  answer can differ when the first request changed what the second depends on: a repeated
+  replacement is signed by a recovery key that is no longer current (`401 auth_failed`), and a
+  repeated destruction finds the account destroyed (`410 account_destroyed`). A client that gets
+  such an answer after a lost response checks the published identity (Section 9.5.2).
 - A replay within the time window can undo a later change to the same block (for example, replay a
   block after an unblock). This is the one known effect of replays. It needs a party that can read
   the request in transit.
@@ -1353,6 +1366,7 @@ Signed with the account's current recovery key.
   the current fingerprint, and its signature is valid for the current recovery key.
 - It MUST verify the endorsement with the statement's `new_identity_key`.
 - It MUST refuse a 65th statement for the account (`400 bad_request`).
+- A statement or endorsement that fails these checks answers `400 malformed_object`.
 - It then applies Section 7.5. Answers `200` with `{}`.
 
 #### 9.5.6 `DELETE accounts/<address>`
@@ -1435,15 +1449,17 @@ Used between instances only. Section 10.4 and Section 11 describe them.
 
 When an account submits an envelope (`POST mail`), its instance MUST check, in this order:
 
-1. The envelope is not larger than the instance's `max_envelope_size`.
-2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge. The Mail ID is
-   the SHA-256 of the envelope bytes, so this needs no decoding of the envelope itself.
+1. The envelope is not larger than the instance's `max_envelope_size` (`413 envelope_too_large`).
+2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge
+   (`403 pow_invalid`). The Mail ID is the SHA-256 of the envelope bytes, so this needs no decoding
+   of the envelope itself.
 3. The request is signed by the account's identity key (Section 9.3).
-4. The envelope decodes strictly and follows the rules of Section 6.5, padding length included.
-5. The envelope's `sender` is the account.
-6. `created_at` is within 300 seconds of the instance's clock.
-7. The envelope's signature is valid for the account's identity key.
-8. The Mail ID is not burned on this instance (Section 11).
+4. The envelope decodes strictly and follows the rules of Section 6.5, padding length included
+   (`400 malformed_object`).
+5. The envelope's `sender` is the account (`400 malformed_object`).
+6. `created_at` is within 300 seconds of the instance's clock (`401 time_out_of_window`).
+7. The envelope's signature is valid for the account's identity key (`400 malformed_object`).
+8. The Mail ID is not burned on this instance (`410 burned`, Section 11).
 
 If the instance already holds the mail, it answers `200` with the Mail ID and does nothing more.
 Otherwise it delivers locally (Section 10.2) or relays (Section 10.3).
@@ -1455,17 +1471,20 @@ still verifies every mail itself (Section 8.2).
 
 When the recipient's host is the instance's own host:
 
-1. The recipient account MUST exist and not be destroyed.
-2. The recipient MUST NOT have blocked the sender's address or the sender's host.
-3. The instance stores one `sent` entry for the sender and one `inbox` entry for the recipient. A
+1. The recipient account MUST exist and not be destroyed (`404 account_not_found`,
+   `410 account_destroyed`).
+2. The recipient MUST NOT have blocked the sender's address or the sender's host (`403 blocked`).
+3. The recipient's mailbox MUST have space for the mail (`507 mailbox_full`).
+4. The instance stores one `sent` entry for the sender and one `inbox` entry for the recipient. A
    mail to oneself gets both entries in the same account.
-4. It answers `201` with the Mail ID.
+5. It answers `201` with the Mail ID.
 
 ### 10.3 Relay
 
 When the recipient's host is another host:
 
-1. The instance's federation policy MUST allow the recipient's host (Section 12.3).
+1. The instance's federation policy MUST allow the recipient's host (Section 12.3,
+   `403 federation_refused`).
 2. The instance sends `POST relay` to `https://<recipient host>/_shyake/v1/relay` with the envelope
    and the client's proof of work. It waits at most 15 seconds.
 3. If the other instance answers `2xx`, the instance stores the `sent` entry and answers `201`.
@@ -1488,21 +1507,24 @@ Rules:
 
 When an instance receives `POST relay`, it MUST check, in this order:
 
-1. The envelope is not larger than `max_envelope_size`.
-2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge.
-3. The envelope decodes strictly and follows the rules of Section 6.5.
+1. The envelope is not larger than `max_envelope_size` (`413 envelope_too_large`).
+2. The proof of work meets the instance's `pow_bits`, with the Mail ID as challenge
+   (`403 pow_invalid`).
+3. The envelope decodes strictly and follows the rules of Section 6.5 (`400 malformed_object`).
 4. The recipient's host is the instance's own host, and the recipient account exists and is not
-   destroyed.
-5. The sender's host is not the instance's own host, and the federation policy allows it.
-6. `created_at` is within 300 seconds of the instance's clock, and the Mail ID is not burned on
-   this instance.
-7. The recipient has not blocked the sender's address or host.
+   destroyed (`404 account_not_found`, `410 account_destroyed`).
+5. The sender's host is not the instance's own host, and the federation policy allows it
+   (`403 federation_refused`).
+6. `created_at` is within 300 seconds of the instance's clock (`401 time_out_of_window`), and the
+   Mail ID is not burned on this instance (`410 burned`).
+7. The recipient has not blocked the sender's address or host (`403 blocked`).
 8. The instance fetches the sender's identity from the sender's host (`GET accounts/<sender>`),
    and the envelope's signature is valid for that identity key. It MAY cache the identity for up to
-   300 seconds.
+   300 seconds. An answer other than `2xx`, or none, is `502 identity_unavailable`. A signature that
+   does not verify is `400 malformed_object`.
 
 Then it stores the `inbox` entry, if it does not hold the mail yet, and answers `201` with the Mail
-ID.
+ID. A full mailbox answers `507 mailbox_full`.
 
 Important boundary: the relay endpoint does not ask who is calling. Only the sender's own host
 can say which identity key signs for the sender, so an envelope that passes step 8 is genuine,
@@ -1519,9 +1541,11 @@ come from addresses that anyone can write. An instance MUST therefore:
 - Not follow HTTP redirects.
 - Use HTTPS, on port 443 or on the port in the address.
 
-A refused host gets `403 federation_refused`. An instance MAY allow reserved addresses by an
-explicit setting for development. An implementation whose platform cannot reach private networks
-MAY rely on the platform for the first two rules, and MUST document that it does.
+A refused host gets `403 federation_refused`. An instance MAY have an explicit setting for
+development and testing that names hosts it may reach at reserved addresses and over plain HTTP.
+It MUST be off by default and MUST NOT widen the rules for any host it does not name. The
+conformance suites use it (Section 19). An implementation whose platform cannot reach private
+networks MAY rely on the platform for the first two rules, and MUST document that it does.
 
 ## 11. Burn
 
@@ -1534,13 +1558,13 @@ a mail, and burning removes it for both.
    address.
 2. It sends the statement with `POST burn` to its own instance.
 3. The instance MUST check that the request's account is the `actor`, and that the statement's
-   signature is valid for the actor's identity key.
+   signature is valid for the actor's identity key (`400 malformed_object`).
 4. If the instance holds the mail, it MUST check that the `actor` is the mail's sender or
-   recipient. It then deletes every entry of the mail on this instance, in both folders, and keeps a
-   burn record (Section 11.3).
+   recipient (`403 not_a_party`). It then deletes every entry of the mail on this instance, in both
+   folders, and keeps a burn record (Section 11.3).
 5. If it does not hold the mail but keeps a burn record for the Mail ID, it MUST check that the
-   `actor` is the sender or the recipient in the record, and goes on to step 6. Otherwise it answers
-   `404 mail_not_found`.
+   `actor` is the sender or the recipient in the record (`403 not_a_party`), and goes on to step 6.
+   Otherwise it answers `404 mail_not_found`.
 6. If the other party's host is another host, the instance sends `POST relay/burn` with the
    statement to that host and waits at most 15 seconds. It marks the record as relayed when that
    host answers `2xx`.
@@ -1555,12 +1579,14 @@ changes nothing.
 
 When an instance receives `POST relay/burn`, it MUST:
 
-1. Decode the statement strictly.
+1. Decode the statement strictly (`400 malformed_object`).
 2. If it does not hold the mail, answer `200` with `{}` and do nothing more.
-3. Check that the `actor` is the mail's sender or recipient, and that the actor's host is not the
-   instance's own host.
+3. Check that the `actor` is the mail's sender or recipient (`403 not_a_party`), and that the
+   actor's host is not the instance's own host and the federation policy allows it
+   (`403 federation_refused`).
 4. Fetch the actor's identity from the actor's host (Section 10.5), and check that the statement's
-   signature is valid for that identity key.
+   signature is valid for that identity key. An answer other than `2xx`, or none, is
+   `502 identity_unavailable`. A signature that does not verify is `400 malformed_object`.
 5. Delete every entry of the mail, keep a burn record, and answer `200` with `{}`.
 
 ### 11.3 Burn Records
