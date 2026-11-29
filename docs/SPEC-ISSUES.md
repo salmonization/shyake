@@ -18,47 +18,26 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### Observing burn record release after the time window
 
 - Section: SPEC.md §11.1 step 5, §11.3, §19.3
 - Found by: conformance/suite, burn record expiry test
-- Question: §11.3 says an instance MUST keep a burn record "at least until the envelope's
-  `created_at` is more than 300 seconds in the past", while §19.3 requires testing "records
-  released after the window". Because `POST mail` checks `created_at` (§10.1 step 6,
-  `401 time_out_of_window`) before the burn record (step 8, `410 burned`), the only black-box way
-  to observe that a local or already-relayed burn record has been released is `POST burn` answering
-  `404 mail_not_found` instead of `200`. Because §11.3 says "at least", an instance that sweeps
-  expired records on a periodic timer could still answer `200` just past `created_at + 300`,
-  disagreeing with an instance that checks expiry on read.
-- Options:
-  1. Require in §11.1 step 5 / §11.3 that once `created_at` is more than 300 seconds in the past and
-     no burn relay is pending, the instance treats the record as expired (`POST burn` answers
-     `404 mail_not_found`), even if storage cleanup runs later.
-  2. Scope §19.3's black-box check to verifying refusal inside the window (`410 burned`) and time
-     rejection past the window (`401 time_out_of_window`), leaving record reclamation to server unit
-     tests.
-- Blocks: the burn record release assertion in `conformance/suite`.
+- Resolution: §19.3 now asks only for what a client can observe: an envelope is refused with
+  `410 burned` while the record is kept, and with `401 time_out_of_window` once its `created_at`
+  is out of the window. When an instance drops a record after that is its own choice (§11.3), so
+  a `POST burn` past the window may answer either way and the suite does not test it.
 
 ### Error code for a signed request from a destroyed account
 
 - Section: SPEC.md §9.2, §9.3 check 2, §9.4
 - Found by: conformance/suite, account destruction and idempotency tests
-- Question: §9.3 check 2 requires "The account exists and is not destroyed", and §9.2 states
-  "A failure of Section 9.3 is `time_out_of_window` (check 1) or `auth_failed` (checks 2 to 4)."
-  However, §9.4 states "a repeated destruction finds the account destroyed (`410 account_destroyed`)."
-  It is unclear whether a signed request from a destroyed account answers `401 auth_failed` or
-  `410 account_destroyed`, and whether `DELETE accounts/<address>` differs from other signed
-  endpoints.
-- Options:
-  1. Have §9.3 check 2 answer `410 account_destroyed` whenever the account is destroyed (for all
-     signed endpoints, including a repeated `DELETE accounts/<address>`), and `401 auth_failed`
-     when the account does not exist.
-  2. Have §9.3 check 2 always answer `401 auth_failed` (so §9.4 changes to `401 auth_failed` for a
-     repeated destruction).
-- Blocks: the exact status/error assertion for repeated `DELETE accounts/<address>` and signed
-  requests from destroyed accounts in `conformance/suite`.
-
-## Resolved
+- Resolution: a signed request for a destroyed account answers `410 account_destroyed`, on every
+  endpoint. A request for an account that does not exist answers `401 auth_failed`. §9.2 says so,
+  and §9.4 already matched.
 
 ### The method rule of a signed request
 

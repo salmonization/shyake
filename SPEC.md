@@ -1187,7 +1187,8 @@ An error response has a non-2xx status and this body:
 
 Which code a failed check gives:
 
-- A failure of Section 9.3 is `time_out_of_window` (check 1) or `auth_failed` (checks 2 to 4).
+- A failure of Section 9.3 is `time_out_of_window` (check 1), `account_destroyed` when check 2
+  finds the account destroyed, and `auth_failed` otherwise.
 - A check on an object in the body gives the code that the check names. When it names none, the
   answer is `malformed_object`. This covers a `sender`, `actor`, `address`, or `old_fingerprint`
   that is not the one the endpoint needs, and a signature that does not verify.
@@ -1232,7 +1233,8 @@ that first (Section 13.1).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
-   body (Section 9.5).
+   body (Section 9.5). When the path holds an address after `accounts/`, it is the account's
+   address.
 3. The signature is valid for the account's key named by `Shyake-Key`.
 4. The endpoint accepts that key. Only the endpoints marked "recovery" in Section 9.5 accept the
    recovery key, and they accept no other.
@@ -1322,6 +1324,9 @@ Answers the identity of the address:
   instance then fetches the answer from that host and returns it unchanged, if its federation
   policy allows that host and Section 10.5 allows the connection. It MAY cache the answer for up to
   300 seconds.
+- A `2xx` answer, or a `4xx` answer other than `408` and `429`, is returned unchanged. On any other
+  outcome (no connection, a timeout, a redirect, `408`, `429`, or `5xx`), the instance answers
+  `502 identity_unavailable`.
 - A client MAY also ask the other host directly.
 - The answer is not trusted. A client verifies it as Section 8 says.
 - Errors: `account_not_found`, `account_destroyed`, `federation_refused`, `identity_unavailable`.
@@ -1336,6 +1341,7 @@ Registers an account. `Shyake-Address` is the new address. The signature is chec
 ```
 
 - `invite` is present only when the instance's registration policy is `invite`.
+- The address's host MUST be the instance's host (`400 address_invalid`).
 - The PoW challenge is the fingerprint of the new identity followed by the address (Section 13.1).
 - The instance MUST verify the endorsement with the identity key and check it as Section 9.5.4
   says.
@@ -1394,8 +1400,8 @@ Lists mailbox entries, oldest first.
 
 - `folder` is `inbox` or `sent`. REQUIRED.
 - `after` is a cursor from an earlier answer. Without it the list starts at the oldest entry.
-- `limit` is at most 500. Default 100.
-- `wait` is at most 30 seconds. Default 0. When the list after the cursor is empty, the instance
+- `limit` is 1 to 500. Default 100.
+- `wait` is 0 to 30 seconds. Default 0. When the list after the cursor is empty, the instance
   holds the request open until a new entry arrives or `wait` seconds pass. This is how clients learn
   of new mail without polling often.
 
@@ -1491,10 +1497,10 @@ When the recipient's host is another host:
 2. The instance sends `POST relay` to `https://<recipient host>/_shyake/v1/relay` with the envelope
    and the client's proof of work. It waits at most 15 seconds.
 3. If the other instance answers `2xx`, the instance stores the `sent` entry and answers `201`.
-4. If the other instance answers `4xx` other than `408` and `429`, the instance stores nothing and
-   answers with the same status and `error` code.
-5. On any other outcome (no connection, a timeout, `408`, `429`, or `5xx`), the instance stores
-   nothing and answers `502 relay_unreachable`.
+4. If the other instance answers `4xx` other than `408` and `429`, or `507`, the instance stores
+   nothing and answers with the same status and `error` code.
+5. On any other outcome (no connection, a timeout, a redirect, `408`, `429`, or another `5xx`), the
+   instance stores nothing and answers `502 relay_unreachable`.
 
 Rules:
 
@@ -2048,8 +2054,8 @@ for these vectors. Production code MUST NOT use it.
 - Checks of Section 10.1 in order, one failing case each.
 - Idempotency: every request sent twice gives the same state.
 - Time window edges at ±300 seconds.
-- Burn records: envelopes refused, records released after the window, and a failed burn relay
-  retried with the same statement.
+- Burn records: envelopes refused while the record is kept, refused by the time check once
+  `created_at` is out of the window, and a failed burn relay retried with the same statement.
 - Registration policies and invite codes.
 - `wrong_host` for a request to another host name.
 - Outbound requests refused for reserved addresses and redirects (Section 10.5).
