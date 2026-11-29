@@ -141,6 +141,8 @@ func TestConformance(t *testing.T) {
 	t.Run("randomart", func(t *testing.T) { checkRandomart(t) })
 	t.Run("request", func(t *testing.T) { checkRequest(t, keys) })
 	t.Run("pow", func(t *testing.T) { checkPow(t) })
+	t.Run("identity_change", func(t *testing.T) { checkIdentityChange(t, keys) })
+	t.Run("mail_verification", func(t *testing.T) { checkMailVerification(t, keys) })
 }
 
 func checkPrimitives(t *testing.T) {
