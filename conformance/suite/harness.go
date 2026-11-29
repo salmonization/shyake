@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
 // Environment variables that configure the black-box suites.
@@ -245,10 +247,8 @@ func (i *Instance) probe(ctx context.Context, client *http.Client) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET instance returned %d", resp.StatusCode)
 	}
-	var desc struct {
-		Host string `json:"host"`
-	}
-	if err := json.Unmarshal(body, &desc); err != nil {
+	desc, err := shyake.ParseInstanceDescriptor(body)
+	if err != nil {
 		return fmt.Errorf("decode GET instance: %w", err)
 	}
 	if desc.Host != i.Host {

@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -14,15 +15,18 @@ import (
 func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 	c := env.openClient
 
-	// SPEC.md §4.1.10, §9.5.1: GET instance answers the Instance Descriptor.
+	// SPEC.md §4.1.10, §9.1, §9.5.1: GET instance answers the Instance
+	// Descriptor, decoded strictly by ParseInstanceDescriptor.
 	t.Run("GetInstanceDescriptor", func(t *testing.T) {
 		resp, err := c.DoRaw(context.Background(), http.MethodGet, "instance", c.Host, nil, nil)
 		if err != nil {
 			t.Fatalf("GET instance: %v", err)
 		}
 		resp.AssertStatus(t, http.StatusOK)
-		var desc InstanceDescriptor
-		resp.DecodeJSON(t, &desc)
+		desc, err := shyake.ParseInstanceDescriptor(resp.Body)
+		if err != nil {
+			t.Fatalf("ParseInstanceDescriptor: %v; body: %s", err, string(resp.Body))
+		}
 		if desc.Protocol != 1 {
 			t.Fatalf("protocol = %d, want 1", desc.Protocol)
 		}
@@ -123,6 +127,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			{"array_not_object", `[]`},
 			{"wrong_case_member", `{"Endorsement":"` + endB64 + `"}`},
 			{"duplicate_member", `{"endorsement":"` + endB64 + `","endorsement":"` + endB64 + `"}`},
+			{"escaped_duplicate_member", `{"endorsement":"` + endB64 + `","endorse\u006dent":"` + endB64 + `"}`},
+			{"unpaired_surrogate", `{"endorsement":"\ud800"}`},
 			{"wrong_type", `{"endorsement":123}`},
 			{"trailing_garbage", `{"endorsement":"` + endB64 + `"} {}`},
 		}
@@ -413,21 +419,21 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET account: %v", err)
 		}
 		resp.AssertStatus(t, http.StatusOK)
-		var idResp IdentityResponse
-		resp.DecodeJSON(t, &idResp)
-
-		idPub := acct.Identity.PublicKey()
-		recPub := acct.Recovery.PublicKey()
-		if idResp.Address != acct.Address.String() {
-			t.Fatalf("address = %q, want %q", idResp.Address, acct.Address.String())
+		idResp, err := shyake.ParseIdentity(resp.Body, acct.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity: %v; body: %s", err, string(resp.Body))
 		}
-		if idResp.IdentityKey != shyake.EncodeBase64(idPub[:]) {
+
+		if idResp.Address != acct.Address {
+			t.Fatalf("address = %q, want %q", idResp.Address, acct.Address)
+		}
+		if idResp.IdentityKey != acct.Identity.PublicKey() {
 			t.Fatal("identity_key mismatch")
 		}
-		if idResp.RecoveryKey != shyake.EncodeBase64(recPub[:]) {
+		if idResp.RecoveryKey != acct.Recovery.PublicKey() {
 			t.Fatal("recovery_key mismatch")
 		}
-		if idResp.Endorsement != shyake.EncodeBase64(acct.Endorsement.Marshal()) {
+		if !bytes.Equal(idResp.Endorsement.Marshal(), acct.Endorsement.Marshal()) {
 			t.Fatal("endorsement mismatch")
 		}
 		if len(idResp.Replacements) != 0 {
@@ -497,9 +503,12 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		if err != nil {
 			t.Fatalf("GET account after rotation: %v", err)
 		}
-		var idResp IdentityResponse
-		respGet.DecodeJSON(t, &idResp)
-		if idResp.Endorsement != shyake.EncodeBase64(end2.Marshal()) {
+		respGet.AssertStatus(t, http.StatusOK)
+		idResp, err := shyake.ParseIdentity(respGet.Body, acct.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity after rotation: %v; body: %s", err, string(respGet.Body))
+		}
+		if !bytes.Equal(idResp.Endorsement.Marshal(), end2.Marshal()) {
 			t.Fatal("stored endorsement was overwritten by older not_before")
 		}
 
@@ -587,7 +596,31 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		}
 		respWrongEnd.AssertError(t, http.StatusBadRequest, "malformed_object")
 
+		// SPEC.md §9.5.5: new_identity_key MUST NOT be the current identity key
+		// (400 malformed_object).
+		reuseCurStmt, err := shyake.SignReplacement(acct.Recovery, acct.Address, acct.Fingerprint(),
+			acct.Identity.PublicKey(), newRec.PublicKey(), now)
+		if err != nil {
+			t.Fatalf("SignReplacement reuse current key: %v", err)
+		}
+		reuseCurRaw, _ := reuseCurStmt.Marshal()
+		reuseCurEnd, err := shyake.SignEndorsement(acct.Identity, newKEM.PublicKey(), now-60, now+30*24*3600)
+		if err != nil {
+			t.Fatalf("SignEndorsement reuse current key: %v", err)
+		}
+		reuseCurBody, _ := json.Marshal(map[string]string{
+			"statement":   shyake.EncodeBase64(reuseCurRaw),
+			"endorsement": shyake.EncodeBase64(reuseCurEnd.Marshal()),
+		})
+		respReuseCur, err := c.DoSigned(context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", reuseCurBody)
+		if err != nil {
+			t.Fatalf("POST replacement reuse current key: %v", err)
+		}
+		respReuseCur.AssertError(t, http.StatusBadRequest, "malformed_object")
+
 		// Valid replacement -> 200 {}.
+		origID := acct.Identity
 		goodBody, _ := json.Marshal(map[string]string{
 			"statement":   shyake.EncodeBase64(goodStmtRaw),
 			"endorsement": shyake.EncodeBase64(newEnd.Marshal()),
@@ -614,25 +647,55 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET account after replacement: %v", err)
 		}
 		respGet.AssertStatus(t, http.StatusOK)
-		var idResp IdentityResponse
-		respGet.DecodeJSON(t, &idResp)
-		newIDPub := newID.PublicKey()
-		newRecPub := newRec.PublicKey()
-		if idResp.IdentityKey != shyake.EncodeBase64(newIDPub[:]) {
+		idResp, err := shyake.ParseIdentity(respGet.Body, acct.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity after replacement: %v; body: %s", err, string(respGet.Body))
+		}
+		if idResp.IdentityKey != newID.PublicKey() {
 			t.Fatal("published identity_key did not update")
 		}
-		if idResp.RecoveryKey != shyake.EncodeBase64(newRecPub[:]) {
+		if idResp.RecoveryKey != newRec.PublicKey() {
 			t.Fatal("published recovery_key did not update")
 		}
-		if len(idResp.Replacements) != 1 || idResp.Replacements[0] != shyake.EncodeBase64(goodStmtRaw) {
-			t.Fatalf("unexpected replacements list: len=%d", len(idResp.Replacements))
+		if len(idResp.Replacements) != 1 {
+			t.Fatalf("unexpected replacements list: len=%d, want 1", len(idResp.Replacements))
+		}
+		gotStmtRaw, err := idResp.Replacements[0].Marshal()
+		if err != nil || !bytes.Equal(gotStmtRaw, goodStmtRaw) {
+			t.Fatal("published replacement statement mismatch")
 		}
 
-		// SPEC.md §8.4, §9.5.5: 64 replacements succeed; 65th answers 400 bad_request.
+		// SPEC.md §9.5.5: new_identity_key MUST NOT be a key that an earlier
+		// statement of the account replaced (400 malformed_object).
 		acct.Identity = newID
 		acct.Recovery = newRec
 		acct.KEM = newKEM
 		acct.Endorsement = newEnd
+
+		reuseOldRec, _ := shyake.NewSigningKey()
+		reuseOldKEM, _ := shyake.NewKEMKey()
+		reuseOldEnd, err := shyake.SignEndorsement(origID, reuseOldKEM.PublicKey(), now-60, now+30*24*3600)
+		if err != nil {
+			t.Fatalf("SignEndorsement reuse old key: %v", err)
+		}
+		reuseOldStmt, err := shyake.SignReplacement(acct.Recovery, acct.Address, acct.Fingerprint(),
+			origID.PublicKey(), reuseOldRec.PublicKey(), now+1)
+		if err != nil {
+			t.Fatalf("SignReplacement reuse old key: %v", err)
+		}
+		reuseOldRaw, _ := reuseOldStmt.Marshal()
+		reuseOldBody, _ := json.Marshal(map[string]string{
+			"statement":   shyake.EncodeBase64(reuseOldRaw),
+			"endorsement": shyake.EncodeBase64(reuseOldEnd.Marshal()),
+		})
+		respReuseOld, err := c.DoSigned(context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", reuseOldBody)
+		if err != nil {
+			t.Fatalf("POST replacement reuse old key: %v", err)
+		}
+		respReuseOld.AssertError(t, http.StatusBadRequest, "malformed_object")
+
+		// SPEC.md §8.4, §9.5.5: 64 replacements succeed; 65th answers 400 bad_request.
 		for i := 2; i <= shyake.MaxStatements+1; i++ {
 			nextID, _ := shyake.NewSigningKey()
 			nextRec, _ := shyake.NewSigningKey()
