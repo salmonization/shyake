@@ -1118,6 +1118,9 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   section are relative to it.
 - Request and response bodies are JSON (RFC 8259), sent as `application/json`. Binary values use
   the text forms of Section 6.2.
+- A body, where there is one, is a JSON object. Member names are case-sensitive. A receiver MUST
+  reject a body with a member name that appears twice, or with a member of the wrong type, and
+  MUST ignore members it does not know. An instance answers such a request `400 bad_request`.
 - The request target after the base URL matches `target` below. A `segment` is never `.` or `..`.
   Clients MUST send the target unencoded. An instance MUST use the raw request target it received,
   without decoding or normalizing it.
