@@ -268,3 +268,12 @@ so that they are not proposed again without a new reason.
 - **Rejected alternatives:** a test certificate authority in every instance (setup in every server
   and platform, for nothing the suites check). Endpoints that set state or the clock (a second API
   to secure).
+
+### D30. A replaced identity key is never used again
+
+- **Decision:** an instance refuses a replacement that brings back an identity key the account
+  used before, and clients reject a chain that does.
+- **Why:** a key is replaced because it may be stolen. If it came back, mail signed by whoever
+  stole it would verify as current mail, and contacts would hold the key as both current and
+  replaced.
+- **Gives up:** returning to an earlier identity key. The user makes a new one.

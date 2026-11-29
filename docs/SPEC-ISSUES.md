@@ -22,6 +22,58 @@ None yet.
 
 ## Resolved
 
+### JSON integers and text
+
+- Section: SPEC.md §9.1, §4.1.10
+- Found by: lib/go, JSON parser
+- Resolution: an integer is digits only, with no sign, fraction, or exponent, and at most
+  2^53 − 1. A string is valid UTF-8 with no escaped unpaired surrogate. Any other value is a member
+  of the wrong type. Nesting limits stay implementation-defined.
+
+### Required members and consistency of an identity answer
+
+- Section: SPEC.md §9.5.2
+- Found by: lib/go, identity answer parser
+- Resolution: every member is required. A client rejects an answer whose `address` is not the
+  address it asked for, or whose `instance.host` is not that address's host.
+
+### Which descriptor values a client rejects
+
+- Section: SPEC.md §4.1.10, §12.4, §13.1
+- Found by: lib/go, Instance Descriptor parser
+- Resolution: §4.1.10 now gives the ranges of `max_envelope_size` and `pow_bits`, and a client
+  rejects any value outside the field rules. The sentence of §13.1 that let a client choose is
+  gone.
+
+### The pinned fingerprint in more than one statement
+
+- Section: SPEC.md §8.4
+- Found by: lib/go, identity chain check
+- Resolution: if no statement or more than one has the pinned fingerprint as `old_fingerprint`,
+  the replacement is not proven. With identity keys never reused (next entry), an honest instance
+  never publishes such a list.
+
+### An identity key replaced twice
+
+- Section: SPEC.md §8.4, §9.5.5, §14.3
+- Found by: lib/go, identity chain check
+- Resolution: an identity key is never used again once replaced. An instance refuses such a
+  statement, rule 4 of §8.4 counts identity keys (the pinned one, `replaced_keys`, and each new
+  one) instead of fingerprints, and import checks that no `new_identity_key` repeats. D30 records
+  why.
+
+### Self-monitoring of the recovery key
+
+- Section: SPEC.md §7.7
+- Found by: lib/go, self-monitoring check
+- Resolution: a client alerts on a published recovery key that is not its own, as lib/go does.
+
+### Which slot opens a mail to oneself
+
+- Section: SPEC.md §8.2 step 6
+- Found by: lib/go, mail verification
+- Resolution: either slot. A mail to oneself is both received and sent.
+
 ### Observing burn record release after the time window
 
 - Section: SPEC.md §11.1 step 5, §11.3, §19.3

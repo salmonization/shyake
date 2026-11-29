@@ -435,11 +435,14 @@ Fields:
 - `federation` (enum)
   - REQUIRED. `open`, `allowlist`, or `off`.
 - `max_envelope_size` (integer, bytes)
-  - REQUIRED.
+  - REQUIRED. 65536 to 786432 (Section 12.4).
 - `pow_bits` (integer)
-  - REQUIRED. The proof-of-work difficulty for requests that need one (Section 13).
+  - REQUIRED. 16 to 28. The proof-of-work difficulty for requests that need one (Section 13).
 - `implementation` (string)
   - OPTIONAL. Free text naming the server software and version.
+
+A client MUST reject a descriptor with a value outside these rules, for example a `protocol` other
+than `1` or an unknown `registration`.
 
 ### 4.2 Identifiers and Normalization Rules
 
@@ -947,8 +950,9 @@ A client MUST check that its instance publishes only what the client made:
 - The client MUST fetch its own published identity, endorsement, and replacement statements
   (Section 9) each time it connects, and SHOULD do so at least once a day while it runs.
 - If the instance publishes an endorsement or a statement that the client did not create, or an
-  identity key that is not the client's own, the client MUST alert the user. The alert SHOULD say
-  that the identity key may be stolen and that the recovery phrase can replace it.
+  identity key or a recovery key that is not the client's own, the client MUST alert the user.
+  The alert SHOULD say that the identity key may be stolen and that the recovery phrase can
+  replace it.
 
 Design note: an attacker with a stolen identity key gains most by quietly endorsing its own
 encryption key. Self-monitoring is what detects that.
@@ -996,7 +1000,7 @@ Before a client shows any part of a mail, it MUST do all of the following, in th
    try the contact's `replaced_keys`. A mail that verifies only with a replaced key is
    `signed_by_replaced_key` (Section 8.4).
 6. Open the key slot for the client: `recipient_slot` for received mail, `sender_slot` for sent
-   mail (Section 5.4).
+   mail (Section 5.4). A mail to oneself is both, and either slot opens it.
 7. Decrypt `sealed_content` (Section 5.5) and decode it strictly, padding and content type included
    (Section 6.6).
 
@@ -1029,12 +1033,14 @@ MUST check the Identity Replacement Statements that the instance publishes (Sect
 Replacement proven by the recovery key:
 
 - The client starts at the statement whose `old_fingerprint` is the pinned fingerprint, and
-  ignores the statements before it. The chain from there is valid when all of these hold:
+  ignores the statements before it. If no statement or more than one has it, the replacement is
+  not proven. The chain from there is valid when all of these hold:
   1. Every statement's `address` is the contact's address.
   2. The first statement is signed by the pinned recovery key.
   3. Each later statement names the fingerprint that the one before it introduced, and is signed
      by that one's `new_recovery_key`.
-  4. No fingerprint appears twice in the chain.
+  4. No identity key appears twice, counting the pinned identity key, the contact's
+     `replaced_keys`, and the `new_identity_key` of every statement in the chain.
   5. The last statement introduces the fetched identity.
 - A client MUST reject a list of more than 64 statements. An instance MUST NOT accept a 65th
   replacement for an account.
@@ -1121,6 +1127,9 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
 - A body, where there is one, is a JSON object. Member names are case-sensitive. A receiver MUST
   reject a body with a member name that appears twice, or with a member of the wrong type, and
   MUST ignore members it does not know. An instance answers such a request `400 bad_request`.
+- An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
+  at most 2^53 − 1. A string is valid UTF-8 and contains no escaped unpaired surrogate. A receiver
+  MUST treat any other value where this specification expects one as a member of the wrong type.
 - The request target after the base URL matches `target` below. A `segment` is never `.` or `..`.
   Clients MUST send the target unencoded. An instance MUST use the raw request target it received,
   without decoding or normalizing it.
@@ -1319,6 +1328,8 @@ Answers the identity of the address:
 - `instance` is the Instance Descriptor of the address's instance, so that a sender learns the
   recipient's `max_envelope_size` and `pow_bits` with the same request.
 - `replacements` has at most 64 entries (Section 8.4).
+- Every member is REQUIRED. A client MUST reject an answer whose `address` is not the address it
+  asked for, or whose `instance.host` is not the host of that address.
 - When the address belongs to another host, the request MUST be signed by a local account's
   identity key (Section 9.3). An unsigned request for another host answers `401 auth_failed`. The
   instance then fetches the answer from that host and returns it unchanged, if its federation
@@ -1375,6 +1386,8 @@ Signed with the account's current recovery key.
   the current fingerprint, and its signature is valid for the current recovery key.
 - It MUST verify the endorsement with the statement's `new_identity_key`.
 - It MUST refuse a 65th statement for the account (`400 bad_request`).
+- It MUST refuse a statement whose `new_identity_key` is the current identity key or one that an
+  earlier statement of the account replaced. An identity key is never used again once replaced.
 - A statement or endorsement that fails these checks answers `400 malformed_object`.
 - It then applies Section 7.5. Answers `200` with `{}`.
 
@@ -1684,7 +1697,6 @@ h = SHA-256("shyake/v1/pow" ‖ challenge ‖ nonce)
 Rules:
 
 - `pow_bits` is implementation-defined, between 16 and 28. RECOMMENDED: 22.
-- A client MAY refuse to work for an instance whose `pow_bits` is above 28.
 - An instance MUST check the proof before it verifies any signature or reads its storage.
 
 Design note: the challenge binds the proof to one request. A proof cannot be spent on a second
@@ -1804,9 +1816,9 @@ A client that imports an export MUST:
 4. Decode each of `statements` strictly and check them as Section 8.4 checks a chain, from the
    first statement on: every statement's `address` is the payload's `address`, each later
    statement names the fingerprint that the one before it introduced and verifies with that one's
-   `new_recovery_key`, no fingerprint appears twice, and the last one introduces `identity_key` and
-   `recovery_key`. The first statement's signature cannot be checked, because the export does not
-   hold the recovery key that made it.
+   `new_recovery_key`, no fingerprint and no `new_identity_key` appears twice, and the last one
+   introduces `identity_key` and `recovery_key`. The first statement's signature cannot be
+   checked, because the export does not hold the recovery key that made it.
 5. Fetch the account's published identity (Section 9.5.2) and run the self-monitoring check
    (Section 7.7) before it sends anything.
 
