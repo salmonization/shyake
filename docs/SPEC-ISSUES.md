@@ -18,7 +18,26 @@ Template:
 
 ## Open
 
-None yet.
+### Observing burn record release after the time window
+
+- Section: SPEC.md §11.1 step 5, §11.3, §19.3
+- Found by: conformance/suite, burn record expiry test
+- Question: §11.3 says an instance MUST keep a burn record "at least until the envelope's
+  `created_at` is more than 300 seconds in the past", while §19.3 requires testing "records
+  released after the window". Because `POST mail` checks `created_at` (§10.1 step 6,
+  `401 time_out_of_window`) before the burn record (step 8, `410 burned`), the only black-box way
+  to observe that a local or already-relayed burn record has been released is `POST burn` answering
+  `404 mail_not_found` instead of `200`. Because §11.3 says "at least", an instance that sweeps
+  expired records on a periodic timer could still answer `200` just past `created_at + 300`,
+  disagreeing with an instance that checks expiry on read.
+- Options:
+  1. Require in §11.1 step 5 / §11.3 that once `created_at` is more than 300 seconds in the past and
+     no burn relay is pending, the instance treats the record as expired (`POST burn` answers
+     `404 mail_not_found`), even if storage cleanup runs later.
+  2. Scope §19.3's black-box check to verifying refusal inside the window (`410 burned`) and time
+     rejection past the window (`401 time_out_of_window`), leaving record reclamation to server unit
+     tests.
+- Blocks: the burn record release assertion in `conformance/suite`.
 
 ## Resolved
 
