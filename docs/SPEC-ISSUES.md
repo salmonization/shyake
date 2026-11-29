@@ -22,6 +22,31 @@ None yet.
 
 ## Resolved
 
+### The method rule of a signed request
+
+- Section: SPEC.md §9.3
+- Found by: lib/go, request signing
+- Resolution: `method` is `GET`, `POST`, `PUT`, or `DELETE`, the methods of §9.5. A client does not
+  sign another method. An instance answers `400 bad_request` to a method and path that no endpoint
+  has.
+
+### The exact path grammar of §9.1
+
+- Section: SPEC.md §9.1, §9.3
+- Found by: lib/go, request signing
+- Resolution: §9.1 gives the request target an ABNF. A target is not empty, has no empty, `.`, or
+  `..` segment, has at most one `?`, and every query parameter is `name=value` with both parts
+  non-empty. An instance answers `400 bad_request` to a target that does not match, to a parameter
+  the endpoint does not define, and to a repeated parameter. The `path` field of §9.3 stays
+  `text16` and matches `target`.
+
+### Non-canonical secret keys in an export
+
+- Section: SPEC.md §14.2, §14.3 step 2
+- Found by: lib/go, ML-KEM key parsing
+- Resolution: the check of step 2. A secret key belongs to its public key only in its canonical
+  FIPS 203 or FIPS 204 encoding. lib/go and the `kem_secret_noncanonical` vector already do this.
+
 ### Import rejects encryption keys endorsed before an identity replacement
 
 - Section: SPEC.md §14.3 step 3
