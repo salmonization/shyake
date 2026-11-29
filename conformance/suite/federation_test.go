@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"slices"
 	"testing"
 	"time"
 
@@ -347,8 +346,10 @@ func TestFederation(t *testing.T) {
 			t.Fatalf("GET bob direct: %v", err)
 		}
 		respDirect.AssertStatus(t, http.StatusOK)
-		var directID IdentityResponse
-		respDirect.DecodeJSON(t, &directID)
+		directID, err := shyake.ParseIdentity(respDirect.Body, bob.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity (direct): %v; body: %s", err, string(respDirect.Body))
+		}
 
 		respProxy, err := cA.DoSigned(context.Background(), http.MethodGet,
 			"accounts/"+bob.Address.String(), alice, shyake.KeyIdentity, 0, "", nil)
@@ -356,16 +357,25 @@ func TestFederation(t *testing.T) {
 			t.Fatalf("GET bob via A proxy: %v", err)
 		}
 		respProxy.AssertStatus(t, http.StatusOK)
-		var proxyID IdentityResponse
-		respProxy.DecodeJSON(t, &proxyID)
+		proxyID, err := shyake.ParseIdentity(respProxy.Body, bob.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respProxy.Body))
+		}
 
 		if proxyID.Address != directID.Address ||
 			proxyID.IdentityKey != directID.IdentityKey ||
 			proxyID.RecoveryKey != directID.RecoveryKey ||
-			proxyID.Endorsement != directID.Endorsement ||
-			!slices.Equal(proxyID.Replacements, directID.Replacements) ||
-			proxyID.Instance != directID.Instance {
+			!bytes.Equal(proxyID.Endorsement.Marshal(), directID.Endorsement.Marshal()) ||
+			len(proxyID.Replacements) != len(directID.Replacements) ||
+			*proxyID.Instance != *directID.Instance {
 			t.Fatalf("proxied identity differs from direct:\nproxy:  %+v\ndirect: %+v", proxyID, directID)
+		}
+		for i := range directID.Replacements {
+			pRaw, pErr := proxyID.Replacements[i].Marshal()
+			dRaw, dErr := directID.Replacements[i].Marshal()
+			if pErr != nil || dErr != nil || !bytes.Equal(pRaw, dRaw) {
+				t.Fatalf("proxied replacement[%d] differs from direct", i)
+			}
 		}
 	})
 
@@ -389,6 +399,9 @@ func TestFederation(t *testing.T) {
 			t.Fatalf("GET allowed identity: %v", err)
 		}
 		respLookOK.AssertStatus(t, http.StatusOK)
+		if _, err := shyake.ParseIdentity(respLookOK.Body, bOpen.Address); err != nil {
+			t.Fatalf("ParseIdentity (allowlist): %v; body: %s", err, string(respLookOK.Body))
+		}
 
 		// Allowlist: A_allow <-> C_open refused in both directions (403 federation_refused).
 		rawOutRefused, _ := SealMail(t, aAllow, cOpen, 0, "allow out denied", "no")

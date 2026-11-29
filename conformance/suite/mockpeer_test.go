@@ -3,6 +3,7 @@ package suite
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 
@@ -27,9 +28,13 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET instance status = %d, want 200", resp.StatusCode)
 	}
-	var desc InstanceDescriptor
-	if err := json.NewDecoder(resp.Body).Decode(&desc); err != nil {
-		t.Fatalf("decode descriptor: %v", err)
+	descBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read descriptor body: %v", err)
+	}
+	desc, err := shyake.ParseInstanceDescriptor(descBody)
+	if err != nil {
+		t.Fatalf("ParseInstanceDescriptor: %v", err)
 	}
 	if desc.Host != mp.Host || desc.Protocol != 1 {
 		t.Fatalf("unexpected descriptor: %+v", desc)
@@ -43,12 +48,16 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	if acctResp.StatusCode != http.StatusOK {
 		t.Fatalf("GET account status = %d, want 200", acctResp.StatusCode)
 	}
-	var idResp IdentityResponse
-	if err := json.NewDecoder(acctResp.Body).Decode(&idResp); err != nil {
-		t.Fatalf("decode identity: %v", err)
+	acctBody, err := io.ReadAll(acctResp.Body)
+	if err != nil {
+		t.Fatalf("read identity body: %v", err)
 	}
-	if idResp.Address != acct.Address.String() {
-		t.Fatalf("identity address = %q, want %q", idResp.Address, acct.Address.String())
+	idResp, err := shyake.ParseIdentity(acctBody, acct.Address)
+	if err != nil {
+		t.Fatalf("ParseIdentity: %v", err)
+	}
+	if idResp.Address != acct.Address {
+		t.Fatalf("identity address = %q, want %q", idResp.Address, acct.Address)
 	}
 
 	envBytes, err := CraftEnvelope(acct.Identity, acct.Address, acct.Address, NowUnix(),

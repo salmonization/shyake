@@ -508,10 +508,12 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET remote signed: %v", err)
 		}
 		respOK.AssertStatus(t, http.StatusOK)
-		var idResp IdentityResponse
-		respOK.DecodeJSON(t, &idResp)
-		if idResp.Address != remote.Address.String() {
-			t.Fatalf("proxied address = %q, want %q", idResp.Address, remote.Address.String())
+		idResp, err := shyake.ParseIdentity(respOK.Body, remote.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respOK.Body))
+		}
+		if idResp.Address != remote.Address {
+			t.Fatalf("proxied address = %q, want %q", idResp.Address, remote.Address)
 		}
 
 		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged (404).
