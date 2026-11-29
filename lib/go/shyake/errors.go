@@ -71,6 +71,13 @@ const (
 	ReasonPhraseLength      = "word_count"
 	ReasonNonceLength       = "nonce_length"
 	ReasonVerificationURI   = "verification_uri"
+	ReasonJSONSyntax        = "json_syntax"
+	ReasonJSONDuplicate     = "json_duplicate_name"
+	ReasonJSONType          = "json_type"
+	ReasonJSONMissing       = "json_missing_member"
+	ReasonLength            = "length"
+	ReasonDescriptorValue   = "descriptor_value"
+	ReasonAddressMismatch   = "address_mismatch"
 )
 
 // MalformedError is a strict decoding failure. Reason is one of the Reason

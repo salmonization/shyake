@@ -74,9 +74,9 @@ type VerifiedEnvelope struct {
 // recipient and own are the verified endorsements of the recipient's key and
 // the sender's own key, the same one for a mail to oneself. Both must be
 // valid at h.CreatedAt, and sender must have signed own, or SealEnvelope
-// returns ErrKeyMismatch. The caller checks recipient.IdentityKey against
-// the recipient's identity key. The content key and both encapsulations use
-// fresh randomness.
+// returns ErrKeyMismatch. CheckRecipientKey makes recipient from the
+// contact's identity key. The content key and both encapsulations use fresh
+// randomness.
 func SealEnvelope(sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content) (*Envelope, error) {
 	if own.IdentityKey() != sender.PublicKey() {
 		return nil, ErrKeyMismatch

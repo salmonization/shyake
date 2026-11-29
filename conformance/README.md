@@ -1,10 +1,10 @@
 # Conformance
 
-Test vectors for the `Object Conformance` profile of [SPEC.md](../SPEC.md) §19.1. Every library
-passes them. A vector changes only when SPEC.md changes.
+Test vectors for the `Object Conformance` profile of [SPEC.md](../SPEC.md) §19.1, and for the
+verification part of the `Client Conformance` profile (§19.2). Every library passes them. A vector
+changes only when SPEC.md changes.
 
-The other profiles of §19 (client, instance, federation) are black-box suites. They will live here
-too, and are not written yet.
+The instance and federation profiles (§19.3, §19.4) are black-box suites in `suite/`.
 
 ## Files
 
@@ -30,6 +30,8 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `randomart.json` | Appendix A | Randomart cells |
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
+| `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
+| `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 
 ## Format
 
@@ -110,12 +112,40 @@ Other failures:
 | `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding (§14.3 step 2) |
 | `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
 
+### Client Conformance files
+
+`identity_change.json` and `mail_verification.json` test what a client decides, not an encoding. A
+contact (`contact`, `sender_contact`, `contact_after`) has `address`, `identity_key`,
+`recovery_key`, `replaced_keys` (oldest first), and `state` (`tofu` or `verified`), with keys named
+from `keys.json`. A fetched identity (`fetched`) has `identity_key`, `recovery_key`, and
+`replacements`, the encoded statements oldest first, as `GET accounts/<address>` returns them.
+
+`identity_change.json`:
+
+| List | Meaning |
+|---|---|
+| `valid` | The client follows `fetched` from `contact` (§8.4) and stores `contact_after` |
+| `invalid` | The client reports `code` (`identity_changed`) and keeps `contact`. `reason` names the failed rule: `chain_invalid`, `signature_invalid`, or `list_too_long` |
+
+`mail_verification.json`. Each vector gives `envelope`, `asked_mail_id` (or `null`),
+`own_address`, `own_kem_keys` (current and retired), `sender_contact` (the client's own identity
+for sent mail), and `fetched`: the sender's identity if the client fetched it in step 4, or `null`.
+
+| List | Meaning |
+|---|---|
+| `valid` | The mail verifies. `sent` says whether it opens the sender slot. The decrypted content is `content`, and the contact to store is `contact_after` |
+| `signed_by_replaced_key` | The signature verifies only with a key in `replaced_keys`. The client reports `code` and MAY show `content` with that mark |
+| `invalid` | The client reports `code`, a code of §17.1, and shows nothing of the mail |
+
+Both files keep to one broken rule per invalid vector, as above.
+
 ### Size
 
 `export.json` is the largest file, because every export holds full ML-DSA and ML-KEM keys. Each
 invalid export vector uses the smallest payload that breaks only its one rule: one encryption key,
 and no contacts or statements unless the rule needs them. The two limit vectors, 65 replaced keys
 and 65 statements, cannot be smaller: every entry has to decode, and a statement is about 9.9 KB.
+`identity_change.json` has the same kind of vector: 65 statements that each decode.
 
 ## Fixed Randomness
 

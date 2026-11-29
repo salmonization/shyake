@@ -247,3 +247,64 @@ func FuzzParsePhrase(f *testing.F) {
 		}
 	})
 }
+
+func identitySeed() string {
+	id := SigningKeyFromSeed([DSASeedSize]byte(testSeed("fuzz identity", DSASeedSize)))
+	rec := SigningKeyFromSeed([DSASeedSize]byte(testSeed("fuzz recovery", DSASeedSize)))
+	kem := kemKeyFromSeed(testSeed("fuzz kem", KEMSeedSize))
+	e := must(signEndorsement(detSigner{id}, kem.PublicKey(), 100, 200)).Marshal()
+	old := FingerprintOf(rec.PublicKey(), rec.PublicKey())
+	st := must(must(signReplacement(detSigner{rec}, addr(addrSalmon), old, id.PublicKey(), rec.PublicKey(), 50)).Marshal())
+	ik, rk := id.PublicKey(), rec.PublicKey()
+	return `{"address":"salmon@eee.coffee","identity_key":"` + EncodeBase64(ik[:]) + `","recovery_key":"` + EncodeBase64(rk[:]) +
+		`","endorsement":"` + EncodeBase64(e) + `","replacements":["` + EncodeBase64(st) + `"],"instance":` + descriptorJSON + `}`
+}
+
+func FuzzParseJSON(f *testing.F) {
+	f.Add([]byte(descriptorJSON))
+	f.Add([]byte(`{"a":[1,-0.5e+3,"😀é\n",true,false,null,{}],"b":{"c":[]}}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		v, err := parseJSONObject(b)
+		if err != nil {
+			return
+		}
+		if !json.Valid(b) || v.kind != jsonObject {
+			t.Fatalf("accepted %q", b)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(b, &m); err != nil || len(m) != len(v.members) {
+			t.Fatalf("encoding/json reads %q differently: %v", b, err)
+		}
+	})
+}
+
+func FuzzParseInstanceDescriptor(f *testing.F) {
+	f.Add([]byte(descriptorJSON))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		d, err := ParseInstanceDescriptor(b)
+		if err != nil {
+			return
+		}
+		out, err := json.Marshal(map[string]any{"protocol": d.Protocol, "host": d.Host, "registration": d.Registration,
+			"federation": d.Federation, "max_envelope_size": d.MaxEnvelopeSize, "pow_bits": d.PowBits, "implementation": d.Implementation})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, err := ParseInstanceDescriptor(out); err != nil || *again != *d {
+			t.Fatalf("descriptor does not round-trip: %v", err)
+		}
+	})
+}
+
+func FuzzParseIdentity(f *testing.F) {
+	f.Add([]byte(identitySeed()))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		id, err := ParseIdentity(b, addr(addrSalmon))
+		if err != nil {
+			return
+		}
+		if id.Address != addr(addrSalmon) || id.Endorsement == nil || id.Instance == nil || len(id.Replacements) > MaxStatements {
+			t.Fatalf("accepted %q", b)
+		}
+	})
+}
