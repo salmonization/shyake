@@ -89,6 +89,9 @@ are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKe
 - **Verification is a type.** `Envelope.Verify` returns a `*VerifiedEnvelope`, and only that type
   opens a slot or decrypts content. `Endorsement.Verify` returns a `*VerifiedEndorsement`, and
   `SealEnvelope` accepts encryption keys only in that form, valid at the envelope's `created_at`.
+  A `VerifiedEndorsement` records the identity key that signed it (`IdentityKey`). `SealEnvelope`
+  refuses an own endorsement that the sender did not sign. The recipient's side is the caller's
+  check: compare `IdentityKey` with the identity key of the contact (§8.3).
   Both verified types hold their own copy, so a change to the decoded object afterwards does not
   reach them. No exported function opens an unverified envelope or encrypts to a bare public key.
 - **What the library does not do.** It does not read clocks, fetch identities, or decide trust.

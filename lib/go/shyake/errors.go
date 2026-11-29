@@ -29,8 +29,8 @@ var (
 	ErrInvalid = errors.New("shyake: invalid value")
 
 	// ErrKeyMismatch reports a secret key that does not belong to its public
-	// key, or statements that do not end at the account's identity (SPEC.md
-	// §14.3 steps 2 and 4).
+	// key (SPEC.md §14.3 step 2), or an own endorsement that the sender did
+	// not sign.
 	ErrKeyMismatch = errors.New("shyake: key mismatch")
 
 	// ErrChain reports Identity Replacement Statements that break the chain

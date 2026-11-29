@@ -22,9 +22,14 @@ type Endorsement struct {
 }
 
 // VerifiedEndorsement is a Key Endorsement whose signature and validity
-// period passed Verify. It is the only form of an encryption key that
-// SealEnvelope accepts (SPEC.md §8.3).
-type VerifiedEndorsement struct{ e Endorsement }
+// period passed Verify, with the identity key that signed it. It is the only
+// form of an encryption key that SealEnvelope accepts (SPEC.md §8.3). The
+// library cannot tell whose identity that is: a sender compares IdentityKey
+// with the identity key it holds for the recipient (SPEC.md §8.3).
+type VerifiedEndorsement struct {
+	e        Endorsement
+	identity DSAPublicKey
+}
 
 // SignEndorsement endorses an encryption key with an identity key (SPEC.md
 // §6.4, §7.2). It refuses a key that fails the FIPS 203 check and a period
@@ -34,7 +39,7 @@ func SignEndorsement(identity *SigningKey, kemKey KEMPublicKey, notBefore, notAf
 	if err != nil {
 		return nil, err
 	}
-	return &VerifiedEndorsement{*e}, nil
+	return &VerifiedEndorsement{*e, identity.PublicKey()}, nil
 }
 
 func signEndorsement(s signer, kemKey KEMPublicKey, notBefore, notAfter uint64) (*Endorsement, error) {
@@ -107,7 +112,7 @@ func (e *Endorsement) Verify(identity DSAPublicKey) (*VerifiedEndorsement, error
 	if !verifySignature(&identity, labelEndorsement, e.signed(), &e.Signature) {
 		return nil, ErrSignature
 	}
-	return &VerifiedEndorsement{*e}, nil
+	return &VerifiedEndorsement{*e, identity}, nil
 }
 
 // Endorsement returns a copy of the endorsement.
@@ -115,6 +120,9 @@ func (v *VerifiedEndorsement) Endorsement() Endorsement { return v.e }
 
 // Marshal returns the encoding (SPEC.md §6.4).
 func (v *VerifiedEndorsement) Marshal() []byte { return v.e.Marshal() }
+
+// IdentityKey returns the identity key that signed the endorsement.
+func (v *VerifiedEndorsement) IdentityKey() DSAPublicKey { return v.identity }
 
 // KEMKey returns the endorsed encryption key.
 func (v *VerifiedEndorsement) KEMKey() KEMPublicKey { return v.e.KEMKey }

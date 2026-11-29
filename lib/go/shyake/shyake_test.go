@@ -131,6 +131,32 @@ func TestSealRefusesExpiredKeys(t *testing.T) {
 	}
 }
 
+func TestSealRefusesOtherOwnEndorsement(t *testing.T) {
+	now := uint64(time.Now().Unix())
+	salmon, flat := newParty(t, now), newParty(t, now)
+	if salmon.endorse.IdentityKey() != salmon.id.PublicKey() {
+		t.Fatal("IdentityKey is not the key that verified the endorsement")
+	}
+	signed := must(SignEndorsement(flat.id, flat.kem.PublicKey(), now-day, now+day))
+	if signed.IdentityKey() != flat.id.PublicKey() {
+		t.Fatal("IdentityKey is not the key that signed the endorsement")
+	}
+	c := &Content{ContentType: ContentTypeText}
+	h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: now}
+	for name, ends := range map[string][2]*VerifiedEndorsement{
+		"recipient's endorsement as own": {flat.endorse, flat.endorse},
+		"arguments swapped":              {salmon.endorse, flat.endorse},
+	} {
+		if _, err := SealEnvelope(salmon.id, h, ends[0], ends[1], c); !errors.Is(err, ErrKeyMismatch) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	self := Header{Sender: addr(addrSalmon), Recipient: addr(addrSalmon), CreatedAt: now}
+	if _, err := SealEnvelope(salmon.id, self, salmon.endorse, salmon.endorse, c); err != nil {
+		t.Fatalf("mail to oneself: %v", err)
+	}
+}
+
 func TestValidTarget(t *testing.T) {
 	for _, s := range []string{"blocks", "blocks/...", "a/b?c=d&e=f", "accounts/salmon@eee.coffee:8443", "x?.=..", "~"} {
 		if !ValidTarget(s) {

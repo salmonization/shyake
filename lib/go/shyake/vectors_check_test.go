@@ -495,7 +495,7 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 		}
 	}
 	for _, v := range f.ValidityWindow {
-		e := &VerifiedEndorsement{Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter}}
+		e := &VerifiedEndorsement{e: Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter}}
 		if e.ValidAt(v.Now) != v.Valid {
 			t.Errorf("%s: ValidAt(%d) = %v", v.Name, v.Now, !v.Valid)
 		}
