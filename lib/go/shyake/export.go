@@ -40,7 +40,8 @@ type KEMEntry struct {
 	Endorsement *Endorsement
 }
 
-// Contact is one contact in an export (SPEC.md §14.2).
+// Contact is a client's record of another user's identity (SPEC.md §4.1.9),
+// as an export holds it (SPEC.md §14.2).
 type Contact struct {
 	Address      Address
 	IdentityKey  DSAPublicKey

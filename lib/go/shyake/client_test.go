@@ -1,8 +1,10 @@
 package shyake
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 const descriptorJSON = `{"protocol": 1, "host": "eee.coffee", "registration": "invite", "federation": "open",
@@ -104,5 +106,80 @@ func TestParseIdentity(t *testing.T) {
 		if _, err := ParseIdentity([]byte(v.body), addr(addrSalmon)); ReasonOf(err) != v.reason {
 			t.Errorf("%s: %v, want %s", v.name, err, v.reason)
 		}
+	}
+}
+
+func TestCheckRecipientKey(t *testing.T) {
+	now := uint64(time.Now().Unix())
+	flat := newParty(t, now)
+	e := flat.endorse.Marshal()
+	v, err := CheckRecipientKey(flat.id.PublicKey(), e, now)
+	if err != nil || v.IdentityKey() != flat.id.PublicKey() {
+		t.Fatal(err)
+	}
+	other := must(NewSigningKey()).PublicKey()
+	for name, c := range map[string]struct {
+		key DSAPublicKey
+		b   []byte
+		now uint64
+	}{
+		"other_identity": {other, e, now},
+		"truncated":      {flat.id.PublicKey(), e[:len(e)-1], now},
+		"expired":        {flat.id.PublicKey(), e, now + 44*day + ClockSkew},
+		"not_yet":        {flat.id.PublicKey(), e, now - day - ClockSkew - 1},
+	} {
+		if _, err := CheckRecipientKey(c.key, c.b, c.now); CodeOf(err) != FailEndorsementInvalid {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestCheckOwnIdentity(t *testing.T) {
+	p := newIdentityParts(t)
+	id := must(ParseIdentity([]byte(p.identityJSON), addr(addrSalmon)))
+	own := &OwnRecord{IdentityKey: p.id.PublicKey(), RecoveryKey: p.rec.PublicKey(),
+		Endorsements: [][]byte{[]byte("older"), p.endorsement}, Statements: [][]byte{p.statement}}
+	if err := CheckOwnIdentity(own, id); err != nil {
+		t.Fatal(err)
+	}
+	foreignEndorsement := must(SignEndorsement(p.id, must(NewKEMKey()).PublicKey(), 100, 200)).Endorsement()
+	foreignStatement := *id.Replacements[0]
+	foreignStatement.IssuedAt++
+	for _, v := range []struct {
+		name  string
+		edit  func(*Identity)
+		item  ForeignItem
+		index int
+	}{
+		{"identity_key", func(id *Identity) { id.IdentityKey[0] ^= 1 }, ForeignIdentityKey, 0},
+		{"recovery_key", func(id *Identity) { id.RecoveryKey[0] ^= 1 }, ForeignRecoveryKey, 0},
+		{"endorsement", func(id *Identity) { id.Endorsement = &foreignEndorsement }, ForeignEndorsement, 0},
+		{"statement", func(id *Identity) {
+			id.Replacements = []*ReplacementStatement{id.Replacements[0], &foreignStatement}
+		}, ForeignStatement, 1},
+	} {
+		c := *id
+		v.edit(&c)
+		var fe *ForeignError
+		if err := CheckOwnIdentity(own, &c); !errors.As(err, &fe) || fe.Item != v.item || fe.Index != v.index {
+			t.Errorf("%s: %v", v.name, err)
+		}
+	}
+}
+
+func TestVerifyMailRefusesOtherContact(t *testing.T) {
+	now := uint64(time.Now().Unix())
+	salmon, flat := newParty(t, now), newParty(t, now)
+	h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: now}
+	b := must(must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, &Content{ContentType: ContentTypeText})).Marshal())
+	m := must(ReceiveMail(b, nil, addr(addrFlat)))
+	wrong := Contact{Address: addr(addrFlat), IdentityKey: flat.id.PublicKey()}
+	if _, err := m.Verify(wrong, nil, []*KEMKey{flat.kem}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("contact for another address: %v", err)
+	}
+	right := Contact{Address: addr(addrSalmon), IdentityKey: salmon.id.PublicKey()}
+	mail, err := m.Verify(right, nil, []*KEMKey{flat.kem})
+	if err != nil || mail.Header().CreatedAt != now {
+		t.Fatal(err)
 	}
 }

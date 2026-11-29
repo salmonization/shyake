@@ -23,9 +23,8 @@ type Endorsement struct {
 
 // VerifiedEndorsement is a Key Endorsement whose signature and validity
 // period passed Verify, with the identity key that signed it. It is the only
-// form of an encryption key that SealEnvelope accepts (SPEC.md §8.3). The
-// library cannot tell whose identity that is: a sender compares IdentityKey
-// with the identity key it holds for the recipient (SPEC.md §8.3).
+// form of an encryption key that SealEnvelope accepts (SPEC.md §8.3).
+// CheckRecipientKey makes one from the recipient's contact.
 type VerifiedEndorsement struct {
 	e        Endorsement
 	identity DSAPublicKey
