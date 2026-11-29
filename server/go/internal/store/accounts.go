@@ -11,15 +11,15 @@ import (
 // Account is the stored record of one address. A destroyed account keeps
 // only Destroyed, so that its address stays reserved (SPEC.md §7.6).
 type Account struct {
-	IdentityKey   []byte   `json:"identity_key,omitempty"`
-	RecoveryKey   []byte   `json:"recovery_key,omitempty"`
-	Endorsement   []byte   `json:"endorsement,omitempty"`
-	NotBefore     uint64   `json:"not_before,omitempty"`
-	Replacements  [][]byte `json:"replacements,omitempty"`
-	ReplacedKeys  [][]byte `json:"replaced_keys,omitempty"`
-	InboxBytes    int64    `json:"inbox_bytes,omitempty"`
-	Seq           uint64   `json:"seq,omitempty"`
-	Destroyed     bool     `json:"destroyed,omitempty"`
+	IdentityKey  []byte   `json:"identity_key,omitempty"`
+	RecoveryKey  []byte   `json:"recovery_key,omitempty"`
+	Endorsement  []byte   `json:"endorsement,omitempty"`
+	NotBefore    uint64   `json:"not_before,omitempty"`
+	Replacements [][]byte `json:"replacements,omitempty"`
+	ReplacedKeys [][]byte `json:"replaced_keys,omitempty"`
+	InboxBytes   int64    `json:"inbox_bytes,omitempty"`
+	Seq          uint64   `json:"seq,omitempty"`
+	Destroyed    bool     `json:"destroyed,omitempty"`
 }
 
 // Keys are the two public keys of an account at the time a request was
@@ -138,10 +138,10 @@ func (s *Store) Register(r Registration, p Policy, now uint64) (created bool, er
 		}
 		created = true
 		return putAccount(tx, r.Address, &Account{
-			IdentityKey:   r.IdentityKey,
-			RecoveryKey:   r.RecoveryKey,
-			Endorsement:   r.Endorsement,
-			NotBefore:     r.NotBefore,
+			IdentityKey: r.IdentityKey,
+			RecoveryKey: r.RecoveryKey,
+			Endorsement: r.Endorsement,
+			NotBefore:   r.NotBefore,
 		})
 	})
 	return created, err
