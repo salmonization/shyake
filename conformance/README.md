@@ -110,7 +110,7 @@ Other failures:
 | `decrypt_failed` | An export does not decrypt: wrong passphrase or changed container |
 | `empty_passphrase` | An export passphrase that is empty |
 | `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding (§14.3 step 2) |
-| `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
+| `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint or `new_identity_key`, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
 
 ### Client Conformance files
 

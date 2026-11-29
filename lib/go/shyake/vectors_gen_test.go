@@ -1233,6 +1233,13 @@ func (g *gen) genExport() exportFile {
 	loop := minimal
 	loop.Statements = stmts(g.replacement1,
 		g.statement("salmon_recovery_2", addrSalmon, "salmon_identity_2", "salmon_recovery_2", "salmon_identity", "salmon_recovery", t0+50*day))
+	reuse := twice
+	reuse.IdentityKey, reuse.RecoveryKey = "salmon_identity_2", "salmon_recovery"
+	reuse.KEMKeys = []exportKEMEntry{{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+60*day)}}
+	reuse.ExportedAt = t0 + 61*day
+	reuse.Statements = append(slices.Clone(twice.Statements), must(g.statement("salmon_recovery_3", addrSalmon,
+		"salmon_identity_3", "salmon_recovery_3", "salmon_identity_2", "salmon_recovery", t0+60*day).Marshal()))
+	ii("statement_identity_key_reused", "Three statements: the third brings back the identity key salmon_identity_2 with another recovery key. No fingerprint repeats, a new_identity_key does (§14.3 step 4, D30).", "chain_invalid", reuse, nil)
 	ii("statement_loop", "Two statements that lead back to the first identity: a fingerprint appears twice.", "chain_invalid", loop, nil)
 	return f
 }

@@ -291,6 +291,7 @@ func (p *ExportPayload) checkStatements() error {
 		return nil
 	}
 	seen := map[Fingerprint]bool{p.Statements[0].OldFingerprint: true}
+	seenKey := map[DSAPublicKey]bool{}
 	for i, st := range p.Statements {
 		if st.Address != p.Address {
 			return ErrChain
@@ -305,10 +306,11 @@ func (p *ExportPayload) checkStatements() error {
 			}
 		}
 		fp := st.NewFingerprint()
-		if seen[fp] {
+		if seen[fp] || seenKey[st.NewIdentityKey] {
 			return ErrChain
 		}
 		seen[fp] = true
+		seenKey[st.NewIdentityKey] = true
 	}
 	last := p.Statements[len(p.Statements)-1]
 	if subtle.ConstantTimeCompare(last.NewIdentityKey[:], p.IdentityKey[:]) != 1 ||

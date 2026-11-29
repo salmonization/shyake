@@ -87,9 +87,7 @@ func FollowIdentity(pinned Contact, fetched *Identity) (Contact, error) {
 	}
 	old := pinned.IdentityKey
 	for _, st := range chain {
-		if !slices.Contains(c.ReplacedKeys, old) {
-			c.ReplacedKeys = append(c.ReplacedKeys, old)
-		}
+		c.ReplacedKeys = append(c.ReplacedKeys, old)
 		old = st.NewIdentityKey
 	}
 	c.IdentityKey = fetched.IdentityKey
@@ -119,7 +117,13 @@ func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStateme
 		return nil, ErrChain
 	}
 	chain := list[start:]
-	seen := map[Fingerprint]bool{pinnedFP: true}
+	seen := map[DSAPublicKey]bool{pinned.IdentityKey: true}
+	for _, k := range pinned.ReplacedKeys {
+		if seen[k] {
+			return nil, ErrChain
+		}
+		seen[k] = true
+	}
 	recovery := pinned.RecoveryKey
 	for i, st := range chain {
 		if st.Address != pinned.Address {
@@ -131,11 +135,10 @@ func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStateme
 		if err := st.Verify(recovery); err != nil {
 			return nil, err
 		}
-		fp := st.NewFingerprint()
-		if seen[fp] {
+		if seen[st.NewIdentityKey] {
 			return nil, ErrChain
 		}
-		seen[fp] = true
+		seen[st.NewIdentityKey] = true
 		recovery = st.NewRecoveryKey
 	}
 	if chain[len(chain)-1].NewFingerprint() != fetched.Fingerprint() {
