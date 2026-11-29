@@ -10,31 +10,11 @@ func (s *Server) proxyGetAccount(w *responseRecorder, _ *http.Request, _ shyake.
 	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
 }
 
-func (s *Server) handlePostMail(w *responseRecorder, _ *http.Request, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handleGetMailList(w *responseRecorder, _ *http.Request, _ string, _ map[string]string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handleGetMail(w *responseRecorder, _ *http.Request, _, _ string) {
+func (s *Server) relayOutbound(w *responseRecorder, _ *http.Request, _ shyake.MailID, _ *shyake.Envelope, _ []byte, _ string, _ uint64) {
 	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
 }
 
 func (s *Server) handlePostBurn(w *responseRecorder, _ *http.Request, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handleGetBlocks(w *responseRecorder, _ *http.Request, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handlePutBlock(w *responseRecorder, _ *http.Request, _, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handleDeleteBlock(w *responseRecorder, _ *http.Request, _, _ string) {
 	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
 }
 
