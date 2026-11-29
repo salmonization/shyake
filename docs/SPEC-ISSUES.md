@@ -22,6 +22,23 @@ None yet.
 
 ## Resolved
 
+### Observing burn record release after the time window
+
+- Section: SPEC.md §11.1 step 5, §11.3, §19.3
+- Found by: conformance/suite, burn record expiry test
+- Resolution: §19.3 now asks only for what a client can observe: an envelope is refused with
+  `410 burned` while the record is kept, and with `401 time_out_of_window` once its `created_at`
+  is out of the window. When an instance drops a record after that is its own choice (§11.3), so
+  a `POST burn` past the window may answer either way and the suite does not test it.
+
+### Error code for a signed request from a destroyed account
+
+- Section: SPEC.md §9.2, §9.3 check 2, §9.4
+- Found by: conformance/suite, account destruction and idempotency tests
+- Resolution: a signed request for a destroyed account answers `410 account_destroyed`, on every
+  endpoint. A request for an account that does not exist answers `401 auth_failed`. §9.2 says so,
+  and §9.4 already matched.
+
 ### The method rule of a signed request
 
 - Section: SPEC.md §9.3
