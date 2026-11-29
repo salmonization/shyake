@@ -112,7 +112,8 @@ matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_req
 - **JSON.** Bodies are parsed by a small strict parser, not `encoding/json`, which matches member
   names without regard to case and keeps the last of two equal names (SPEC.md §9.1). A body that is
   not valid UTF-8, or has an unpaired surrogate in any string, is refused as a whole. `ParseJSONObject` exports the same parser, so that a server reads
-  request bodies by the rules that the library uses for answers. It has no encoder.
+  the request bodies of §9.5 by the rules that the library uses for answers. It reads strings,
+  integers, and base64url values, not arrays or nested objects, and has no encoder.
 - **What the library does not do.** It does not read clocks, fetch identities, or decide trust.
   `ValidAt` takes the time as an argument. The caller runs the steps of Section 8.2 in order:
   `ReceiveMail`, then `Verify` on the result. The lower-level path is `ParseEnvelope`, `MailID`, the

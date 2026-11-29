@@ -406,12 +406,15 @@ func (v jsonValue) dsaKey(name string) (DSAPublicKey, error) {
 	return k, nil
 }
 
-// JSONObject is a JSON body parsed by the rules of SPEC.md §9.1. Its methods
-// read members by exact name. Members it is not asked for are ignored.
+// JSONObject is a request body of SPEC.md §9.5, parsed by the rules of
+// SPEC.md §9.1. Its methods read string, integer, and base64url members by
+// exact name, which is what those bodies hold. It has no reader for arrays
+// or nested objects. Members it is not asked for are ignored.
 type JSONObject struct{ v jsonValue }
 
-// ParseJSONObject parses a request or response body (SPEC.md §9.1). Every
-// failure, here and in the methods of JSONObject, is a *JSONError.
+// ParseJSONObject parses a request body of SPEC.md §9.5 by the rules of
+// SPEC.md §9.1. Every failure, here and in the methods of JSONObject, is a
+// *JSONError.
 func ParseJSONObject(b []byte) (*JSONObject, error) {
 	v, err := parseJSONObject(b)
 	if err != nil {
