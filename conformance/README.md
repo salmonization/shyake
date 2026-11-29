@@ -107,8 +107,8 @@ Other failures:
 | `content_malformed` | The content does not decrypt or does not decode (§17.1) |
 | `decrypt_failed` | An export does not decrypt: wrong passphrase or changed container |
 | `empty_passphrase` | An export passphrase that is empty |
-| `key_mismatch` | Import: a secret key does not belong to its public key or is not in its canonical FIPS encoding, or the last statement does not introduce the identity (§14.3) |
-| `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, or a repeated fingerprint (§14.3 step 4, §8.4) |
+| `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding (§14.3 step 2) |
+| `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
 
 ### Size
 

@@ -312,7 +312,7 @@ func (p *ExportPayload) checkStatements() error {
 	last := p.Statements[len(p.Statements)-1]
 	if subtle.ConstantTimeCompare(last.NewIdentityKey[:], p.IdentityKey[:]) != 1 ||
 		subtle.ConstantTimeCompare(last.NewRecoveryKey[:], p.RecoveryKey[:]) != 1 {
-		return ErrKeyMismatch
+		return ErrChain
 	}
 	return nil
 }

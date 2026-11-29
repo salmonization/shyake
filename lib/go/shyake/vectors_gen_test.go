@@ -1210,7 +1210,7 @@ func (g *gen) genExport() exportFile {
 		e.NotAfter = e.NotBefore + MaxValidity + 1
 		e.Signature = must(g.det("salmon_identity").sign(labelEndorsement, e.signed()))
 	})
-	ii("statement_wrong_identity", "The statement does not introduce identity_key: the payload still holds the old identity.", "key_mismatch", minimal, func(p *ExportPayload) {
+	ii("statement_wrong_identity", "The statement does not introduce identity_key: the payload still holds the old identity.", "chain_invalid", minimal, func(p *ExportPayload) {
 		p.Statements = []*ReplacementStatement{g.replacement1}
 	})
 	repl := exportFields{

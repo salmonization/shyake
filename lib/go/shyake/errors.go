@@ -34,7 +34,8 @@ var (
 	ErrKeyMismatch = errors.New("shyake: key mismatch")
 
 	// ErrChain reports Identity Replacement Statements that break the chain
-	// rules of SPEC.md §8.4.
+	// rules of SPEC.md §8.4, or that do not end at the account's identity
+	// (SPEC.md §14.3 step 4).
 	ErrChain = errors.New("shyake: statement chain invalid")
 )
 
