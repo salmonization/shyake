@@ -96,8 +96,8 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
 | `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2) |
 | `unknown_word`, `bad_checksum`, `word_count` | Recovery phrase errors |
-| `json_syntax` | A body that is not JSON (RFC 8259) |
-| `json_type` | A member of the wrong type, including an integer that is not digits only or is above 2^53 − 1, and a string that is not valid UTF-8 or holds an unpaired surrogate (§9.1) |
+| `json_syntax` | A body that is not JSON (RFC 8259), is not valid UTF-8, or has a string with an escaped unpaired surrogate. The last two hold for the whole body, member names and unknown members included (§9.1) |
+| `json_type` | A member of the wrong type, including an integer that is not digits only or is above 2^53 − 1 (§9.1). A number in an unknown member is checked only against the grammar of RFC 8259 |
 | `json_duplicate_name` | A member name that appears twice in one object, compared after escapes (§9.1) |
 | `json_missing_member` | A REQUIRED member is missing. Names are case-sensitive |
 | `descriptor_value` | An Instance Descriptor value outside the rules of §4.1.10 |
