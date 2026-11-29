@@ -1,24 +1,12 @@
 package server
 
-import "net/http"
+import (
+	"net/http"
 
-func (s *Server) handlePostAccounts(w *responseRecorder, _ *http.Request, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
+	"github.com/salmonization/shyake/lib/go/shyake"
+)
 
-func (s *Server) handleGetAccount(w *responseRecorder, _ *http.Request, _, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handlePutEndorsement(w *responseRecorder, _ *http.Request, _, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handlePostReplacement(w *responseRecorder, _ *http.Request, _, _ string) {
-	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
-}
-
-func (s *Server) handleDeleteAccount(w *responseRecorder, _ *http.Request, _, _ string) {
+func (s *Server) proxyGetAccount(w *responseRecorder, _ *http.Request, _ shyake.Address) {
 	s.writeError(w, http.StatusNotImplemented, "bad_request", "not implemented")
 }
 
