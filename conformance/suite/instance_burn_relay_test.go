@@ -1,8 +1,10 @@
 package suite
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -487,11 +489,26 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 	})
 
 	// SPEC.md §9.5.2: GET accounts/<remote> requires a local signature; 2xx
-	// and 4xx other than 408 and 429 are returned unchanged; 408, 429, 5xx,
-	// redirects, timeouts, and connection failures answer 502 identity_unavailable.
+	// and 4xx other than 408 and 429 are returned unchanged (byte for byte);
+	// 408, 429, 5xx, redirects, timeouts, and connection failures answer
+	// 502 identity_unavailable.
 	t.Run("RemoteIdentityProxy", func(t *testing.T) {
 		remote := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.AddAccount(remote)
+		idPub := remote.Identity.PublicKey()
+		recPub := remote.Recovery.PublicKey()
+		rawIdentity := fmt.Appendf(nil,
+			"{\n  \"extra\": 1,\n  \"replacements\": [],\n  \"instance\": {\"pow_bits\": %d, \"max_envelope_size\": %d, \"federation\": \"open\", \"registration\": \"open\", \"host\": %q, \"protocol\": 1},\n  \"endorsement\": %q,\n  \"recovery_key\": %q,\n  \"identity_key\": %q,\n  \"address\": %q\n}\n",
+			defaultPowBits, defaultMaxEnvelopeSize, env.mockPeer.Host,
+			shyake.EncodeBase64(remote.Endorsement.Marshal()),
+			shyake.EncodeBase64(recPub[:]),
+			shyake.EncodeBase64(idPub[:]),
+			remote.Address.String(),
+		)
+		env.mockPeer.SetAccountHandler(remote.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(rawIdentity)
+		})
 
 		// Unsigned request for another host -> 401 auth_failed.
 		respUnsigned, err := c.DoRaw(context.Background(), http.MethodGet,
@@ -501,34 +518,45 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 		respUnsigned.AssertError(t, http.StatusUnauthorized, "auth_failed")
 
-		// Signed request -> 200 with unchanged identity.
+		// Signed request -> 200 with exact unchanged bytes.
 		respOK, err := c.DoSigned(context.Background(), http.MethodGet,
 			"accounts/"+remote.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
 		if err != nil {
 			t.Fatalf("GET remote signed: %v", err)
 		}
 		respOK.AssertStatus(t, http.StatusOK)
-		idResp, err := shyake.ParseIdentity(respOK.Body, remote.Address)
-		if err != nil {
+		if !bytes.Equal(respOK.Body, rawIdentity) {
+			t.Fatalf("proxied 200 body changed:\ngot:  %q\nwant: %q", respOK.Body, rawIdentity)
+		}
+		if _, err := shyake.ParseIdentity(respOK.Body, remote.Address); err != nil {
 			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respOK.Body))
 		}
-		if idResp.Address != remote.Address {
-			t.Fatalf("proxied address = %q, want %q", idResp.Address, remote.Address)
-		}
 
-		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged (404).
+		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged byte for byte (404).
 		missing := mustNewAccount(t, env.mockPeer.Host, "")
+		raw404 := []byte("{\n  \"message\": \"no such account\",  \"error\": \"account_not_found\"\n}")
+		env.mockPeer.SetAccountHandler(missing.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write(raw404)
+		})
 		resp404, err := c.DoSigned(context.Background(), http.MethodGet,
 			"accounts/"+missing.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
 		if err != nil {
 			t.Fatalf("GET remote 404: %v", err)
 		}
 		resp404.AssertError(t, http.StatusNotFound, "account_not_found")
+		if !bytes.Equal(resp404.Body, raw404) {
+			t.Fatalf("proxied 404 body changed:\ngot:  %q\nwant: %q", resp404.Body, raw404)
+		}
 
-		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged (410).
+		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged byte for byte (410).
 		destroyed := mustNewAccount(t, env.mockPeer.Host, "")
+		raw410 := []byte("{\n  \"message\": \"gone\",  \"error\": \"account_destroyed\"\n}")
 		env.mockPeer.SetAccountHandler(destroyed.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
-			writeError(w, http.StatusGone, "account_destroyed", "gone")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusGone)
+			_, _ = w.Write(raw410)
 		})
 		resp410, err := c.DoSigned(context.Background(), http.MethodGet,
 			"accounts/"+destroyed.Address.String(), sender, shyake.KeyIdentity, 0, "", nil)
@@ -536,6 +564,9 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET remote 410: %v", err)
 		}
 		resp410.AssertError(t, http.StatusGone, "account_destroyed")
+		if !bytes.Equal(resp410.Body, raw410) {
+			t.Fatalf("proxied 410 body changed:\ngot:  %q\nwant: %q", resp410.Body, raw410)
+		}
 
 		// SPEC.md §9.5.2: 429 answers 502 identity_unavailable.
 		limited := mustNewAccount(t, env.mockPeer.Host, "")
