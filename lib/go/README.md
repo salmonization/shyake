@@ -59,7 +59,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
 | §6.9 | `EncodePhrase`, `ParsePhrase`, `ParsePhraseAbbreviated` |
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
-| §9.3 | `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
+| §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
 | §13.1 | `PowHash`, `PowValid`, `MintPow`, `RegistrationChallenge`, `MailChallenge`, `ParsePowNonce` |
 | §14 | `ExportPayload`, `SealExport`, `OpenExport`, `ParseExportPayload`, `Check` |
 | Appendix A | `Randomart`, `RandomartFramed` |

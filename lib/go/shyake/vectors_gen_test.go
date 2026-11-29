@@ -1366,8 +1366,8 @@ func (g *gen) reqFields(q *Request) requestFields {
 }
 
 func (g *gen) genRequest() requestFile {
-	f := requestFile{fileHeader: header("request", "SPEC.md §9.3",
-		"Request signing. valid: request encodes to signing_bytes, and signer's deterministic ML-DSA signature with the context shyake/v1/request is signature, which is signature_header in base64url. invalid_encode: the fields cannot be encoded. invalid_verify: signature does not verify for request with signer's public key. key is the Shyake-Key value. body is in hex.",
+	f := requestFile{fileHeader: header("request", "SPEC.md §9.1, §9.3",
+		"Request signing. valid: request encodes to signing_bytes, and signer's deterministic ML-DSA signature with the context shyake/v1/request is signature, which is signature_header in base64url. invalid_encode: a client MUST NOT sign these fields, because the method is not GET, POST, PUT, or DELETE, the path does not match the target grammar of §9.1, or the host, the address, or the key is not valid. invalid_verify: signature does not verify for request with signer's public key. key is the Shyake-Key value. body is in hex.",
 		generated)}
 	body := []byte(`{"endorsement":"U0hZTgE"}`)
 	for _, v := range []struct {
@@ -1382,8 +1382,14 @@ func (g *gen) genRequest() requestFile {
 			Request{"DELETE", "eee.coffee", "accounts/salmon@eee.coffee", addr(addrSalmon), KeyRecovery, t0 + 2, nil}},
 		{"port", "An instance on a port.", "salmon_identity",
 			Request{"GET", "127.0.0.1:8787", "blocks", addr("salmon@127.0.0.1:8787"), KeyIdentity, t0 + 3, nil}},
-		{"all_characters", "A path with every character that §9.1 allows: a cursor of A-Z a-z 0-9 . _ ~ -, and an address with @ and : in a block target.", "salmon_identity",
-			Request{"PUT", "eee.coffee", "blocks/flat_white@127.0.0.1:8787?x=AZaz09._~-&y=/@:?", addr(addrSalmon), KeyIdentity, t0 + 4, nil}},
+		{"all_characters", "A target with every pchar of §9.1: an address with @ and : in a segment, and a query value of A-Z a-z 0-9 - . _ ~ @ :.", "salmon_identity",
+			Request{"PUT", "eee.coffee", "blocks/flat_white@127.0.0.1:8787?x=AZaz09-._~@:", addr(addrSalmon), KeyIdentity, t0 + 4, nil}},
+		{"three_dots", "A segment of three dots. Only . and .. are refused.", "salmon_identity",
+			Request{"GET", "eee.coffee", "blocks/...", addr(addrSalmon), KeyIdentity, t0 + 5, nil}},
+		{"address_port", "An address with a port as a segment.", "salmon_identity",
+			Request{"GET", "eee.coffee", "accounts/salmon@eee.coffee:8443", addr(addrSalmon), KeyIdentity, t0 + 6, nil}},
+		{"three_params", "A query of three parameters.", "salmon_identity",
+			Request{"GET", "eee.coffee", "mail?folder=inbox&limit=50&cursor=AAAA", addr(addrSalmon), KeyIdentity, t0 + 7, nil}},
 	} {
 		sb := must(v.q.SigningBytes())
 		sig := must(signRequest(g.det(v.signer), &v.q))
@@ -1399,7 +1405,7 @@ func (g *gen) genRequest() requestFile {
 	ie("host_port_443", "The host has the default port.", func(r *requestFields) { r.Host = "eee.coffee:443" })
 	ie("address_uppercase", "The address is not canonical.", func(r *requestFields) { r.Address = "Salmon@eee.coffee" })
 	ie("key_unknown", "Shyake-Key is neither identity nor recovery.", func(r *requestFields) { r.Key = "admin" })
-	ie("method_space", "The method has a space: not printable ASCII.", func(r *requestFields) { r.Method = "GET " })
+	ie("method_space", "The method has a space.", func(r *requestFields) { r.Method = "GET " })
 	ie("path_nul", "The path has a NUL byte.", func(r *requestFields) { r.Path = "mail\x00" })
 	ie("path_leading_slash", "The path starts with /.", func(r *requestFields) { r.Path = "/mail?folder=inbox" })
 	ie("path_space", "The path has a space.", func(r *requestFields) { r.Path = "mail?folder=in box" })
@@ -1411,6 +1417,25 @@ func (g *gen) genRequest() requestFile {
 	ie("method_lowercase", "The method is lowercase.", func(r *requestFields) { r.Method = "get" })
 	ie("method_hyphen", "The method has a hyphen.", func(r *requestFields) { r.Method = "M-SEARCH" })
 	ie("method_empty", "An empty method.", func(r *requestFields) { r.Method = "" })
+	ie("method_patch", "PATCH is not one of the four methods of §9.3.", func(r *requestFields) { r.Method = "PATCH" })
+	for _, v := range [][3]string{
+		{"path_empty", "An empty target.", ""},
+		{"path_empty_segment", "An empty segment between two slashes.", "accounts//endorsement"},
+		{"path_trailing_slash", "A trailing slash: an empty last segment.", "blocks/"},
+		{"path_dot_segment", "A segment of one dot.", "accounts/./endorsement"},
+		{"path_dot_dot_segment", "A segment of two dots.", "accounts/../blocks"},
+		{"query_second_question_mark", "A second ?.", "mail?folder=inbox?limit=50"},
+		{"query_empty", "A ? with nothing after it.", "mail?"},
+		{"query_empty_value", "A parameter with an empty value.", "mail?folder="},
+		{"query_empty_name", "A parameter with an empty name.", "mail?=inbox"},
+		{"query_no_equals", "A parameter without =.", "mail?folder"},
+		{"query_two_equals", "A parameter with a second =.", "mail?folder=inbox=sent"},
+		{"query_empty_param", "An empty parameter between two &.", "mail?folder=inbox&&limit=50"},
+		{"query_trailing_ampersand", "A trailing &.", "mail?folder=inbox&"},
+		{"query_slash", "A / in a query value. / separates segments of the path only.", "mail?folder=in/box"},
+	} {
+		ie(v[0], v[1], func(r *requestFields) { r.Path = v[2] })
+	}
 	q0 := Request{"GET", "eee.coffee", "mail?folder=inbox&limit=50", addr(addrSalmon), KeyIdentity, t0, nil}
 	sig0 := f.Valid[0].Signature
 	iv := func(name, desc, signer string, r requestFields, sig []byte) {

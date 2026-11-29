@@ -28,7 +28,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `fingerprint.json` | §5.7, §8.5, §8.6 | Fingerprints, the display form, verification URIs |
 | `recovery_phrase.json` | §6.9 | Recovery phrases both ways, bad checksums, unknown words |
 | `randomart.json` | Appendix A | Randomart cells |
-| `request.json` | §9.1, §9.3 | Request signing bytes, signatures, and the method and path rules |
+| `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
 
 ## Format

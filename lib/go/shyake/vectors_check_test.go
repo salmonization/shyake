@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cloudflare/circl/kem/mlkem/mlkem1024"
@@ -792,7 +793,7 @@ func checkRequest(t *testing.T, keys *vkeys) {
 			t.Fatalf("%s: fields", v.Name)
 		}
 		b, err := q.SigningBytes()
-		if err != nil || !bytes.Equal(b, v.SigningBytes) {
+		if err != nil || !bytes.Equal(b, v.SigningBytes) || !ValidTarget(q.Path) {
 			t.Errorf("%s: signing bytes differ: %v", v.Name, err)
 		}
 		sig, err := signRequest(detSigner{keys.dsa[v.Signer]}, q)
@@ -811,6 +812,11 @@ func checkRequest(t *testing.T, keys *vkeys) {
 		}
 		if _, err := q.SigningBytes(); err == nil {
 			t.Errorf("%s: encoded", v.Name)
+		}
+		if strings.HasPrefix(v.Name, "path_") || strings.HasPrefix(v.Name, "query_") {
+			if ValidTarget(q.Path) {
+				t.Errorf("%s: ValidTarget(%q)", v.Name, q.Path)
+			}
 		}
 	}
 	for _, v := range f.InvalidVerify {

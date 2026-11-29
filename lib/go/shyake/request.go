@@ -46,11 +46,10 @@ type Request struct {
 }
 
 // SigningBytes returns the bytes a request signature covers (SPEC.md §9.3).
-// It refuses a method that is not uppercase ASCII letters, a host that is not
-// canonical, a path outside the characters of SPEC.md §9.1 or with a leading
-// "/", and an unknown key.
+// It refuses a method other than GET, POST, PUT, and DELETE, a path that is
+// not a ValidTarget, a host that is not canonical, and an unknown key.
 func (q *Request) SigningBytes() ([]byte, error) {
-	if !validMethod(q.Method) || !validPath(q.Path) {
+	if !validMethod(q.Method) || !ValidTarget(q.Path) {
 		return nil, ErrInvalid
 	}
 	if _, err := ParseHost(q.Host); err != nil {
@@ -72,32 +71,41 @@ func (q *Request) SigningBytes() ([]byte, error) {
 }
 
 func validMethod(s string) bool {
-	if s == "" {
-		return false
+	switch s {
+	case "GET", "POST", "PUT", "DELETE":
+		return true
 	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < 'A' || s[i] > 'Z' {
+	return false
+}
+
+// ValidTarget reports whether s matches the request target grammar of
+// SPEC.md §9.1: the target after the base URL, with no leading "/".
+func ValidTarget(s string) bool {
+	path, query, hasQuery := strings.Cut(s, "?")
+	for seg := range strings.SplitSeq(path, "/") {
+		if !validPchars(seg) || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	if !hasQuery {
+		return true
+	}
+	for param := range strings.SplitSeq(query, "&") {
+		name, value, ok := strings.Cut(param, "=")
+		if !ok || !validPchars(name) || !validPchars(value) {
 			return false
 		}
 	}
 	return true
 }
 
-// validPath allows A-Z a-z 0-9 - . _ ~ @ : / in the path, and ? = & as well
-// in the query (SPEC.md §9.1).
-func validPath(s string) bool {
-	if strings.HasPrefix(s, "/") {
+func validPchars(s string) bool {
+	if s == "" {
 		return false
 	}
-	query := false
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		switch {
-		case isLower(c), isDigit(c), c >= 'A' && c <= 'Z', strings.IndexByte("-._~@:/", c) >= 0:
-		case c == '?':
-			query = true
-		case query && (c == '=' || c == '&'):
-		default:
+		if !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') && strings.IndexByte("-._~@:", c) < 0 {
 			return false
 		}
 	}

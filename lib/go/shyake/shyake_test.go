@@ -131,6 +131,20 @@ func TestSealRefusesExpiredKeys(t *testing.T) {
 	}
 }
 
+func TestValidTarget(t *testing.T) {
+	for _, s := range []string{"blocks", "blocks/...", "a/b?c=d&e=f", "accounts/salmon@eee.coffee:8443", "x?.=..", "~"} {
+		if !ValidTarget(s) {
+			t.Errorf("%q refused", s)
+		}
+	}
+	for _, s := range []string{"", "/", "a/", "/a", "a//b", ".", "..", "a/./b", "a/..", "a?", "a?b", "a?b=", "a?=b",
+		"a?b=c=d", "a?b=c&", "a?&b=c", "a?b=c&&d=e", "a?b=c?d=e", "a?b=c/d", "a=b", "a&b", "a#b", "a b", "a%40b", "a\x00", "ä"} {
+		if ValidTarget(s) {
+			t.Errorf("%q accepted", s)
+		}
+	}
+}
+
 func TestReplacementAndExport(t *testing.T) {
 	var seed [32]byte
 	copy(seed[:], must(randomBytes(32)))
