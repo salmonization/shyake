@@ -39,6 +39,25 @@ Template:
      tests.
 - Blocks: the burn record release assertion in `conformance/suite`.
 
+### Error code for a signed request from a destroyed account
+
+- Section: SPEC.md §9.2, §9.3 check 2, §9.4
+- Found by: conformance/suite, account destruction and idempotency tests
+- Question: §9.3 check 2 requires "The account exists and is not destroyed", and §9.2 states
+  "A failure of Section 9.3 is `time_out_of_window` (check 1) or `auth_failed` (checks 2 to 4)."
+  However, §9.4 states "a repeated destruction finds the account destroyed (`410 account_destroyed`)."
+  It is unclear whether a signed request from a destroyed account answers `401 auth_failed` or
+  `410 account_destroyed`, and whether `DELETE accounts/<address>` differs from other signed
+  endpoints.
+- Options:
+  1. Have §9.3 check 2 answer `410 account_destroyed` whenever the account is destroyed (for all
+     signed endpoints, including a repeated `DELETE accounts/<address>`), and `401 auth_failed`
+     when the account does not exist.
+  2. Have §9.3 check 2 always answer `401 auth_failed` (so §9.4 changes to `401 auth_failed` for a
+     repeated destruction).
+- Blocks: the exact status/error assertion for repeated `DELETE accounts/<address>` and signed
+  requests from destroyed accounts in `conformance/suite`.
+
 ## Resolved
 
 ### The method rule of a signed request
