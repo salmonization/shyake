@@ -57,9 +57,15 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §6.6 | `Content`, `ParseContent`, `Padme`, `PaddedLen`, `ValidPaddedLen` |
 | §6.7 | `BurnStatement`, `SignBurn`, `ParseBurnStatement` |
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
+| §4.1.10, §9.5.1, §9.5.2 | `InstanceDescriptor`, `ParseInstanceDescriptor`, `Identity`, `ParseIdentity` |
 | §6.9 | `EncodePhrase`, `ParsePhrase`, `ParsePhraseAbbreviated` |
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
+| §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
+| §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |
+| §8.2 | `ReceiveMail`, `AddressedMail.Verify`, `Mail` |
+| §8.3 | `CheckRecipientKey` |
+| §17.1 | `VerificationError`, `FailureCode`, `CodeOf` |
 | §13.1 | `PowHash`, `PowValid`, `MintPow`, `RegistrationChallenge`, `MailChallenge`, `ParsePowNonce` |
 | §14 | `ExportPayload`, `SealExport`, `OpenExport`, `ParseExportPayload`, `Check` |
 | Appendix A | `Randomart`, `RandomartFramed` |
@@ -90,13 +96,22 @@ are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKe
   opens a slot or decrypts content. `Endorsement.Verify` returns a `*VerifiedEndorsement`, and
   `SealEnvelope` accepts encryption keys only in that form, valid at the envelope's `created_at`.
   A `VerifiedEndorsement` records the identity key that signed it (`IdentityKey`). `SealEnvelope`
-  refuses an own endorsement that the sender did not sign. The recipient's side is the caller's
-  check: compare `IdentityKey` with the identity key of the contact (§8.3).
+  refuses an own endorsement that the sender did not sign. `CheckRecipientKey` verifies the
+  recipient's endorsement with the contact's identity key, so its `IdentityKey` is that key (§8.3).
   Both verified types hold their own copy, so a change to the decoded object afterwards does not
   reach them. No exported function opens an unverified envelope or encrypts to a bare public key.
+- **Client checks.** The rules of Sections 7.7 and 8 take what the caller fetched, as bytes or
+  JSON, and return a verified object or a `VerificationError` with its §17.1 code. Mail goes
+  through two types: `ReceiveMail` runs steps 1 to 3 and returns an `AddressedMail`, whose sender
+  the caller looks up. Only `AddressedMail.Verify`, which runs steps 4 to 7, returns content. A
+  mail signed by a replaced key comes back together with a `signed_by_replaced_key` error, so a
+  caller that only checks the error shows nothing.
+- **JSON.** Bodies are parsed by a small strict parser, not `encoding/json`, which matches member
+  names without regard to case and keeps the last of two equal names (SPEC.md §9.1).
 - **What the library does not do.** It does not read clocks, fetch identities, or decide trust.
   `ValidAt` takes the time as an argument. The caller runs the steps of Section 8.2 in order:
-  `ParseEnvelope`, `MailID`, the address check, `Verify`, then `Open` on the result.
+  `ReceiveMail`, then `Verify` on the result. The lower-level path is `ParseEnvelope`, `MailID`, the
+  address check, `Envelope.Verify`, then `Open`.
 - **Secrets.** `Wipe` methods overwrite secret keys, and internal buffers of keys and plaintext
   are cleared after use. Go can copy memory behind the program's back, and circl keeps part of an
   ML-KEM key behind pointers that this package cannot reach, so this is best effort.
