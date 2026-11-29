@@ -80,3 +80,39 @@ jobs:
               echo "::endgroup::"
             done
           done
+
+  suite-server-go:
+    needs: modules
+    if: contains(needs.modules.outputs.go, '"server/go"')
+    name: suite (server/go)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go/go.mod
+          cache-dependency-path: |
+            server/go/go.sum
+            conformance/suite/go.sum
+
+      - name: Build the server with the race detector
+        working-directory: server/go
+        run: go build -race -o "$RUNNER_TEMP/shyake-server" ./cmd/shyake-server
+
+      - name: Run the instance and federation suites
+        working-directory: conformance/suite
+        env:
+          SHYAKE_SUITE_SERVER: ${{ runner.temp }}/shyake-server
+          GORACE: log_path=${{ runner.temp }}/race/server
+        run: |
+          mkdir -p "$RUNNER_TEMP/race"
+          go test -count=1 -timeout 20m -v ./...
+
+      - name: Check the server for data races
+        if: always()
+        run: |
+          if ls "$RUNNER_TEMP"/race/server.* > /dev/null 2>&1; then
+            cat "$RUNNER_TEMP"/race/server.*
+            exit 1
+          fi
