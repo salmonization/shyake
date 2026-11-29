@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -191,13 +192,24 @@ func (q *request) header(name string) (string, bool) {
 	return v[0], true
 }
 
+// ServeHTTP answers one request. It logs the route pattern, the status, and
+// the time taken, and nothing about who asked or what they sent (SPEC.md
+// §13.4).
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := s.clock()
 	pattern := "-"
+	defer func() {
+		if v := recover(); v != nil {
+			s.log.Error("panic", "route", pattern, "value", fmt.Sprint(v))
+			s.writeError(w, errInternal)
+		}
+	}()
 	status := s.serve(w, r, &pattern)
 	s.log.Info("request", "route", pattern, "status", status,
 		"ms", s.clock().Sub(start).Milliseconds())
 }
+
+var errInternal = fail(http.StatusInternalServerError, "internal_error", "The instance failed to answer.")
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) int {
 	if h, err := shyake.CanonicalizeHost(r.Host); err != nil || h != s.host {
@@ -244,7 +256,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 		var api *apiError
 		if !errors.As(err, &api) {
 			s.log.Error("internal error", "route", rt.pattern, "error", err.Error())
-			api = fail(http.StatusInternalServerError, "internal_error", "The instance failed to answer.")
+			api = errInternal
 		}
 		return s.writeError(w, api)
 	}
@@ -254,7 +266,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 	b, err := json.Marshal(rep.body)
 	if err != nil {
 		s.log.Error("encode answer", "route", rt.pattern, "error", err.Error())
-		return s.writeError(w, fail(http.StatusInternalServerError, "internal_error", "The instance failed to answer."))
+		return s.writeError(w, errInternal)
 	}
 	return writeRaw(w, rep.status, b)
 }
