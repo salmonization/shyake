@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-11-28
+- Updated: 2026-11-29
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -1118,15 +1118,31 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   section are relative to it.
 - Request and response bodies are JSON (RFC 8259), sent as `application/json`. Binary values use
   the text forms of Section 6.2.
-- Paths contain only the characters `A-Z a-z 0-9 - . _ ~ @ :` and `/`, and query strings add `?`,
-  `=`, and `&`. Clients MUST send paths unencoded. An instance MUST use the raw request target it
-  received, without decoding or normalizing it.
+- The request target after the base URL matches `target` below. A `segment` is never `.` or `..`.
+  Clients MUST send the target unencoded. An instance MUST use the raw request target it received,
+  without decoding or normalizing it.
+- An instance MUST answer `400 bad_request` to a target that does not match `target`, to a method
+  and path that no endpoint of Section 9.5 has, to a query parameter that the endpoint does not
+  define, and to a parameter that appears twice.
 - An instance MUST answer `421 wrong_host` to a request whose host is not the host it serves.
 - Every `2xx` response has a JSON object as its body. An endpoint with nothing to return answers
   `{}`.
 - An instance SHOULD reject a request body larger than the request needs: for `POST mail` and
   `POST relay`, `ceil(max_envelope_size × 4 / 3) + 4096` bytes, and 65536 bytes for any other
   request. It answers `413 envelope_too_large` or `400 bad_request`.
+
+Syntax of the request target (RFC 5234):
+
+```abnf
+target  = path [ "?" query ]
+path    = segment *( "/" segment )
+segment = 1*pchar
+query   = param *( "&" param )
+param   = 1*pchar "=" 1*pchar
+pchar   = ALPHA / DIGIT / "-" / "." / "_" / "~" / "@" / ":"
+```
+
+A target is never empty, has no empty segment and no trailing `/`, and has at most one `?`.
 
 ### 9.2 Errors
 
@@ -1142,7 +1158,7 @@ An error response has a non-2xx status and this body:
 
 | Code | Status | Meaning |
 |---|---|---|
-| `bad_request` | 400 | The JSON or a parameter is malformed |
+| `bad_request` | 400 | The request target, the JSON, or a parameter is malformed, or no endpoint matches |
 | `malformed_object` | 400 | A binary object fails strict decoding (Section 6.1) or its rules |
 | `address_invalid` | 400 | An address is not valid or not canonical |
 | `auth_failed` | 401 | The request signature, account, or key is wrong |
@@ -1185,9 +1201,9 @@ The signature is over these bytes, encoded by the rules of Section 6.1, with the
 
 | Field | Type | Notes |
 |---|---|---|
-| `method` | `ascii8` | For example `POST` |
+| `method` | `ascii8` | `GET`, `POST`, `PUT`, or `DELETE` |
 | `host` | `ascii8` | The canonical host of the instance |
-| `path` | `text16` | The request target after the base URL, with no leading `/`, as sent |
+| `path` | `text16` | The request target after the base URL, as sent. It matches `target` (Section 9.1) |
 | `address` | `address` | Same as `Shyake-Address` |
 | `key` | `u8` | `1` for `identity`, `2` for `recovery` |
 | `time` | `u64` | Same as `Shyake-Time` |
@@ -1195,6 +1211,9 @@ The signature is over these bytes, encoded by the rules of Section 6.1, with the
 
 Example: for `GET https://eee.coffee/_shyake/v1/mail?folder=inbox&limit=50`, `path` is
 `mail?folder=inbox&limit=50`.
+
+A client MUST NOT sign a `method` or `path` outside these rules. An instance refuses such a request
+before it checks the signature (Section 9.1).
 
 An instance MUST verify the following. When the request needs a proof of work, the instance checks
 that first (Section 13.1).
@@ -1741,7 +1760,8 @@ A client that imports an export MUST:
 
 1. Decrypt it and decode the payload strictly (Section 6.1).
 2. Check that `identity_secret` belongs to `identity_key`, and that each `kem_secret` belongs to the
-   key in its endorsement.
+   key in its endorsement. A secret key belongs to its public key only in its canonical encoding:
+   decoding it and encoding it again by FIPS 203 or FIPS 204 gives the same bytes.
 3. Verify the endorsement of the first entry of `kem_keys`, the current key, with
    `identity_key`. The other entries are retired keys, kept only to read mail. An identity that was
    replaced since may have signed their endorsements (Section 7.5), so an importer does not verify
