@@ -1042,6 +1042,8 @@ Replacement proven by the recovery key:
   4. No identity key appears twice, counting the pinned identity key, the contact's
      `replaced_keys`, and the `new_identity_key` of every statement in the chain.
   5. The last statement introduces the fetched identity.
+  6. The contact's `replaced_keys` and the statements of the chain number at most 64 together, so
+     that `replaced_keys` stays within its limit (Section 14.2).
 - A client MUST reject a list of more than 64 statements. An instance MUST NOT accept a 65th
   replacement for an account.
 - If the chain is valid, the client MUST accept the new identity, keep the contact's state, add the
@@ -1124,12 +1126,16 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   section are relative to it.
 - Request and response bodies are JSON (RFC 8259), sent as `application/json`. Binary values use
   the text forms of Section 6.2.
-- A body, where there is one, is a JSON object. Member names are case-sensitive. A receiver MUST
-  reject a body with a member name that appears twice, or with a member of the wrong type, and
-  MUST ignore members it does not know. An instance answers such a request `400 bad_request`.
+- A body, where there is one, is a JSON object in UTF-8. Member names are case-sensitive. A
+  receiver MUST reject a body that is not valid UTF-8, that has a string with an escaped unpaired
+  surrogate, that repeats a member name in one object, or that has a member of the wrong type.
+  The first three rules hold for the whole body, member names and members the receiver does not
+  know included. An instance answers such a request `400 bad_request`.
+- A receiver MUST ignore members it does not know, and MUST NOT reject a body for the size of a
+  number in one of them.
 - An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
-  at most 2^53 − 1. A string is valid UTF-8 and contains no escaped unpaired surrogate. A receiver
-  MUST treat any other value where this specification expects one as a member of the wrong type.
+  at most 2^53 − 1. A receiver MUST treat any other value where this specification expects an
+  integer as a member of the wrong type.
 - The request target after the base URL matches `target` below. A `segment` is never `.` or `..`.
   Clients MUST send the target unencoded. An instance MUST use the raw request target it received,
   without decoding or normalizing it.

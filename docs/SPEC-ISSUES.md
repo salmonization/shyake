@@ -18,30 +18,36 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### Invalid strings and numbers in members a receiver does not read
 
 - Section: SPEC.md §9.1
 - Found by: lib/go, JSON body parser (F10.2)
-- Question: §9.1 makes a string that is not valid UTF-8, or holds an escaped unpaired surrogate, a
-  member of the wrong type "where this specification expects one", and says that unknown members
-  are ignored. It does not say what happens to such a string in an unknown member, or in a member
-  name. RFC 8259 §8.1 requires the whole text to be UTF-8, so many parsers refuse the body. The same
-  holds for a number that a parser cannot hold, such as `1E+400` in an unknown member: RFC 8259 §6
-  lets an implementation limit the range, and some refuse the body.
-- Options: (a) the body is malformed (`bad_request`), wherever the bad value is. (b) only the
-  members a receiver reads matter, and the rest is ignored.
-- Blocks: shared vectors for these cases. lib/go does (b) for strings, reads every number as text,
-  and json_bodies.json has no vector for either case.
+- Resolution: the text rules hold for the whole body. A body that is not valid UTF-8, or that has
+  a string with an escaped unpaired surrogate anywhere, member names and unknown members included,
+  is rejected. RFC 8259 §8.1 already requires UTF-8, and a strict decoder refuses both by default.
+  The size of a number in an unknown member is no reason to reject a body, because a receiver reads
+  no value there.
 
-## Resolved
+### Replaced keys above 64
+
+- Section: SPEC.md §8.4, §14.2
+- Found by: design review of F10
+- Resolution: rule 6 of §8.4. A chain is not proven when the contact's `replaced_keys` and the
+  chain's statements number more than 64 together. Without it, an instance that lies, together with
+  a stolen recovery key, could give a contact more replaced keys than an export holds.
 
 ### JSON integers and text
 
 - Section: SPEC.md §9.1, §4.1.10
 - Found by: lib/go, JSON parser
 - Resolution: an integer is digits only, with no sign, fraction, or exponent, and at most
-  2^53 − 1. A string is valid UTF-8 with no escaped unpaired surrogate. Any other value is a member
-  of the wrong type. Nesting limits stay implementation-defined.
+  2^53 − 1. Any other value is a member of the wrong type. A string is valid UTF-8 with no escaped
+  unpaired surrogate, a rule that now holds for the whole body (see above). Nesting limits stay
+  implementation-defined.
 
 ### Required members and consistency of an identity answer
 
