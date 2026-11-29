@@ -22,20 +22,20 @@ const (
 
 // Sentinel errors returned by Store methods so HTTP handlers map them cleanly to SPEC.md §9.2 codes.
 var (
-	ErrAccountNotFound     = errors.New("account not found")
-	ErrAccountDestroyed    = errors.New("account destroyed")
-	ErrAddressTaken        = errors.New("address taken")
-	ErrRegistrationClosed  = errors.New("registration closed")
-	ErrInviteRequired      = errors.New("invite required")
-	ErrInviteInvalid       = errors.New("invite invalid")
-	ErrBlocked             = errors.New("blocked")
-	ErrMailboxFull         = errors.New("mailbox full")
-	ErrMailNotFound        = errors.New("mail not found")
-	ErrBurned              = errors.New("burned")
-	ErrNotAParty           = errors.New("not a party")
-	ErrReplacementLimit    = errors.New("replacement limit reached")
-	ErrMalformedObject     = errors.New("malformed object")
-	ErrAlreadyHeld         = errors.New("mail already held")
+	ErrAccountNotFound    = errors.New("account not found")
+	ErrAccountDestroyed   = errors.New("account destroyed")
+	ErrAddressTaken       = errors.New("address taken")
+	ErrRegistrationClosed = errors.New("registration closed")
+	ErrInviteRequired     = errors.New("invite required")
+	ErrInviteInvalid      = errors.New("invite invalid")
+	ErrBlocked            = errors.New("blocked")
+	ErrMailboxFull        = errors.New("mailbox full")
+	ErrMailNotFound       = errors.New("mail not found")
+	ErrBurned             = errors.New("burned")
+	ErrNotAParty          = errors.New("not a party")
+	ErrReplacementLimit   = errors.New("replacement limit reached")
+	ErrMalformedObject    = errors.New("malformed object")
+	ErrAlreadyHeld        = errors.New("mail already held")
 )
 
 // MailboxEntry is one mailbox list item stored for an account (SPEC.md §4.1.8, §9.5.8).
@@ -62,18 +62,18 @@ type AccountMail struct {
 
 // Account holds all persistent state for a local account.
 type Account struct {
-	Address              string                   `json:"address"`
-	IdentityKey          []byte                   `json:"identity_key,omitempty"`
-	RecoveryKey          []byte                   `json:"recovery_key,omitempty"`
-	Endorsement          []byte                   `json:"endorsement,omitempty"`
-	EndorsementNotBefore uint64                   `json:"endorsement_not_before,omitempty"`
-	Replacements         [][]byte                 `json:"replacements,omitempty"`
-	ReplacedKeys         [][]byte                 `json:"replaced_keys,omitempty"`
-	Destroyed            bool                     `json:"destroyed,omitempty"`
-	Blocks               map[string]struct{}      `json:"blocks,omitempty"`
-	Inbox                []*MailboxEntry          `json:"inbox,omitempty"`
-	Sent                 []*MailboxEntry          `json:"sent,omitempty"`
-	MailIndex            map[string]*AccountMail  `json:"mail_index,omitempty"`
+	Address              string                  `json:"address"`
+	IdentityKey          []byte                  `json:"identity_key,omitempty"`
+	RecoveryKey          []byte                  `json:"recovery_key,omitempty"`
+	Endorsement          []byte                  `json:"endorsement,omitempty"`
+	EndorsementNotBefore uint64                  `json:"endorsement_not_before,omitempty"`
+	Replacements         [][]byte                `json:"replacements,omitempty"`
+	ReplacedKeys         [][]byte                `json:"replaced_keys,omitempty"`
+	Destroyed            bool                    `json:"destroyed,omitempty"`
+	Blocks               map[string]struct{}     `json:"blocks,omitempty"`
+	Inbox                []*MailboxEntry         `json:"inbox,omitempty"`
+	Sent                 []*MailboxEntry         `json:"sent,omitempty"`
+	MailIndex            map[string]*AccountMail `json:"mail_index,omitempty"`
 }
 
 // Invite tracks an invite code and its remaining uses (SPEC.md §12.2).

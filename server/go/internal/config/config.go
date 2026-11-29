@@ -44,9 +44,9 @@ type Config struct {
 	Implementation      string         `json:"implementation,omitempty"`
 	DisableRateLimit    bool           `json:"disable_rate_limit,omitempty"`
 
-	reservedSet    map[string]struct{}
-	allowlistSet   map[string]struct{}
-	devAllowSet    map[string]struct{}
+	reservedSet  map[string]struct{}
+	allowlistSet map[string]struct{}
+	devAllowSet  map[string]struct{}
 }
 
 // LoadFile reads a JSON configuration file and validates all fields.

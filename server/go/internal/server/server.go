@@ -45,7 +45,13 @@ func New(cfg *config.Config, st *store.Store, logger *slog.Logger) *Server {
 		ipLimiter:  ratelimit.New(cfg.DisableRateLimit, 30, 120),
 		accLimiter: ratelimit.New(cfg.DisableRateLimit, 20, 80),
 		logger:     logger,
-		now:        func() uint64 { return uint64(time.Now().Unix()) },
+		now: func() uint64 {
+			t := time.Now().Unix()
+			if t < 0 {
+				return 0
+			}
+			return uint64(t)
+		},
 	}
 }
 
@@ -194,7 +200,7 @@ func (s *Server) dispatch(
 	hasQuery bool,
 ) string {
 	// Only GET mail defines query parameters (SPEC.md §9.1, §9.5.8).
-	if hasQuery && !(r.Method == http.MethodGet && len(segs) == 1 && segs[0] == "mail") {
+	if hasQuery && (r.Method != http.MethodGet || len(segs) != 1 || segs[0] != "mail") {
 		s.writeError(w, http.StatusBadRequest, "bad_request", "unexpected query parameters")
 		return "unmatched"
 	}
