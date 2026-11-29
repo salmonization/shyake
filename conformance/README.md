@@ -30,6 +30,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `randomart.json` | Appendix A | Randomart cells |
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor and the identity answer |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 
@@ -95,6 +96,13 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
 | `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2) |
 | `unknown_word`, `bad_checksum`, `word_count` | Recovery phrase errors |
+| `json_syntax` | A body that is not JSON (RFC 8259) |
+| `json_type` | A member of the wrong type, including an integer that is not digits only or is above 2^53 − 1, and a string that is not valid UTF-8 or holds an unpaired surrogate (§9.1) |
+| `json_duplicate_name` | A member name that appears twice in one object, compared after escapes (§9.1) |
+| `json_missing_member` | A REQUIRED member is missing. Names are case-sensitive |
+| `descriptor_value` | An Instance Descriptor value outside the rules of §4.1.10 |
+| `address_mismatch` | An identity answer for another address than the one asked for, or whose `instance.host` is not that address's host (§9.5.2) |
+| `length` | A binary value of the wrong length |
 
 Every invalid vector breaks exactly one rule, so an implementation that checks the rules in another
 order still gets the same reason.
@@ -111,6 +119,19 @@ Other failures:
 | `empty_passphrase` | An export passphrase that is empty |
 | `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding (§14.3 step 2) |
 | `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint or `new_identity_key`, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
+
+### JSON bodies
+
+`json_bodies.json` belongs to Object Conformance: it tests a parser, not a client's decisions. A
+body is given as `body`, a JSON string, or as `body_hex` when the bytes are not valid UTF-8. Each
+vector has one of the two.
+
+| List | Meaning |
+|---|---|
+| `descriptor_valid` | The body of `GET instance` parses to `descriptor`. `implementation` is `null` when the body has none |
+| `descriptor_invalid` | The body does not parse, for `reason` |
+| `identity_valid` | The body of `GET accounts/<asked_address>` parses to `identity`: keys by name, `endorsement` and `replacements` as decoded bytes |
+| `identity_invalid` | The body does not parse, for `reason` |
 
 ### Client Conformance files
 

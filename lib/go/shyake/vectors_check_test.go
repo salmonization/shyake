@@ -143,6 +143,7 @@ func TestConformance(t *testing.T) {
 	t.Run("pow", func(t *testing.T) { checkPow(t) })
 	t.Run("identity_change", func(t *testing.T) { checkIdentityChange(t, keys) })
 	t.Run("mail_verification", func(t *testing.T) { checkMailVerification(t, keys) })
+	t.Run("json_bodies", func(t *testing.T) { checkJSONBodies(t, keys) })
 }
 
 func checkPrimitives(t *testing.T) {
