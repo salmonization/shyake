@@ -96,7 +96,7 @@ func FollowIdentity(pinned Contact, fetched *Identity) (Contact, error) {
 }
 
 // replacementChain returns the chain from the pinned fingerprint, checked by
-// rules 1 to 5 of SPEC.md §8.4.
+// rules 1 to 6 of SPEC.md §8.4.
 func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStatement, error) {
 	list := fetched.Replacements
 	if len(list) > MaxStatements {
@@ -117,6 +117,9 @@ func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStateme
 		return nil, ErrChain
 	}
 	chain := list[start:]
+	if len(pinned.ReplacedKeys)+len(chain) > MaxReplaced {
+		return nil, ErrChain
+	}
 	seen := map[DSAPublicKey]bool{pinned.IdentityKey: true}
 	for _, k := range pinned.ReplacedKeys {
 		if seen[k] {

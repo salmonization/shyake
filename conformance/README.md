@@ -140,13 +140,15 @@ contact (`contact`, `sender_contact`, `contact_after`) has `address`, `identity_
 `recovery_key`, `replaced_keys` (oldest first), and `state` (`tofu` or `verified`), with keys named
 from `keys.json`. A fetched identity (`fetched`) has `identity_key`, `recovery_key`, and
 `replacements`, the encoded statements oldest first, as `GET accounts/<address>` returns them.
+`identity_change.json` also has `extra_keys`: ML-DSA-87 public keys with their seeds, which fill a
+contact's `replaced_keys` up to the limit of rule 6. They have no secret key.
 
 `identity_change.json`:
 
 | List | Meaning |
 |---|---|
 | `valid` | The client follows `fetched` from `contact` (§8.4) and stores `contact_after` |
-| `invalid` | The client reports `code` (`identity_changed`) and keeps `contact`. `reason` names the failed rule: `chain_invalid`, `signature_invalid`, or `list_too_long` |
+| `invalid` | The client reports `code` (`identity_changed`) and keeps `contact`. `reason` names the failed rule: `chain_invalid` (rules 1, 3 to 6, and the start of the chain), `signature_invalid` (rules 2 and 3), or `list_too_long` |
 
 `mail_verification.json`. Each vector gives `envelope`, `asked_mail_id` (or `null`),
 `own_address`, `own_kem_keys` (current and retired), `sender_contact` (the client's own identity

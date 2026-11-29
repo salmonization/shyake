@@ -1,6 +1,11 @@
 package shyake
 
-import "testing"
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"testing"
+)
 
 type clientContact struct {
 	Address      string   `json:"address"`
@@ -33,10 +38,17 @@ type identityChangeInvalid struct {
 	Reason      string          `json:"reason"`
 }
 
+type extraKey struct {
+	Name      string `json:"name"`
+	Seed      hexb   `json:"seed"`
+	PublicKey hexb   `json:"public_key"`
+}
+
 type identityChangeFile struct {
 	fileHeader
-	Valid   []identityChangeValid   `json:"valid"`
-	Invalid []identityChangeInvalid `json:"invalid"`
+	ExtraKeys []extraKey              `json:"extra_keys"`
+	Valid     []identityChangeValid   `json:"valid"`
+	Invalid   []identityChangeInvalid `json:"invalid"`
 }
 
 type mailCase struct {
@@ -76,7 +88,7 @@ func fetchedJSON(id, rec string, sts ...*ReplacementStatement) fetchedIdentity {
 
 func (g *gen) genIdentityChange() identityChangeFile {
 	f := identityChangeFile{fileHeader: header("identity_change", "SPEC.md §8.4, §19.2",
-		"Client Conformance. A client pinned contact and then fetched the identity fetched, with its replacements oldest first. Keys are names from keys.json. valid: the client accepts fetched and stores contact_after: the same state, and the replaced identity keys appended to replaced_keys oldest first. A fetched identity equal to the pinned one leaves the contact as it is. invalid: the client reports code (identity_changed, SPEC.md §17.1) and keeps contact. reason names the rule of §8.4 that fails: chain_invalid (no statement or more than one starts at the pinned fingerprint, an address, a link, an identity key that appears twice, or a last statement that does not introduce fetched), signature_invalid (rules 2 and 3), or list_too_long (more than 64 statements). Rule 4 counts identity keys: the pinned one, replaced_keys, and each new_identity_key.",
+		"Client Conformance. A client pinned contact and then fetched the identity fetched, with its replacements oldest first. Keys are names from keys.json, or from extra_keys: ML-DSA-87 public keys from KeyGen_internal(seed), used only as replaced keys. valid: the client accepts fetched and stores contact_after: the same state, and the replaced identity keys appended to replaced_keys oldest first. A fetched identity equal to the pinned one leaves the contact as it is. invalid: the client reports code (identity_changed, SPEC.md §17.1) and keeps contact. reason names the rule of §8.4 that fails: chain_invalid (no statement or more than one starts at the pinned fingerprint, an address, a link, an identity key that appears twice, or a last statement that does not introduce fetched), signature_invalid (rules 2 and 3), or list_too_long (more than 64 statements). Rule 6 is chain_invalid too: replaced_keys and the chain together number more than 64. Rule 4 counts identity keys: the pinned one, replaced_keys, and each new_identity_key.",
 		clientGenerated)}
 	const (
 		a, b, c       = "salmon_identity", "salmon_identity_2", "salmon_identity_3"
@@ -91,6 +103,15 @@ func (g *gen) genIdentityChange() identityChangeFile {
 	pinA := contactJSON(addrSalmon, a, ra, nil, "tofu")
 	pinB := contactJSON(addrSalmon, b, rb, []string{a}, "verified")
 
+	var fillers []string
+	for i := range MaxReplaced - 1 {
+		name := fmt.Sprintf("replaced_%02d", i+1)
+		seed := testSeed("identity_change "+name, DSASeedSize)
+		pub := SigningKeyFromSeed([DSASeedSize]byte(seed)).PublicKey()
+		f.ExtraKeys = append(f.ExtraKeys, extraKey{name, seed, pub[:]})
+		fillers = append(fillers, name)
+	}
+	withFillers := func(n int) clientContact { return contactJSON(addrSalmon, a, ra, slices.Clone(fillers[:n]), "tofu") }
 	valid := func(name, desc string, pinned clientContact, fetched fetchedIdentity, after clientContact) {
 		f.Valid = append(f.Valid, identityChangeValid{name, desc, pinned, fetched, after})
 	}
@@ -105,6 +126,8 @@ func (g *gen) genIdentityChange() identityChangeFile {
 	valid("earlier_foreign_statement_ignored", "The first statement is for another address and another identity. It comes before the chain, so it is ignored.",
 		pinB, fetchedJSON(c, rc, foreign, bc), contactJSON(addrSalmon, c, rc, []string{a, b}, "verified"))
 
+	valid("replaced_keys_64", "The contact holds 62 replaced keys, and the chain has 2 statements: replaced_keys reaches 64 (rule 6).",
+		withFillers(MaxReplaced-2), fetchedJSON(c, rc, ab, bc), contactJSON(addrSalmon, c, rc, append(slices.Clone(fillers[:MaxReplaced-2]), a, b), "tofu"))
 	invalid := func(name, desc string, pinned clientContact, fetched fetchedIdentity, reason string) {
 		f.Invalid = append(f.Invalid, identityChangeInvalid{name, desc, pinned, fetched, string(FailIdentityChanged), reason})
 	}
@@ -131,6 +154,8 @@ func (g *gen) genIdentityChange() identityChangeFile {
 		pinB, fetchedJSON(a, rc, g.statement(rb, addrSalmon, b, rb, a, rc, atC)), "chain_invalid")
 	invalid("last_not_fetched", "The chain ends at the second identity, and the fetched identity is the third (rule 5).",
 		pinA, fetchedJSON(c, rc, ab), "chain_invalid")
+	invalid("replaced_keys_65", "The contact holds 63 replaced keys, and the chain has 2 statements: replaced_keys would hold 65 (rule 6).",
+		withFillers(MaxReplaced-1), fetchedJSON(c, rc, ab, bc), "chain_invalid")
 	many := make([]*ReplacementStatement, 0, MaxStatements+1)
 	for range MaxStatements {
 		many = append(many, ab)
@@ -168,7 +193,7 @@ func (g *gen) mailEnvelope(name string, sp mailSpec) []byte {
 
 func (g *gen) genMailVerification() mailVerificationFile {
 	f := mailVerificationFile{fileHeader: header("mail_verification", "SPEC.md §8.2, §8.4, §17.1, §19.2",
-		"Client Conformance. A client with address own_address and the encryption keys own_kem_keys verifies envelope by the steps of SPEC.md §8.2. asked_mail_id is the Mail ID it asked for, or null. sender_contact is the pinned contact of the sender, or the client's own identity for sent mail. fetched, when not null, is the sender's identity fetched in step 4, which the client follows by §8.4. Keys are names from keys.json. valid: the mail verifies, sent says whether it opens the sender slot, content is the decrypted content, and contact_after is the contact to store. signed_by_replaced_key: the signature verifies only with a key in replaced_keys. The client reports that code and MAY show content with that mark. invalid: the client reports code and shows no content.",
+		"Client Conformance. A client with address own_address and the encryption keys own_kem_keys verifies envelope by the steps of SPEC.md §8.2. asked_mail_id is the Mail ID it asked for, or null. sender_contact is the pinned contact of the sender, or the client's own identity for sent mail. fetched, when not null, is the sender's identity fetched in step 4, which the client follows by §8.4. Keys are names from keys.json, or from extra_keys: ML-DSA-87 public keys from KeyGen_internal(seed), used only as replaced keys. valid: the mail verifies, sent says whether it opens the sender slot, content is the decrypted content, and contact_after is the contact to store. signed_by_replaced_key: the signature verifies only with a key in replaced_keys. The client reports that code and MAY show content with that mark. invalid: the client reports code and shows no content.",
 		clientGenerated)}
 	const own = addrSalmon
 	fw, fwOld, fwRec := "flat_white_identity", "flat_white_identity_old", "flat_white_recovery"
@@ -321,6 +346,7 @@ func chainReason(err error) string {
 func checkIdentityChange(t *testing.T, keys *vkeys) {
 	var f identityChangeFile
 	load(t, "identity_change.json", &f)
+	keys = keys.with(t, f.ExtraKeys)
 	for _, v := range f.Valid {
 		pinned := keys.contact(t, v.Contact)
 		got, err := FollowIdentity(pinned, keys.identity(t, v.Contact.Address, v.Fetched))
@@ -394,4 +420,17 @@ func checkMailVerification(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Code)
 		}
 	}
+}
+
+func (k *vkeys) with(t *testing.T, extra []extraKey) *vkeys {
+	t.Helper()
+	out := &vkeys{dsa: maps.Clone(k.dsa), kem: k.kem}
+	for _, e := range extra {
+		s := SigningKeyFromSeed([DSASeedSize]byte(e.Seed))
+		if pub := s.PublicKey(); string(pub[:]) != string(e.PublicKey) {
+			t.Fatalf("%s: key generation from seed differs", e.Name)
+		}
+		out.dsa[e.Name] = s
+	}
+	return out
 }
