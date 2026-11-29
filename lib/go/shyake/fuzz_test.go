@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -272,8 +273,16 @@ func FuzzParseJSON(f *testing.F) {
 			t.Fatalf("accepted %q", b)
 		}
 		var m map[string]json.RawMessage
-		if err := json.Unmarshal(b, &m); err != nil || len(m) != len(v.members) {
-			t.Fatalf("encoding/json reads %q differently: %v", b, err)
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatalf("encoding/json refuses %q: %v", b, err)
+		}
+		for name := range v.members {
+			if strings.HasPrefix(name, "\xff") {
+				return
+			}
+		}
+		if len(m) != len(v.members) {
+			t.Fatalf("encoding/json reads %d members of %q, not %d", len(m), b, len(v.members))
 		}
 	})
 }

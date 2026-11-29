@@ -60,6 +60,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §4.1.10, §9.5.1, §9.5.2 | `InstanceDescriptor`, `ParseInstanceDescriptor`, `Identity`, `ParseIdentity` |
 | §6.9 | `EncodePhrase`, `ParsePhrase`, `ParsePhraseAbbreviated` |
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
+| §9.1 | `ParseJSONObject`, `JSONObject`, `JSONError` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
 | §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
 | §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |
@@ -76,7 +77,9 @@ Keys: `SigningKey` (ML-DSA-87: `NewSigningKey`, `SigningKeyFromSeed`, `ParseSign
 Errors are values. Every strict decoding failure matches `ErrMalformed` and is a
 `*MalformedError` whose `Reason` is one of the names in `conformance/README.md`. Other failures
 are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`,
-`ErrChain`, and `ErrInvalid`.
+`ErrChain`, and `ErrInvalid`. A JSON body that breaks §9.1 is a `*JSONError`, which
+matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_request` and the second
+`malformed_object`.
 
 ## Design Notes
 
@@ -107,7 +110,10 @@ are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKe
   mail signed by a replaced key comes back together with a `signed_by_replaced_key` error, so a
   caller that only checks the error shows nothing.
 - **JSON.** Bodies are parsed by a small strict parser, not `encoding/json`, which matches member
-  names without regard to case and keeps the last of two equal names (SPEC.md §9.1).
+  names without regard to case and keeps the last of two equal names (SPEC.md §9.1). A string that
+  is not valid UTF-8 or holds an unpaired surrogate is kept as invalid, and reading it where a
+  string is expected is a wrong type. `ParseJSONObject` exports the same parser, so that a server reads
+  request bodies by the rules that the library uses for answers. It has no encoder.
 - **What the library does not do.** It does not read clocks, fetch identities, or decide trust.
   `ValidAt` takes the time as an argument. The caller runs the steps of Section 8.2 in order:
   `ReceiveMail`, then `Verify` on the result. The lower-level path is `ParseEnvelope`, `MailID`, the
