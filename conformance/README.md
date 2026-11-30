@@ -96,8 +96,8 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
 | `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2) |
 | `unknown_word`, `bad_checksum`, `word_count` | Recovery phrase errors |
-| `json_syntax` | A body that is not JSON (RFC 8259) |
-| `json_type` | A member of the wrong type, including an integer that is not digits only or is above 2^53 − 1, and a string that is not valid UTF-8 or holds an unpaired surrogate (§9.1) |
+| `json_syntax` | A body that is not JSON (RFC 8259), is not valid UTF-8, or has a string with an escaped unpaired surrogate. The last two hold for the whole body, member names and unknown members included (§9.1) |
+| `json_type` | A member of the wrong type, including an integer that is not digits only or is above 2^53 − 1 (§9.1). A number in an unknown member is checked only against the grammar of RFC 8259 |
 | `json_duplicate_name` | A member name that appears twice in one object, compared after escapes (§9.1) |
 | `json_missing_member` | A REQUIRED member is missing. Names are case-sensitive |
 | `descriptor_value` | An Instance Descriptor value outside the rules of §4.1.10 |
@@ -140,13 +140,15 @@ contact (`contact`, `sender_contact`, `contact_after`) has `address`, `identity_
 `recovery_key`, `replaced_keys` (oldest first), and `state` (`tofu` or `verified`), with keys named
 from `keys.json`. A fetched identity (`fetched`) has `identity_key`, `recovery_key`, and
 `replacements`, the encoded statements oldest first, as `GET accounts/<address>` returns them.
+`identity_change.json` also has `extra_keys`: ML-DSA-87 public keys with their seeds, which fill a
+contact's `replaced_keys` up to the limit of rule 6. They have no secret key.
 
 `identity_change.json`:
 
 | List | Meaning |
 |---|---|
 | `valid` | The client follows `fetched` from `contact` (§8.4) and stores `contact_after` |
-| `invalid` | The client reports `code` (`identity_changed`) and keeps `contact`. `reason` names the failed rule: `chain_invalid`, `signature_invalid`, or `list_too_long` |
+| `invalid` | The client reports `code` (`identity_changed`) and keeps `contact`. `reason` names the failed rule: `chain_invalid` (rules 1, 3 to 6, and the start of the chain), `signature_invalid` (rules 2 and 3), or `list_too_long` |
 
 `mail_verification.json`. Each vector gives `envelope`, `asked_mail_id` (or `null`),
 `own_address`, `own_kem_keys` (current and retired), `sender_contact` (the client's own identity

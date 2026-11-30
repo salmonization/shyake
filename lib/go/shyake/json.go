@@ -20,7 +20,6 @@ const (
 type jsonValue struct {
 	kind    jsonKind
 	text    string
-	invalid bool
 	array   []jsonValue
 	members map[string]jsonValue
 }
@@ -38,11 +37,13 @@ type jsonParser struct {
 }
 
 // parseJSONObject parses a JSON body by the rules of SPEC.md §9.1 and RFC
-// 8259: the top-level value is an object, and no object repeats a member
-// name. A string that is not valid UTF-8 or holds an escaped unpaired
-// surrogate is kept as invalid: SPEC.md §9.1 makes it a member of the wrong
-// type where a string is expected, and an unknown member is ignored.
+// 8259: the whole body is valid UTF-8, no string holds an escaped unpaired
+// surrogate, no object repeats a member name, and the top-level value is an
+// object. A number is checked only against the grammar of RFC 8259 §6.
 func parseJSONObject(b []byte) (jsonValue, error) {
+	if !utf8.Valid(b) {
+		return jsonValue{}, jsonError(ReasonJSONSyntax, "")
+	}
 	p := &jsonParser{b: b}
 	p.space()
 	v, err := p.value()
@@ -89,8 +90,8 @@ func (p *jsonParser) value() (jsonValue, error) {
 	case c == '[':
 		return p.array()
 	case c == '"':
-		s, ok, err := p.string()
-		return jsonValue{kind: jsonString, text: s, invalid: !ok}, err
+		s, err := p.string()
+		return jsonValue{kind: jsonString, text: s}, err
 	case c == 't' && p.literal("true"):
 		return jsonValue{kind: jsonBool, text: "true"}, nil
 	case c == 'f' && p.literal("false"):
@@ -129,15 +130,9 @@ func (p *jsonParser) object() (jsonValue, error) {
 		if p.i >= len(p.b) || p.b[p.i] != '"' {
 			return jsonValue{}, bad
 		}
-		start := p.i
-		name, ok, err := p.string()
+		name, err := p.string()
 		if err != nil {
 			return jsonValue{}, err
-		}
-		if !ok {
-			// 0xff never occurs in UTF-8, so an invalid name matches only
-			// the same literal.
-			name = "\xff" + string(p.b[start:p.i])
 		}
 		if _, dup := v.members[name]; dup {
 			return jsonValue{}, jsonError(ReasonJSONDuplicate, name)
@@ -271,24 +266,23 @@ func (p *jsonParser) hex4() (rune, bool) {
 	return r, true
 }
 
-// string reads a JSON string. ok is false for a string that is not valid
-// UTF-8 or holds an escaped unpaired surrogate (SPEC.md §9.1).
-func (p *jsonParser) string() (string, bool, error) {
+// string reads a JSON string. It refuses an escaped unpaired surrogate,
+// which names no Unicode scalar value (SPEC.md §9.1, RFC 8259 §8.2).
+func (p *jsonParser) string() (string, error) {
 	bad := jsonError(ReasonJSONSyntax, "")
 	p.i++
 	var out []byte
-	valid := true
 	for {
 		if p.i >= len(p.b) {
-			return "", false, bad
+			return "", bad
 		}
 		c := p.b[p.i]
 		switch {
 		case c == '"':
 			p.i++
-			return string(out), valid && utf8.Valid(out), nil
+			return string(out), nil
 		case c < 0x20:
-			return "", false, bad
+			return "", bad
 		case c != '\\':
 			out = append(out, c)
 			p.i++
@@ -296,7 +290,7 @@ func (p *jsonParser) string() (string, bool, error) {
 		}
 		p.i++
 		if p.i >= len(p.b) {
-			return "", false, bad
+			return "", bad
 		}
 		e := p.b[p.i]
 		p.i++
@@ -316,17 +310,16 @@ func (p *jsonParser) string() (string, bool, error) {
 		case 'u':
 			r, ok := p.hex4()
 			if !ok {
-				return "", false, bad
+				return "", bad
 			}
 			if utf16.IsSurrogate(r) {
 				if r, ok = p.lowSurrogate(r); !ok {
-					valid = false
-					continue
+					return "", bad
 				}
 			}
 			out = utf8.AppendRune(out, r)
 		default:
-			return "", false, bad
+			return "", bad
 		}
 	}
 }
@@ -334,14 +327,11 @@ func (p *jsonParser) string() (string, bool, error) {
 // lowSurrogate completes a high surrogate with the escape that follows it.
 // It reports false for an unpaired surrogate.
 func (p *jsonParser) lowSurrogate(hi rune) (rune, bool) {
-	if hi >= 0xdc00 || len(p.b)-p.i < 6 || p.b[p.i] != '\\' || p.b[p.i+1] != 'u' {
+	if hi >= 0xdc00 || !p.literal(`\u`) {
 		return 0, false
 	}
-	save := p.i
-	p.i += 2
 	lo, ok := p.hex4()
 	if !ok || lo < 0xdc00 || lo > 0xdfff {
-		p.i = save
 		return 0, false
 	}
 	return utf16.DecodeRune(hi, lo), true
@@ -365,9 +355,6 @@ func (v jsonValue) requireKind(name string, k jsonKind) (jsonValue, error) {
 
 func (v jsonValue) str(name string) (string, error) {
 	m, err := v.requireKind(name, jsonString)
-	if err == nil && m.invalid {
-		return "", jsonError(ReasonJSONType, name)
-	}
 	return m.text, err
 }
 
@@ -419,12 +406,15 @@ func (v jsonValue) dsaKey(name string) (DSAPublicKey, error) {
 	return k, nil
 }
 
-// JSONObject is a JSON body parsed by the rules of SPEC.md §9.1. Its methods
-// read members by exact name. Members it is not asked for are ignored.
+// JSONObject is a request body of SPEC.md §9.5, parsed by the rules of
+// SPEC.md §9.1. Its methods read string, integer, and base64url members by
+// exact name, which is what those bodies hold. It has no reader for arrays
+// or nested objects. Members it is not asked for are ignored.
 type JSONObject struct{ v jsonValue }
 
-// ParseJSONObject parses a request or response body (SPEC.md §9.1). Every
-// failure, here and in the methods of JSONObject, is a *JSONError.
+// ParseJSONObject parses a request body of SPEC.md §9.5 by the rules of
+// SPEC.md §9.1. Every failure, here and in the methods of JSONObject, is a
+// *JSONError.
 func ParseJSONObject(b []byte) (*JSONObject, error) {
 	v, err := parseJSONObject(b)
 	if err != nil {

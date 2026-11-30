@@ -79,7 +79,7 @@ func strp(s string) *string { return &s }
 
 func (g *gen) genJSONBodies() jsonBodiesFile {
 	f := jsonBodiesFile{fileHeader: header("json_bodies", "SPEC.md §4.1.10, §9.1, §9.5.1, §9.5.2",
-		"JSON bodies. The body is body, a string, or body_hex when it is not valid UTF-8. descriptor_valid: the body of GET instance parses to descriptor (implementation null when absent). descriptor_invalid and identity_invalid: parsing fails for reason. identity_valid: the body of GET accounts/<asked_address> parses to identity. Keys are names from keys.json, and endorsement and replacements are the decoded bytes. Reasons: json_syntax (not JSON), json_type (a member of the wrong type, which includes an integer with a sign, fraction, or exponent or above 2^53 - 1, and a string that is not valid UTF-8 or holds an unpaired surrogate), json_duplicate_name, json_missing_member, descriptor_value (a value outside §4.1.10), address_mismatch, and the decoding reasons of the other files.",
+		"JSON bodies. The body is body, a string, or body_hex when it is not valid UTF-8. descriptor_valid: the body of GET instance parses to descriptor (implementation null when absent). descriptor_invalid and identity_invalid: parsing fails for reason. identity_valid: the body of GET accounts/<asked_address> parses to identity. Keys are names from keys.json, and endorsement and replacements are the decoded bytes. Reasons: json_syntax (not JSON, not valid UTF-8, or a string anywhere with an escaped unpaired surrogate), json_type (a member of the wrong type, which includes an integer with a sign, fraction, or exponent or above 2^53 - 1), json_duplicate_name, json_missing_member, descriptor_value (a value outside §4.1.10), address_mismatch, and the decoding reasons of the other files.",
 		"Written by hand from SPEC.md §4.1.10, §9.1, and §9.5.2. The expected values are literal in the generator, not parsed by it.")}
 
 	const base = `{"protocol": 1, "host": "eee.coffee", "registration": "invite", "federation": "open", "max_envelope_size": 262144, "pow_bits": 22, "implementation": "shyake-server-go v1.0.0"}`
@@ -99,6 +99,8 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	dv("no_implementation", "implementation is OPTIONAL.", r(`, "implementation": "shyake-server-go v1.0.0"`, ``), noImpl)
 	dv("unknown_members", "Unknown members are ignored, whatever they hold: a fraction, a negative number, an exponent, nesting, true, false, null, and a name that differs from protocol only in case.",
 		r(`"protocol": 1,`, `"protocol": 1, "Protocol": "two", "extra": {"f": 2.5e-3, "n": -7, "e": 1E+3, "deep": [[{"a": null}], true, false, "x"]},`), baseFields)
+	dv("unknown_large_numbers", "Unknown members hold 1E+400, -1E-400, and an integer of 400 digits. Their size is not looked at (§9.1).",
+		r(`"protocol": 1,`, `"protocol": 1, "big": 1E+400, "tiny": -1E-400, "long": `+strings.Repeat("9", 400)+`,`), baseFields)
 	pair := baseFields
 	pair.Implementation = strp("café ☕ 😀 �")
 	dv("escapes", "The implementation string uses \\u escapes: é, ☕, a surrogate pair for U+1F600, and an escaped U+FFFD.",
@@ -133,12 +135,16 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	di("duplicate_unknown", "An unknown member twice is a repeated name too.", r(`"protocol": 1,`, `"protocol": 1, "x": 1, "x": 1,`), ReasonJSONDuplicate)
 	di("name_case", "Pow_Bits is not pow_bits, so pow_bits is missing.", r(`"pow_bits"`, `"Pow_Bits"`), ReasonJSONMissing)
 	di("missing_federation", "federation is REQUIRED.", r(`"federation": "open", `, ``), ReasonJSONMissing)
-	di("invalid_utf8", "implementation holds the byte 0xff.", r(`v1.0.0`, "v1\xff"), ReasonJSONType)
-	di("overlong_utf8", "implementation holds C0 AF, an overlong encoding of /.", r(`v1.0.0`, "v1\xc0\xaf"), ReasonJSONType)
-	di("lone_high_surrogate", `implementation holds \ud800 alone.`, r(`v1.0.0`, `\ud800`), ReasonJSONType)
-	di("lone_low_surrogate", `implementation holds \udc00 alone.`, r(`v1.0.0`, `\udc00`), ReasonJSONType)
-	di("high_surrogate_then_letter", `implementation holds \ud83d followed by x.`, r(`v1.0.0`, `\ud83dx`), ReasonJSONType)
-	di("surrogates_reversed", `implementation holds \ude00\ud83d: low before high.`, r(`v1.0.0`, `\ude00\ud83d`), ReasonJSONType)
+	di("invalid_utf8", "implementation holds the byte 0xff.", r(`v1.0.0`, "v1\xff"), ReasonJSONSyntax)
+	di("overlong_utf8", "implementation holds C0 AF, an overlong encoding of /.", r(`v1.0.0`, "v1\xc0\xaf"), ReasonJSONSyntax)
+	di("lone_high_surrogate", `implementation holds \ud800 alone.`, r(`v1.0.0`, `\ud800`), ReasonJSONSyntax)
+	di("lone_low_surrogate", `implementation holds \udc00 alone.`, r(`v1.0.0`, `\udc00`), ReasonJSONSyntax)
+	di("high_surrogate_then_letter", `implementation holds \ud83d followed by x.`, r(`v1.0.0`, `\ud83dx`), ReasonJSONSyntax)
+	di("surrogates_reversed", `implementation holds \ude00\ud83d: low before high.`, r(`v1.0.0`, `\ude00\ud83d`), ReasonJSONSyntax)
+	di("unknown_invalid_utf8", "An unknown member holds the byte 0xff. The UTF-8 rule holds for the whole body.", r(`"protocol": 1,`, "\"protocol\": 1, \"x\": \"\xff\","), ReasonJSONSyntax)
+	di("unknown_lone_surrogate", `An unknown member holds \ud800 alone.`, r(`"protocol": 1,`, `"protocol": 1, "x": "\ud800",`), ReasonJSONSyntax)
+	di("name_lone_surrogate", `A member name holds \udc00 alone.`, r(`"protocol": 1,`, `"protocol": 1, "\udc00": 1,`), ReasonJSONSyntax)
+	di("nested_lone_surrogate", `An object nested in an unknown member holds \ud83d alone.`, r(`"protocol": 1,`, `"protocol": 1, "x": {"y": [{"z": "\ud83d"}]},`), ReasonJSONSyntax)
 	di("protocol_2", "protocol 2.", r(`"protocol": 1`, `"protocol": 2`), ReasonDescriptorValue)
 	di("registration_unknown", "registration Invite: values are case-sensitive.", r(`"invite"`, `"Invite"`), ReasonDescriptorValue)
 	di("federation_unknown", "federation allow.", r(`"federation": "open"`, `"federation": "allow"`), ReasonDescriptorValue)
@@ -185,7 +191,7 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	ii("replacement_number", "An entry of replacements is a number.", ir(`["`+sb+`"]`, `[1]`), ReasonJSONType)
 	ii("endorsement_number", "endorsement is a number.", ir(`"`+eb+`"`, `1`), ReasonJSONType)
 	ii("instance_string", "instance is a string.", ir(base, `"eee.coffee"`), ReasonJSONType)
-	ii("identity_key_lone_surrogate", "identity_key holds an unpaired surrogate.", ir(ik, `\ud800`+ik[1:]), ReasonJSONType)
+	ii("identity_key_lone_surrogate", "identity_key holds an unpaired surrogate.", ir(ik, `\ud800`+ik[1:]), ReasonJSONSyntax)
 	ii("duplicate_identity_key", "identity_key twice.", ir(`"address":`, `"identity_key": "`+ik+`", "address":`), ReasonJSONDuplicate)
 	ii("identity_key_padding", "identity_key with base64 padding.", ir(ik, ik+"="), ReasonTextForm)
 	ii("identity_key_short", "identity_key of 30 bytes.", ir(ik, ik[:40]), ReasonLength)
