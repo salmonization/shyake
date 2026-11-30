@@ -22,11 +22,13 @@ go test -race -count=1 ./...
 
 golangci-lint must be v2.15.0 or later, built with Go 1.26 or later.
 
-Fuzz the request handling (target, routing, query, headers, and bodies) and the decimal parser:
+Fuzz the request handling (target, routing, query, headers, and bodies), the decimal parser, and
+the decoder of instance data exports:
 
 ```bash
 go test ./internal/server -run '^$' -fuzz '^FuzzServe$' -fuzztime 60s
 go test ./internal/server -run '^$' -fuzz '^FuzzParseDecimal$' -fuzztime 60s
+go test ./internal/export -run '^$' -fuzz '^FuzzDecode$' -fuzztime 60s
 ```
 
 ## Conformance Suite
@@ -123,6 +125,66 @@ Without a proxy, set `tls_cert`, `tls_key`, and `listen` (for example `0.0.0.0:4
 Back up `data_dir/shyake.db` while the server is stopped, or copy it with a tool that reads bbolt
 files in a read transaction.
 
+The state file never gets smaller by itself. bbolt reuses the pages that deleted data frees, but
+it does not return them to the file system. After many burns or destroyed accounts, stop the
+server and compact the file with the `bbolt` tool (`go install go.etcd.io/bbolt/cmd/bbolt@v1.4.3`):
+
+```bash
+bbolt compact -o /var/lib/shyake/shyake.db.new /var/lib/shyake/shyake.db
+```
+
+```bash
+mv /var/lib/shyake/shyake.db.new /var/lib/shyake/shyake.db
+```
+
+Then start the server again.
+
+## Instance Data Export (SPEC.md §16.3)
+
+An instance data export moves the whole instance to another machine, or to another implementation
+that serves the same host. It holds the accounts, destroyed addresses, envelopes, mailbox entries,
+blocks, and burn records. It holds no secret key, but it shows who wrote to whom and when, and
+every block. Protect it as well as the state file. The file is written with mode 0600.
+
+It does not hold the configuration, invite codes, reserved local parts, or rate limit state. Copy
+the configuration to the new instance yourself, and keep the same `host`.
+
+Stop the server, then export. The state file admits one process at a time, so the command fails
+after 5 seconds while the server runs.
+
+```bash
+shyake-server export -config /etc/shyake/config.json -out /var/backups/shyake.shyi
+```
+
+The export is read in one read transaction. It is written to a temporary file in the same
+directory, which is renamed to the name you gave once it is complete.
+
+On the new machine, with a `data_dir` that holds no state yet:
+
+```bash
+shyake-server import -config /etc/shyake/config.json -in /var/backups/shyake.shyi
+```
+
+Then start the server as usual. The import:
+
+- Refuses storage that already holds state: accounts, mail, blocks, burn records, or invite uses.
+- Runs every check of SPEC.md §16.3 and refuses the whole export when one fails. It runs in one
+  write transaction, so after a failure the storage is still empty, and the error names the check.
+- Stores every envelope and entry, even above `max_envelope_size` or `max_mailbox_bytes`. Those
+  limits apply to new mail.
+- Keeps destroyed addresses reserved, and keeps burn records as SPEC.md §11.3 says, counted from
+  their `burned_at`.
+- Picks a new random value for cursors, so that `GET mail` answers `400 bad_request` to a cursor
+  from before the move. Clients then list from the oldest entry again.
+
+A record body can be at most 8 MiB. The largest record that SPEC.md allows, an account with 64
+statements, is below 1 MiB.
+
+Both commands exit with 0 on success and with 1 when they fail. Under the suite contract
+(`conformance/suite/README.md`), the server runs the action that `SHYAKE_SUITE_ACTION` names
+(`export` or `import`) on the file that `SHYAKE_SUITE_EXPORT` names, with the configuration of
+`SHYAKE_SUITE_CONFIG`, then exits.
+
 ## Operator Policy (SPEC.md §16.2)
 
 - **`pow_bits` and `max_envelope_size`:** the configured values, 22 and 262144 by default. Both are
@@ -148,12 +210,19 @@ files in a read transaction.
   relay to the other party's host has not succeeded is kept for 7 days (SPEC.md §11.3). Expired
   records are removed every 10 minutes. A destroyed account keeps only a marker that reserves its
   address, forever.
-- **Logging:** JSON lines on standard error, through `log/slog`. One line per request: the route
-  pattern (for example `GET accounts/{address}`), the status, and the time taken in milliseconds.
-  One line at start (version, host, listen address, whether TLS is on) and one at stop. Internal
-  failures log the route and the error. Nothing logs request bodies, paths, query parameters,
-  addresses, keys, or client network addresses. The `net/http` server's own error log is discarded,
-  because it prints client network addresses.
+- **Logging (SPEC.md §13.4):** JSON lines on standard error, through `log/slog`. The server logs:
+  - One line per request: the route pattern (for example `GET mail/{mail_id}`), the status, and
+    the time taken in milliseconds.
+  - One line at start (version, host, listen address, whether TLS is on) and one at stop.
+  - For an internal failure, the route pattern and the error.
+  - For a housekeeping failure, the error.
+
+  `export` and `import` log one line when they finish, or the error when they fail.
+
+  Nothing logs request bodies, request targets, query parameters, addresses, Mail IDs, keys, or
+  client network addresses. The `net/http` server's own error log is discarded, because it prints
+  client network addresses. The rate limits hold addresses and client network addresses in memory
+  only.
 - **Lost recovery phrase:** the instance offers no recovery. An account whose recovery phrase is
   lost keeps working with its identity key, but it cannot replace its identity or be destroyed.
 
@@ -184,7 +253,9 @@ Packages:
 - `internal/config`: the configuration file and its checks.
 - `internal/server`: the HTTP API. It checks the raw request target, then routes. It does not use
   `http.ServeMux`, which cleans paths and redirects before a handler could check them.
-- `internal/store`: all persistent state, in one bbolt file.
+- `internal/store`: all persistent state, in one bbolt file, and the export and import of it.
+- `internal/export`: the encoding of the instance data export, and the import checks that one
+  record can show on its own.
 - `internal/fed`: outbound requests.
 
 Storage: [bbolt](https://github.com/etcd-io/bbolt) (`go.etcd.io/bbolt`), a pure-Go embedded
@@ -201,6 +272,10 @@ recipient has not blocked the sender, and the mailbox has space. Two requests th
 see each other's writes in some order and never interleave. Signatures, proofs of work, and
 outbound requests run outside transactions, so they never hold the write lock. Reads use
 concurrent read transactions.
+
+Cursors: a cursor is a random value of the state file and a position in the account's mailbox.
+The random value is chosen when the state file is created and again at each import. A cursor with
+another value answers `400 bad_request` (SPEC.md §9.5.8).
 
 Long polling: `GET mail` with `wait` takes the account's notification channel, reads the mailbox,
 and, when the list is empty, waits on that channel, the `wait` timer, or the end of the request.

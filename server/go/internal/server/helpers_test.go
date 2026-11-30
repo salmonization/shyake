@@ -23,6 +23,7 @@ import (
 type testInstance struct {
 	host string
 	srv  *Server
+	st   *store.Store
 	ts   *httptest.Server
 }
 
@@ -66,7 +67,7 @@ func newInstance(t testing.TB, edit func(*config.Config)) *testInstance {
 		ts.Close()
 		_ = st.Close()
 	})
-	return &testInstance{host: host, srv: srv, ts: ts}
+	return &testInstance{host: cfg.Host, srv: srv, st: st, ts: ts}
 }
 
 type account struct {
@@ -136,6 +137,7 @@ func (in *testInstance) do(
 		t.Error(err)
 		return &answer{}
 	}
+	req.Host = in.host
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

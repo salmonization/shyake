@@ -109,7 +109,7 @@ func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
 	}
 	if err := putJSON(
 		tx.Bucket(bucketEntries), key(addr, folderByte(folder), u64(a.Seq)),
-		&entry{e.ID, h.ReceivedAt},
+		&entry{e.ID, now},
 	); err != nil {
 		return err
 	}

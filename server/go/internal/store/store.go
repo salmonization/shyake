@@ -71,19 +71,18 @@ func Open(dir, host string) (*Store, error) {
 	}
 	s := &Store{db: db, host: host}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, b := range [][]byte{
-			bucketAccounts, bucketBlocks, bucketBurns, bucketEntries,
-			bucketEnvelopes, bucketHeld, bucketInvites, bucketMail, bucketMeta,
-		} {
+		for _, b := range append(dataBuckets, bucketMeta) {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
 		}
 		s.cursorKey = bytes.Clone(tx.Bucket(bucketMeta).Get(cursorKeyName))
-		if s.cursorKey == nil {
-			return s.newCursorKey(tx)
+		if s.cursorKey != nil {
+			return nil
 		}
-		return nil
+		var err error
+		s.cursorKey, err = putCursorKey(tx)
+		return err
 	})
 	if err != nil {
 		_ = db.Close()
@@ -92,16 +91,13 @@ func Open(dir, host string) (*Store, error) {
 	return s, nil
 }
 
-func (s *Store) newCursorKey(tx *bolt.Tx) error {
+// putCursorKey stores a new random value for cursors.
+func putCursorKey(tx *bolt.Tx) ([]byte, error) {
 	k := make([]byte, cursorKeySize)
 	if _, err := rand.Read(k); err != nil {
-		return err
+		return nil, err
 	}
-	if err := tx.Bucket(bucketMeta).Put(cursorKeyName, k); err != nil {
-		return err
-	}
-	s.cursorKey = k
-	return nil
+	return k, tx.Bucket(bucketMeta).Put(cursorKeyName, k)
 }
 
 // CursorKey returns the random value that the instance's cursors hold
