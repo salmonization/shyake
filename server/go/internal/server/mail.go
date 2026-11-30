@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,7 +100,7 @@ type listEntry struct {
 
 // listParams reads the query of GET mail (SPEC.md §9.5.8).
 func listParams(
-	query map[string]string,
+	query map[string]string, cursorKey []byte,
 ) (folder string, after uint64, hasAfter bool, limit, wait int, err error) {
 	folder = query["folder"]
 	if folder != store.FolderInbox && folder != store.FolderSent {
@@ -121,12 +122,28 @@ func listParams(
 		wait = int(n)
 	}
 	if v, found := query["after"]; found {
-		if after, hasAfter = parseDecimal(v); !hasAfter {
+		if after, hasAfter = parseCursor(v, cursorKey); !hasAfter {
 			return "", 0, false, 0, 0,
 				badRequest("after is not a cursor of this instance.")
 		}
 	}
 	return folder, after, hasAfter, limit, wait, nil
+}
+
+// makeCursor encodes a position as the store's random value and the position
+// (SPEC.md §9.5.8). Both parts use only characters that a cursor may hold.
+func makeCursor(key []byte, pos uint64) string {
+	return shyake.EncodeBase64(key) + "." + strconv.FormatUint(pos, 10)
+}
+
+// parseCursor reads a cursor of makeCursor. It refuses a cursor with another
+// random value, such as one from before an import (SPEC.md §9.5.8, §16.3).
+func parseCursor(c string, key []byte) (uint64, bool) {
+	k, pos, found := strings.Cut(c, ".")
+	if !found || k != shyake.EncodeBase64(key) {
+		return 0, false
+	}
+	return parseDecimal(pos)
 }
 
 // list is GET mail. With wait, it holds the request open until a new entry
@@ -136,7 +153,7 @@ func (s *Server) list(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	folder, after, hasAfter, limit, wait, err := listParams(q.query)
+	folder, after, hasAfter, limit, wait, err := listParams(q.query, s.st.CursorKey())
 	if err != nil {
 		return nil, err
 	}
@@ -150,22 +167,22 @@ func (s *Server) list(q *request) (*reply, error) {
 			return nil, storeError(err)
 		}
 		if len(entries) > 0 || wait == 0 {
-			return ok(makeList(entries, cursor))
+			return ok(s.makeList(entries, cursor))
 		}
 		select {
 		case <-changed:
 		case <-deadline.C:
 			wait = 0
 		case <-q.r.Context().Done():
-			return ok(makeList(entries, cursor))
+			return ok(s.makeList(entries, cursor))
 		}
 	}
 }
 
-func makeList(entries []store.Entry, cursor uint64) listAnswer {
+func (s *Server) makeList(entries []store.Entry, cursor uint64) listAnswer {
 	ans := listAnswer{
 		Entries: make([]listEntry, 0, len(entries)),
-		Cursor:  strconv.FormatUint(cursor, 10),
+		Cursor:  makeCursor(s.st.CursorKey(), cursor),
 	}
 	for _, e := range entries {
 		ans.Entries = append(ans.Entries, listEntry{

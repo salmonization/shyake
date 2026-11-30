@@ -7,6 +7,7 @@ package store
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -43,12 +44,20 @@ var (
 	bucketHeld      = []byte("held")
 	bucketInvites   = []byte("invites")
 	bucketMail      = []byte("mail")
+	bucketMeta      = []byte("meta")
 )
+
+// cursorKeyName names the random value that every cursor holds (SPEC.md
+// §9.5.8). A new value makes every earlier cursor invalid.
+var cursorKeyName = []byte("cursor_key")
+
+const cursorKeySize = 16
 
 // Store is an open state file.
 type Store struct {
-	db   *bolt.DB
-	host string
+	db        *bolt.DB
+	host      string
+	cursorKey []byte
 }
 
 // Open opens or creates the state file in dir. host is the instance's
@@ -60,14 +69,19 @@ func Open(dir, host string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	s := &Store{db: db, host: host}
 	err = db.Update(func(tx *bolt.Tx) error {
 		for _, b := range [][]byte{
 			bucketAccounts, bucketBlocks, bucketBurns, bucketEntries,
-			bucketEnvelopes, bucketHeld, bucketInvites, bucketMail,
+			bucketEnvelopes, bucketHeld, bucketInvites, bucketMail, bucketMeta,
 		} {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
+		}
+		s.cursorKey = bytes.Clone(tx.Bucket(bucketMeta).Get(cursorKeyName))
+		if s.cursorKey == nil {
+			return s.newCursorKey(tx)
 		}
 		return nil
 	})
@@ -75,8 +89,24 @@ func Open(dir, host string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, host: host}, nil
+	return s, nil
 }
+
+func (s *Store) newCursorKey(tx *bolt.Tx) error {
+	k := make([]byte, cursorKeySize)
+	if _, err := rand.Read(k); err != nil {
+		return err
+	}
+	if err := tx.Bucket(bucketMeta).Put(cursorKeyName, k); err != nil {
+		return err
+	}
+	s.cursorKey = k
+	return nil
+}
+
+// CursorKey returns the random value that the instance's cursors hold
+// (SPEC.md §9.5.8). Import replaces it.
+func (s *Store) CursorKey() []byte { return s.cursorKey }
 
 // Close closes the state file.
 func (s *Store) Close() error { return s.db.Close() }
