@@ -16,9 +16,12 @@ linters:
           files:
             - "**/lib/go/**"
             - "!$test"
+          list-mode: lax
+          allow:
+            - net/netip
           deny:
             - pkg: net
-              desc: "libraries do no I/O (AGENTS.md, Architecture Rules)"
+              desc: "libraries do no I/O (AGENTS.md, Architecture Rules). net/netip is allowed: it only computes"
             - pkg: os
               desc: "libraries do no I/O (AGENTS.md, Architecture Rules)"
             - pkg: io/fs

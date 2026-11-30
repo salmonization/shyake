@@ -62,6 +62,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
 | §9.1 | `ParseJSONObject`, `JSONObject` (with `DSAPublicKey`), `JSONError` |
 | §9.2 | `IsErrorCode`, `ErrorStatus`, `ErrorCodes` |
+| §10.5 | `ReservedAddr` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
 | §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
 | §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |
@@ -115,6 +116,10 @@ matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_req
   not valid UTF-8, or has an unpaired surrogate in any string, is refused as a whole. `ParseJSONObject` exports the same parser, so that a server reads
   the request bodies of §9.5 by the rules that the library uses for answers. It reads strings,
   integers, and base64url values, not arrays or nested objects, and has no encoder.
+- **Reserved addresses.** `ReservedAddr` answers for one `netip.Addr` that the caller resolved.
+  The library does not resolve hosts or connect. `net/netip` is the one `net` package it may
+  import: it only computes. The depguard rule in `.golangci.yml` denies `net` and every other
+  package under it.
 - **What the library does not do.** It does not read clocks, fetch identities, or decide trust.
   `ValidAt` takes the time as an argument. The caller runs the steps of Section 8.2 in order:
   `ReceiveMail`, then `Verify` on the result. The lower-level path is `ParseEnvelope`, `MailID`, the

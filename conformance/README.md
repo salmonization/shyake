@@ -5,6 +5,8 @@ verification part of the `Client Conformance` profile (§19.2). Every library pa
 changes only when SPEC.md changes.
 
 The instance and federation profiles (§19.3, §19.4) are black-box suites in `suite/`.
+`reserved_addresses.json` is the exception: it is the shared vector file of §19.3 for reserved
+addresses, and every instance implementation checks its own rule against it.
 
 ## Files
 
@@ -33,6 +35,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor and the identity answer |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
+| `reserved_addresses.json` | §10.5 | Instance Conformance: which IPv4 and IPv6 addresses an instance refuses to connect to |
 
 ## Format
 
@@ -161,6 +164,26 @@ for sent mail), and `fetched`: the sender's identity if the client fetched it in
 | `invalid` | The client reports `code`, a code of §17.1, and shows nothing of the mail |
 
 Both files keep to one broken rule per invalid vector, as above.
+
+### Reserved addresses
+
+`reserved_addresses.json` belongs to Instance Conformance (§19.3): it is the shared vector file
+that §19.3 names for the outbound rule of §10.5. Every instance implementation, in any language,
+checks its reserved address rule against it. Its one list, `addresses`, has no `name` field: each
+`address` is unique and serves as the name.
+
+| Field | Meaning |
+|---|---|
+| `address` | An IPv4 or IPv6 address in its canonical text form, RFC 5952 for IPv6 |
+| `reserved` | Whether §10.5 reserves it |
+| `block` | The block of the §10.5 table that holds it, `outside 2000::/3` for an IPv6 address outside `2000::/3`, or `""` when `reserved` is `false` |
+
+An IPv4-mapped address (`::ffff:0:0/96`) gets the block of the IPv4 address it holds. Every block
+of the table has its first, middle, and last address, and the addresses just before and just after
+it. The other vectors cover the edges of `2000::/3`, NAT64, unique local, link-local, multicast,
+loopback, unspecified, `5f00::/16`, IPv4-mapped and IPv4-compatible addresses, and public
+addresses. The expected values are written by hand from the table, not computed by an
+implementation.
 
 ### Size
 
