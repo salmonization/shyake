@@ -7,6 +7,7 @@ linters:
     - forbidigo
     - godox
     - gosec
+    - lll
     - nolintlint
   settings:
     depguard:
@@ -39,6 +40,9 @@ linters:
         - FIXME
         - HACK
         - XXX
+    lll:
+      line-length: 100
+      tab-width: 8
     nolintlint:
       require-explanation: true
       require-specific: true
