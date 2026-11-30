@@ -22,6 +22,73 @@ None yet.
 
 ## Resolved
 
+### The address rule of check 2 and the identity proxy
+
+- Section: SPEC.md §9.3 check 2, §9.5.2
+- Found by: server/go, request authentication
+- Resolution: the rule holds only for the endpoints that act on the account in their path,
+  §9.5.4 to §9.5.6. A proxied `GET accounts/<address>` is signed by a local account whose address
+  is never the one in the path.
+
+### No error code for an internal failure
+
+- Section: SPEC.md §9.2, §17.2
+- Found by: server/go, storage errors
+- Resolution: `500 internal_error`, transient in §17.2.
+
+### Invalid base64url and wrong lengths in a body member
+
+- Section: SPEC.md §6.2, §9.1, §9.2
+- Found by: server/go, request bodies
+- Resolution: a text form that does not decode, or a key of the wrong length, is a member of the
+  wrong type (`400 bad_request`), as lib/go reads it. `malformed_object` is for a binary object
+  that decodes from its text form and then fails its own rules.
+
+### Time checks on the endorsement of a replacement
+
+- Section: SPEC.md §9.5.5, §9.5.4
+- Found by: server/go, identity replacement
+- Resolution: the endorsement of a replacement passes the time checks of §9.5.4
+  (`401 time_out_of_window`), as it does at registration. An account never publishes an
+  endorsement that no sender can use.
+
+### A sender or actor host that Section 10.5 refuses
+
+- Section: SPEC.md §10.4 step 8, §11.2 step 4, §10.5
+- Found by: server/go, inbound relay
+- Resolution: `403 federation_refused`, without a connection, as §10.5 says for every refused
+  host. The refusal is permanent, so the relaying client does not retry it as it would a `5xx`.
+
+### Relaying a burn to a host that the policy does not allow
+
+- Section: SPEC.md §11.1 step 6, §12.3
+- Found by: server/go, burn
+- Resolution: the relay has failed, and the instance does not connect. `POST burn` answers
+  `{"relay": "failed"}`, because the local burn has already happened. The client can retry once
+  the policy allows the host again.
+
+### A relay refusal without a usable error code
+
+- Section: SPEC.md §10.3 step 4
+- Found by: server/go, outbound relay
+- Resolution: a refusal is forwarded only when its body has an `error` code of §9.2. Any other
+  answer is `502 relay_unreachable`, so another instance cannot put arbitrary text in the code a
+  client reads.
+
+### Errors of a registration before its signature is checked
+
+- Section: SPEC.md §9.5.3, §9.3, §13.1
+- Found by: server/go, registration
+- Resolution: §9.5.3 now lists its checks in order. A missing or non-canonical `Shyake-Address`,
+  or one of another host, is `400 address_invalid` and comes before the proof of work. The policy,
+  the address, and the invite code come last, after the endorsement.
+
+### Space in an invite code
+
+- Section: SPEC.md §12.2, §6.1
+- Found by: server/go, configuration
+- Resolution: 0x21 to 0x7E, the printable ASCII of §6.1. §12.2 now says so.
+
 ### Invalid strings and numbers in members a receiver does not read
 
 - Section: SPEC.md §9.1
