@@ -31,9 +31,11 @@ type testInstance struct {
 func newInstance(t testing.TB, edit func(*config.Config)) *testInstance {
 	t.Helper()
 	var handler http.Handler
-	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler.ServeHTTP(w, r)
-	}))
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			handler.ServeHTTP(w, r)
+		},
+	))
 	host := ts.Listener.Addr().String()
 	cfg := &config.Config{
 		Host:            host,
@@ -97,7 +99,8 @@ func newAccount(t *testing.T, host, local string) *account {
 		t.Fatal(err)
 	}
 	now := unixNow()
-	if a.end, err = shyake.SignEndorsement(a.identity, a.kem.PublicKey(), now-60, now+30*24*3600); err != nil {
+	a.end, err = shyake.SignEndorsement(a.identity, a.kem.PublicKey(), now-60, now+30*24*3600)
+	if err != nil {
 		t.Fatal(err)
 	}
 	return a
@@ -118,13 +121,17 @@ func (a *answer) code() string {
 	return e.Error
 }
 
-func (in *testInstance) do(t *testing.T, method, target string, headers map[string]string, body []byte) *answer {
+func (in *testInstance) do(
+	t *testing.T, method, target string, headers map[string]string, body []byte,
+) *answer {
 	t.Helper()
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(context.Background(), method, in.ts.URL+"/_shyake/v1/"+target, rd)
+	req, err := http.NewRequestWithContext(
+		context.Background(), method, in.ts.URL+"/_shyake/v1/"+target, rd,
+	)
 	if err != nil {
 		t.Error(err)
 		return &answer{}
@@ -152,7 +159,8 @@ func (in *testInstance) signed(t *testing.T, method, target string, a *account, 
 	}
 	now := unixNow()
 	sig, err := shyake.SignRequest(signer, &shyake.Request{
-		Method: method, Host: in.host, Path: target, Address: a.addr, Key: key, Time: now, Body: body,
+		Method: method, Host: in.host, Path: target,
+		Address: a.addr, Key: key, Time: now, Body: body,
 	})
 	if err != nil {
 		t.Error(err)
@@ -214,7 +222,8 @@ func seal(t *testing.T, from, to *account, subject string) ([]byte, shyake.MailI
 	t.Helper()
 	env, err := shyake.SealEnvelope(from.identity,
 		shyake.Header{Sender: from.addr, Recipient: to.addr, CreatedAt: unixNow()},
-		to.end, from.end, &shyake.Content{ContentType: shyake.ContentTypeText, Subject: subject})
+		to.end, from.end,
+		&shyake.Content{ContentType: shyake.ContentTypeText, Subject: subject})
 	if err != nil {
 		t.Fatal(err)
 	}

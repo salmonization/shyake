@@ -45,11 +45,14 @@ func (s *Server) signedHeaders(q *request) (*signed, error) {
 	if h.time, ok1 = parseDecimal(timeText); !ok1 {
 		return nil, authFailed()
 	}
-	if h.sig, err = shyake.DecodeBase64(sigText); err != nil || len(h.sig) != shyake.DSASignatureSize {
+	if h.sig, err = shyake.DecodeBase64(sigText); err != nil ||
+		len(h.sig) != shyake.DSASignatureSize {
 		return nil, authFailed()
 	}
 	if !inWindow(h.time, q.now) {
-		return nil, timeOutOfWindow("Shyake-Time is more than 300 seconds from the instance's clock.")
+		return nil, timeOutOfWindow(
+			"Shyake-Time is more than 300 seconds from the instance's clock.",
+		)
 	}
 	return h, nil
 }
@@ -74,7 +77,9 @@ func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey)
 // authenticate runs SPEC.md §9.3 for an endpoint that accepts the key want.
 // pathAddr is the address in the path of the endpoints that act on that
 // account (SPEC.md §9.5.4 to §9.5.6), and nil for every other endpoint.
-func (s *Server) authenticate(q *request, want shyake.KeyKind, pathAddr *shyake.Address) (*principal, error) {
+func (s *Server) authenticate(
+	q *request, want shyake.KeyKind, pathAddr *shyake.Address,
+) (*principal, error) {
 	h, err := s.signedHeaders(q)
 	if err != nil {
 		return nil, err
@@ -146,7 +151,8 @@ func (s *Server) checkPow(challenge, nonce []byte) (shyake.PowNonce, error) {
 			return n, nil
 		}
 	}
-	return n, fail(http.StatusForbidden, "pow_invalid", "The proof of work is missing or too weak.")
+	return n, fail(http.StatusForbidden, "pow_invalid",
+		"The proof of work is missing or too weak.")
 }
 
 // powHeader decodes the Shyake-Pow header. A missing or undecodable header

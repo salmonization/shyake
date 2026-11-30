@@ -23,7 +23,10 @@ func FuzzServe(f *testing.F) {
 		{"GET", "accounts/salmon@" + in.host, "", ""},
 		{"GET", "mail?folder=inbox&limit=5&wait=0&after=3", "salmon@" + in.host, ""},
 		{"PUT", "blocks/eee.coffee", "salmon@" + in.host, ""},
-		{"POST", "accounts", "salmon@" + in.host, `{"identity_key":"AA","recovery_key":"AA","endorsement":"AA"}`},
+		{
+			"POST", "accounts", "salmon@" + in.host,
+			`{"identity_key":"AA","recovery_key":"AA","endorsement":"AA"}`,
+		},
 		{"POST", "mail", "salmon@" + in.host, `{"envelope":"U0hZRQE"}`},
 		{"POST", "relay", "", `{"envelope":"U0hZRQE","pow":"AAAAAAAAAAAAAAAAAAAAAA"}`},
 		{"POST", "relay/burn", "", `{"statement":"U0hZQgE"}`},
@@ -54,13 +57,15 @@ func FuzzServe(f *testing.F) {
 		in.srv.ServeHTTP(w, r)
 		var obj map[string]any
 		if err := json.Unmarshal(w.Body.Bytes(), &obj); err != nil {
-			t.Fatalf("%s %q: answer is not a JSON object: %q", method, target, w.Body.String())
+			t.Fatalf("%s %q: answer is not a JSON object: %q",
+				method, target, w.Body.String())
 		}
 		if w.Code >= 200 && w.Code < 300 {
 			return
 		}
 		if _, ok := obj["error"].(string); !ok {
-			t.Fatalf("%s %q: error answer %d without a code: %q", method, target, w.Code, w.Body.String())
+			t.Fatalf("%s %q: error answer %d without a code: %q",
+				method, target, w.Code, w.Body.String())
 		}
 		if w.Code == http.StatusInternalServerError {
 			t.Fatalf("%s %q: internal error: %q", method, target, w.Body.String())
@@ -69,7 +74,9 @@ func FuzzServe(f *testing.F) {
 }
 
 func FuzzParseDecimal(f *testing.F) {
-	for _, s := range []string{"0", "7", "100", "01", "+1", "18446744073709551615", "9999999999999999999"} {
+	for _, s := range []string{
+		"0", "7", "100", "01", "+1", "18446744073709551615", "9999999999999999999",
+	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

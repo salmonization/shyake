@@ -40,14 +40,17 @@ func binary(o *shyake.JSONObject, name string) ([]byte, error) {
 func pathAddress(seg string) (shyake.Address, error) {
 	a, err := shyake.ParseAddress(seg)
 	if err != nil {
-		return a, fail(http.StatusBadRequest, "address_invalid", "The address is not valid or not canonical.")
+		return a, fail(http.StatusBadRequest, "address_invalid",
+			"The address is not valid or not canonical.")
 	}
 	return a, nil
 }
 
 // checkEndorsement verifies an uploaded endorsement with an identity key and
 // checks its validity period against the clock (SPEC.md §9.5.4).
-func checkEndorsement(raw []byte, identity shyake.DSAPublicKey, now uint64) (*shyake.Endorsement, error) {
+func checkEndorsement(
+	raw []byte, identity shyake.DSAPublicKey, now uint64,
+) (*shyake.Endorsement, error) {
 	e, err := shyake.ParseEndorsement(raw)
 	if err != nil {
 		return nil, malformed("The endorsement does not decode.")
@@ -100,7 +103,9 @@ func (s *Server) proxyIdentity(q *request, addr shyake.Address) (*reply, error) 
 	if !s.federates(addr.Host()) {
 		return nil, errFederationRefused
 	}
-	ans, err := s.fed.Do(q.r.Context(), http.MethodGet, addr.Host(), "accounts/"+addr.String(), nil)
+	ans, err := s.fed.Do(
+		q.r.Context(), http.MethodGet, addr.Host(), "accounts/"+addr.String(), nil,
+	)
 	if errors.Is(err, fed.ErrRefused) {
 		return nil, errFederationRefused
 	}
@@ -117,7 +122,9 @@ var errIdentityUnavailable = fail(http.StatusBadGateway, "identity_unavailable",
 // 4xx other than 408 and 429 (SPEC.md §9.5.2).
 func passOn(status int) bool {
 	return (status >= 200 && status < 300) ||
-		(status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests)
+		(status >= 400 && status < 500 &&
+			status != http.StatusRequestTimeout &&
+			status != http.StatusTooManyRequests)
 }
 
 // federates reports whether the federation policy allows another host
@@ -144,11 +151,15 @@ func (s *Server) register(q *request) (*reply, error) {
 	}
 	idKey, err := o.DSAPublicKey("identity_key")
 	if err != nil {
-		return nil, badRequest("The member identity_key is missing or is not an ML-DSA-87 public key.")
+		return nil, badRequest(
+			"The member identity_key is missing or is not an ML-DSA-87 public key.",
+		)
 	}
 	recKey, err := o.DSAPublicKey("recovery_key")
 	if err != nil {
-		return nil, badRequest("The member recovery_key is missing or is not an ML-DSA-87 public key.")
+		return nil, badRequest(
+			"The member recovery_key is missing or is not an ML-DSA-87 public key.",
+		)
 	}
 	endRaw, err := binary(o, "endorsement")
 	if err != nil {
@@ -164,7 +175,8 @@ func (s *Server) register(q *request) (*reply, error) {
 		return nil, err
 	}
 	if addr.Host() != s.host {
-		return nil, fail(http.StatusBadRequest, "address_invalid", "The address's host is not this instance.")
+		return nil, fail(http.StatusBadRequest, "address_invalid",
+			"The address's host is not this instance.")
 	}
 	fp := shyake.FingerprintOf(idKey, recKey)
 	if _, err := s.checkPow(shyake.RegistrationChallenge(fp, addr), powHeader(q)); err != nil {

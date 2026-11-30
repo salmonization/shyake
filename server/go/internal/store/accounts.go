@@ -204,7 +204,9 @@ func (s *Store) Replace(addr string, k Keys, r Replacement) error {
 			return ErrTooManyStatements
 		}
 		if bytes.Equal(r.NewIdentityKey, a.IdentityKey) ||
-			slices.ContainsFunc(a.ReplacedKeys, func(old []byte) bool { return bytes.Equal(old, r.NewIdentityKey) }) {
+			slices.ContainsFunc(a.ReplacedKeys, func(old []byte) bool {
+				return bytes.Equal(old, r.NewIdentityKey)
+			}) {
 			return ErrKeyReused
 		}
 		a.ReplacedKeys = append(a.ReplacedKeys, a.IdentityKey)

@@ -54,7 +54,8 @@ type Store struct {
 // Open opens or creates the state file in dir. host is the instance's
 // canonical host, which tells local addresses from remote ones.
 func Open(dir, host string) (*Store, error) {
-	db, err := bolt.Open(filepath.Join(dir, "shyake.db"), 0o600, &bolt.Options{Timeout: 5 * time.Second})
+	db, err := bolt.Open(filepath.Join(dir, "shyake.db"), 0o600,
+		&bolt.Options{Timeout: 5 * time.Second})
 	if err != nil {
 		return nil, err
 	}
