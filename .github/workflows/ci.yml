@@ -18,7 +18,7 @@ jobs:
       - name: Find Go modules
         id: find
         run: |
-          dirs=$(find lib server conformance -name go.mod -not -path '*/testdata/*' 2>/dev/null |
+          dirs=$(find lib server conformance tools -name go.mod -not -path '*/testdata/*' 2>/dev/null |
             xargs -r -n1 dirname | sort)
           if [ -z "$dirs" ]; then
             echo 'go=[]' >> "$GITHUB_OUTPUT"
@@ -80,6 +80,21 @@ jobs:
               echo "::endgroup::"
             done
           done
+
+  layout:
+    name: go layout
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/golayout/go.mod
+          cache: false
+
+      - name: Line breaks of calls, signatures, and literals (AGENTS.md, Go)
+        working-directory: tools/golayout
+        run: go run . ../..
 
   suite-server-go:
     needs: modules

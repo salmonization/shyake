@@ -57,14 +57,16 @@ shyake/
 │   ├── gtk/            # GTKShyake
 │   ├── webui/          # HShyake
 │   └── gpui/           # GPShyake
-└── server/
-    ├── cf/             # shyake-server-cf (Cloudflare Workers)
-    └── go/             # shyake-server-go
+├── server/
+│   ├── cf/             # shyake-server-cf (Cloudflare Workers)
+│   └── go/             # shyake-server-go
+└── tools/
+    └── golayout/       # Go line break check (Coding Conventions, Go)
 ```
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
-`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `conformance/`, `lib/go`, and
-`server/go` exist now.
+`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `conformance/`, `lib/go`,
+`server/go`, and `tools/` exist now.
 
 ## Architecture Rules
 
@@ -126,6 +128,13 @@ Linux kernel coding style
 - Lines are at most 100 columns, with a tab counted as 8 columns, as `gofmt` counts it. The limit
   holds for tests too, and `lll` in [.golangci.yml](.golangci.yml) checks it. Split a long string
   literal with `+` rather than exceed the limit.
+- Shorten a long line before you break it. Move a value into a local variable, above all a value
+  among aligned key-value pairs, where a break undoes the alignment that `gofmt` gives them.
+- A call, signature, or composite literal that spans lines breaks after its opening bracket, ends
+  its last element with a comma, and puts the closing bracket on a line of its own. One that hugs a
+  single multi-line element stays as it is, as `t.Run(name, func(t *testing.T) {` does.
+  [tools/golayout](tools/golayout) checks both rules, and `go -C tools/golayout run . -w <dir>`
+  fixes the second.
 - Comments follow the Comments rules below. Every exported identifier has a doc comment, as Go
   convention expects.
 - `golangci-lint run` is clean with the repository's [.golangci.yml](.golangci.yml).

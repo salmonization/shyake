@@ -45,5 +45,6 @@ shyake/
 ├── server/
 │   ├── cf          # shyake-server-cf
 │   └── go          # shyake-server-go
+├── tools/          # repository checks
 └── SPEC.md
 ```
