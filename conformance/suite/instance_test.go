@@ -7,6 +7,7 @@ import (
 )
 
 type instanceEnv struct {
+	serverCmd    string
 	open         *Instance
 	openClient   *Client
 	invite       *Instance
@@ -84,6 +85,7 @@ func TestInstance(t *testing.T) {
 	})
 
 	env := &instanceEnv{
+		serverCmd:    serverCmd,
 		open:         openInst,
 		openClient:   NewClient(openInst.Host, defaultPowBits),
 		invite:       inviteInst,

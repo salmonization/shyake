@@ -279,7 +279,7 @@ func (m *MockPeer) handleRelay(w http.ResponseWriter, r *http.Request) {
 	}
 	envBytes, err := shyake.DecodeBase64(payload.Envelope)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "malformed_object", "invalid envelope base64")
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid envelope base64")
 		return
 	}
 	mailID := shyake.MailIDOf(envBytes)
@@ -318,7 +318,7 @@ func (m *MockPeer) handleRelayBurn(w http.ResponseWriter, r *http.Request) {
 	}
 	stmtBytes, err := shyake.DecodeBase64(payload.Statement)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "malformed_object", "invalid statement base64")
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid statement base64")
 		return
 	}
 

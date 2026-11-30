@@ -412,6 +412,84 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 		respBadEnd.AssertError(t, http.StatusBadRequest, "malformed_object")
 	})
 
+	// SPEC.md §9.5.3: registration checks run in order: step 1 (body rules,
+	// 400 bad_request), step 2 (Shyake-Address present, canonical, local host,
+	// 400 address_invalid), step 3 (PoW, 403 pow_invalid).
+	t.Run("RegistrationCheckOrder", func(t *testing.T) {
+		c := env.openClient
+		acct := mustNewAccount(t, env.open.Host, "")
+		idPub := acct.Identity.PublicKey()
+		recPub := acct.Recovery.PublicKey()
+		validBody, _ := json.Marshal(map[string]string{
+			"identity_key": shyake.EncodeBase64(idPub[:]),
+			"recovery_key": shyake.EncodeBase64(recPub[:]),
+			"endorsement":  shyake.EncodeBase64(acct.Endorsement.Marshal()),
+		})
+		baseHeaders := func(addr string) map[string]string {
+			h := map[string]string{
+				"Shyake-Key":       shyake.KeyIdentity.String(),
+				"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+				"Shyake-Signature": shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize)),
+				"Shyake-Pow":       shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
+			}
+			if addr != "" {
+				h["Shyake-Address"] = addr
+			}
+			return h
+		}
+
+		// Step 2: missing Shyake-Address -> 400 address_invalid.
+		t.Run("missing_address", func(t *testing.T) {
+			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders(""), validBody)
+			if err != nil {
+				t.Fatalf("POST accounts missing address: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadRequest, "address_invalid")
+		})
+
+		// Step 1 before step 2: invalid base64url identity_key AND non-canonical
+		// address -> 400 bad_request.
+		t.Run("bad_base64_before_address", func(t *testing.T) {
+			badB64Body, _ := json.Marshal(map[string]string{
+				"identity_key": "not!valid!base64",
+				"recovery_key": shyake.EncodeBase64(recPub[:]),
+				"endorsement":  shyake.EncodeBase64(acct.Endorsement.Marshal()),
+			})
+			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders("Bad@other.example"), badB64Body)
+			if err != nil {
+				t.Fatalf("POST accounts bad base64 + bad addr: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadRequest, "bad_request")
+		})
+
+		// Step 1: identity_key with valid base64url but wrong length -> 400 bad_request.
+		t.Run("wrong_identity_key_length", func(t *testing.T) {
+			shortKeyBody, _ := json.Marshal(map[string]string{
+				"identity_key": shyake.EncodeBase64([]byte{1, 2, 3}),
+				"recovery_key": shyake.EncodeBase64(recPub[:]),
+				"endorsement":  shyake.EncodeBase64(acct.Endorsement.Marshal()),
+			})
+			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders(acct.Address.String()), shortKeyBody)
+			if err != nil {
+				t.Fatalf("POST accounts short identity_key: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadRequest, "bad_request")
+		})
+
+		// Step 2 before step 3: non-canonical address AND invalid PoW -> 400 address_invalid.
+		t.Run("bad_address_before_pow", func(t *testing.T) {
+			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders("NotCanonical@"+env.open.Host), validBody)
+			if err != nil {
+				t.Fatalf("POST accounts bad addr + bad pow: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadRequest, "address_invalid")
+		})
+	})
+
 	// SPEC.md §9.5.3, §12.2: invite policy requires a valid invite code;
 	// idempotent retry for the same account does not re-check a spent code.
 	t.Run("InvitePolicy", func(t *testing.T) {
@@ -637,6 +715,22 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("POST replacement wrong end: %v", err)
 		}
 		respWrongEnd.AssertError(t, http.StatusBadRequest, "malformed_object")
+
+		// SPEC.md §9.5.5: new endorsement with expired times -> 401 time_out_of_window.
+		expiredEndRaw, err := CraftEndorsement(newID, newKEM.PublicKey(), now-1000, now-305)
+		if err != nil {
+			t.Fatalf("CraftEndorsement expired: %v", err)
+		}
+		expiredEndBody, _ := json.Marshal(map[string]string{
+			"statement":   shyake.EncodeBase64(goodStmtRaw),
+			"endorsement": shyake.EncodeBase64(expiredEndRaw),
+		})
+		respExpiredEnd, err := c.DoSigned(context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", expiredEndBody)
+		if err != nil {
+			t.Fatalf("POST replacement expired end: %v", err)
+		}
+		respExpiredEnd.AssertError(t, http.StatusUnauthorized, "time_out_of_window")
 
 		// SPEC.md §9.5.5: new_identity_key MUST NOT be the current identity key
 		// (400 malformed_object).
