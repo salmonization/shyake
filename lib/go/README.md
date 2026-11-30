@@ -71,6 +71,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §17.1 | `VerificationError`, `FailureCode`, `CodeOf` |
 | §13.1 | `PowHash`, `PowValid`, `MintPow`, `RegistrationChallenge`, `MailChallenge`, `ParsePowNonce` |
 | §14 | `ExportPayload`, `SealExport`, `OpenExport`, `ParseExportPayload`, `Check` |
+| §14.3 step 4, §16.3 | `CheckStatements` |
 | Appendix A | `Randomart`, `RandomartFramed` |
 
 Keys: `SigningKey` (ML-DSA-87: `NewSigningKey`, `SigningKeyFromSeed`, `ParseSigningKey`) and
