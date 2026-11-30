@@ -1,0 +1,752 @@
+{
+  "topic": "reserved_addresses",
+  "spec": "SPEC.md §10.5",
+  "description": "Reserved addresses, which an instance refuses to connect to. address: an IPv4 or IPv6 address in its canonical text form (RFC 5952 for IPv6). reserved: whether it is reserved. block: the block of the §10.5 table that holds it, or \"outside 2000::/3\" for an IPv6 address outside 2000::/3, or \"\" for an address that is not reserved. An IPv4-mapped IPv6 address gets the block of the IPv4 address it holds. Each block has its first, middle, and last address, and the addresses just before and just after it.",
+  "source": "Expected values written by hand from the table of SPEC.md §10.5.",
+  "addresses": [
+    {
+      "address": "0.0.0.0",
+      "reserved": true,
+      "block": "0.0.0.0/8",
+      "description": "First."
+    },
+    {
+      "address": "0.128.0.0",
+      "reserved": true,
+      "block": "0.0.0.0/8",
+      "description": "Middle."
+    },
+    {
+      "address": "0.255.255.255",
+      "reserved": true,
+      "block": "0.0.0.0/8",
+      "description": "Last."
+    },
+    {
+      "address": "1.0.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 0.0.0.0/8."
+    },
+    {
+      "address": "9.255.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 10.0.0.0/8."
+    },
+    {
+      "address": "10.0.0.0",
+      "reserved": true,
+      "block": "10.0.0.0/8",
+      "description": "First."
+    },
+    {
+      "address": "10.128.0.0",
+      "reserved": true,
+      "block": "10.0.0.0/8",
+      "description": "Middle."
+    },
+    {
+      "address": "10.255.255.255",
+      "reserved": true,
+      "block": "10.0.0.0/8",
+      "description": "Last."
+    },
+    {
+      "address": "11.0.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 10.0.0.0/8."
+    },
+    {
+      "address": "100.63.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 100.64.0.0/10."
+    },
+    {
+      "address": "100.64.0.0",
+      "reserved": true,
+      "block": "100.64.0.0/10",
+      "description": "First."
+    },
+    {
+      "address": "100.96.0.0",
+      "reserved": true,
+      "block": "100.64.0.0/10",
+      "description": "Middle."
+    },
+    {
+      "address": "100.127.255.255",
+      "reserved": true,
+      "block": "100.64.0.0/10",
+      "description": "Last."
+    },
+    {
+      "address": "100.128.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 100.64.0.0/10."
+    },
+    {
+      "address": "126.255.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 127.0.0.0/8."
+    },
+    {
+      "address": "127.0.0.0",
+      "reserved": true,
+      "block": "127.0.0.0/8",
+      "description": "First."
+    },
+    {
+      "address": "127.0.0.1",
+      "reserved": true,
+      "block": "127.0.0.0/8",
+      "description": "Loopback."
+    },
+    {
+      "address": "127.128.0.0",
+      "reserved": true,
+      "block": "127.0.0.0/8",
+      "description": "Middle."
+    },
+    {
+      "address": "127.255.255.255",
+      "reserved": true,
+      "block": "127.0.0.0/8",
+      "description": "Last."
+    },
+    {
+      "address": "128.0.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 127.0.0.0/8."
+    },
+    {
+      "address": "169.253.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 169.254.0.0/16."
+    },
+    {
+      "address": "169.254.0.0",
+      "reserved": true,
+      "block": "169.254.0.0/16",
+      "description": "First."
+    },
+    {
+      "address": "169.254.128.0",
+      "reserved": true,
+      "block": "169.254.0.0/16",
+      "description": "Middle."
+    },
+    {
+      "address": "169.254.169.254",
+      "reserved": true,
+      "block": "169.254.0.0/16",
+      "description": "A cloud metadata address."
+    },
+    {
+      "address": "169.254.255.255",
+      "reserved": true,
+      "block": "169.254.0.0/16",
+      "description": "Last."
+    },
+    {
+      "address": "169.255.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 169.254.0.0/16."
+    },
+    {
+      "address": "172.15.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 172.16.0.0/12."
+    },
+    {
+      "address": "172.16.0.0",
+      "reserved": true,
+      "block": "172.16.0.0/12",
+      "description": "First."
+    },
+    {
+      "address": "172.24.0.0",
+      "reserved": true,
+      "block": "172.16.0.0/12",
+      "description": "Middle."
+    },
+    {
+      "address": "172.31.255.255",
+      "reserved": true,
+      "block": "172.16.0.0/12",
+      "description": "Last."
+    },
+    {
+      "address": "172.32.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 172.16.0.0/12."
+    },
+    {
+      "address": "191.255.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 192.0.0.0/24."
+    },
+    {
+      "address": "192.0.0.0",
+      "reserved": true,
+      "block": "192.0.0.0/24",
+      "description": "First."
+    },
+    {
+      "address": "192.0.0.128",
+      "reserved": true,
+      "block": "192.0.0.0/24",
+      "description": "Middle."
+    },
+    {
+      "address": "192.0.0.255",
+      "reserved": true,
+      "block": "192.0.0.0/24",
+      "description": "Last."
+    },
+    {
+      "address": "192.0.1.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 192.0.0.0/24."
+    },
+    {
+      "address": "192.0.1.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 192.0.2.0/24."
+    },
+    {
+      "address": "192.0.2.0",
+      "reserved": true,
+      "block": "192.0.2.0/24",
+      "description": "First."
+    },
+    {
+      "address": "192.0.2.128",
+      "reserved": true,
+      "block": "192.0.2.0/24",
+      "description": "Middle."
+    },
+    {
+      "address": "192.0.2.255",
+      "reserved": true,
+      "block": "192.0.2.0/24",
+      "description": "Last."
+    },
+    {
+      "address": "192.0.3.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 192.0.2.0/24."
+    },
+    {
+      "address": "192.88.98.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 192.88.99.0/24."
+    },
+    {
+      "address": "192.88.99.0",
+      "reserved": true,
+      "block": "192.88.99.0/24",
+      "description": "First."
+    },
+    {
+      "address": "192.88.99.128",
+      "reserved": true,
+      "block": "192.88.99.0/24",
+      "description": "Middle."
+    },
+    {
+      "address": "192.88.99.255",
+      "reserved": true,
+      "block": "192.88.99.0/24",
+      "description": "Last."
+    },
+    {
+      "address": "192.88.100.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 192.88.99.0/24."
+    },
+    {
+      "address": "192.167.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 192.168.0.0/16."
+    },
+    {
+      "address": "192.168.0.0",
+      "reserved": true,
+      "block": "192.168.0.0/16",
+      "description": "First."
+    },
+    {
+      "address": "192.168.128.0",
+      "reserved": true,
+      "block": "192.168.0.0/16",
+      "description": "Middle."
+    },
+    {
+      "address": "192.168.255.255",
+      "reserved": true,
+      "block": "192.168.0.0/16",
+      "description": "Last."
+    },
+    {
+      "address": "192.169.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 192.168.0.0/16."
+    },
+    {
+      "address": "198.17.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 198.18.0.0/15."
+    },
+    {
+      "address": "198.18.0.0",
+      "reserved": true,
+      "block": "198.18.0.0/15",
+      "description": "First."
+    },
+    {
+      "address": "198.19.0.0",
+      "reserved": true,
+      "block": "198.18.0.0/15",
+      "description": "Middle."
+    },
+    {
+      "address": "198.19.255.255",
+      "reserved": true,
+      "block": "198.18.0.0/15",
+      "description": "Last."
+    },
+    {
+      "address": "198.20.0.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 198.18.0.0/15."
+    },
+    {
+      "address": "198.51.99.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 198.51.100.0/24."
+    },
+    {
+      "address": "198.51.100.0",
+      "reserved": true,
+      "block": "198.51.100.0/24",
+      "description": "First."
+    },
+    {
+      "address": "198.51.100.128",
+      "reserved": true,
+      "block": "198.51.100.0/24",
+      "description": "Middle."
+    },
+    {
+      "address": "198.51.100.255",
+      "reserved": true,
+      "block": "198.51.100.0/24",
+      "description": "Last."
+    },
+    {
+      "address": "198.51.101.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 198.51.100.0/24."
+    },
+    {
+      "address": "203.0.112.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 203.0.113.0/24."
+    },
+    {
+      "address": "203.0.113.0",
+      "reserved": true,
+      "block": "203.0.113.0/24",
+      "description": "First."
+    },
+    {
+      "address": "203.0.113.128",
+      "reserved": true,
+      "block": "203.0.113.0/24",
+      "description": "Middle."
+    },
+    {
+      "address": "203.0.113.255",
+      "reserved": true,
+      "block": "203.0.113.0/24",
+      "description": "Last."
+    },
+    {
+      "address": "203.0.114.0",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 203.0.113.0/24."
+    },
+    {
+      "address": "223.255.255.255",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 224.0.0.0/4."
+    },
+    {
+      "address": "224.0.0.0",
+      "reserved": true,
+      "block": "224.0.0.0/4",
+      "description": "First."
+    },
+    {
+      "address": "232.0.0.0",
+      "reserved": true,
+      "block": "224.0.0.0/4",
+      "description": "Middle."
+    },
+    {
+      "address": "239.255.255.255",
+      "reserved": true,
+      "block": "224.0.0.0/4",
+      "description": "Last, just before 240.0.0.0/4."
+    },
+    {
+      "address": "240.0.0.0",
+      "reserved": true,
+      "block": "240.0.0.0/4",
+      "description": "First, just after 224.0.0.0/4."
+    },
+    {
+      "address": "248.0.0.0",
+      "reserved": true,
+      "block": "240.0.0.0/4",
+      "description": "Middle."
+    },
+    {
+      "address": "255.255.255.255",
+      "reserved": true,
+      "block": "240.0.0.0/4",
+      "description": "Last: limited broadcast."
+    },
+    {
+      "address": "1.1.1.1",
+      "reserved": false,
+      "block": "",
+      "description": "A public address."
+    },
+    {
+      "address": "8.8.8.8",
+      "reserved": false,
+      "block": "",
+      "description": "A public address."
+    },
+    {
+      "address": "9.9.9.9",
+      "reserved": false,
+      "block": "",
+      "description": "A public address."
+    },
+    {
+      "address": "::",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Unspecified."
+    },
+    {
+      "address": "::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Loopback."
+    },
+    {
+      "address": "::7f00:1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Deprecated IPv4-compatible 127.0.0.1."
+    },
+    {
+      "address": "::fffe:ffff:ffff",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Just before ::ffff:0:0/96."
+    },
+    {
+      "address": "::ffff:0.0.0.0",
+      "reserved": true,
+      "block": "0.0.0.0/8",
+      "description": "First IPv4-mapped address."
+    },
+    {
+      "address": "::ffff:1.1.1.1",
+      "reserved": false,
+      "block": "",
+      "description": "IPv4-mapped 1.1.1.1."
+    },
+    {
+      "address": "::ffff:10.0.0.1",
+      "reserved": true,
+      "block": "10.0.0.0/8",
+      "description": "IPv4-mapped private address."
+    },
+    {
+      "address": "::ffff:127.0.0.1",
+      "reserved": true,
+      "block": "127.0.0.0/8",
+      "description": "IPv4-mapped loopback."
+    },
+    {
+      "address": "::ffff:169.254.169.254",
+      "reserved": true,
+      "block": "169.254.0.0/16",
+      "description": "IPv4-mapped link-local."
+    },
+    {
+      "address": "::ffff:255.255.255.255",
+      "reserved": true,
+      "block": "240.0.0.0/4",
+      "description": "Last IPv4-mapped address."
+    },
+    {
+      "address": "::1:0:0:0",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Just after ::ffff:0:0/96."
+    },
+    {
+      "address": "64:ff9b::101:101",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "NAT64 for 1.1.1.1."
+    },
+    {
+      "address": "64:ff9b::7f00:1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "NAT64 for 127.0.0.1."
+    },
+    {
+      "address": "64:ff9b:1::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Local-use NAT64."
+    },
+    {
+      "address": "100::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Discard-only."
+    },
+    {
+      "address": "1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Just before 2000::/3."
+    },
+    {
+      "address": "2000::",
+      "reserved": false,
+      "block": "",
+      "description": "First."
+    },
+    {
+      "address": "3fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": false,
+      "block": "",
+      "description": "Last."
+    },
+    {
+      "address": "4000::",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Just after 2000::/3."
+    },
+    {
+      "address": "5f00::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Segment routing (5f00::/16)."
+    },
+    {
+      "address": "fc00::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Unique local."
+    },
+    {
+      "address": "fd12:3456:789a::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Unique local."
+    },
+    {
+      "address": "fe80::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Link-local."
+    },
+    {
+      "address": "ff02::1",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Multicast."
+    },
+    {
+      "address": "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "outside 2000::/3",
+      "description": "Last IPv6 address."
+    },
+    {
+      "address": "2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 2001::/23."
+    },
+    {
+      "address": "2001::",
+      "reserved": true,
+      "block": "2001::/23",
+      "description": "First."
+    },
+    {
+      "address": "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+      "reserved": true,
+      "block": "2001::/23",
+      "description": "Teredo."
+    },
+    {
+      "address": "2001:100::",
+      "reserved": true,
+      "block": "2001::/23",
+      "description": "Middle."
+    },
+    {
+      "address": "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "2001::/23",
+      "description": "Last."
+    },
+    {
+      "address": "2001:200::",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 2001::/23."
+    },
+    {
+      "address": "2001:db7:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 2001:db8::/32."
+    },
+    {
+      "address": "2001:db8::",
+      "reserved": true,
+      "block": "2001:db8::/32",
+      "description": "First."
+    },
+    {
+      "address": "2001:db8:8000::",
+      "reserved": true,
+      "block": "2001:db8::/32",
+      "description": "Middle."
+    },
+    {
+      "address": "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "2001:db8::/32",
+      "description": "Last."
+    },
+    {
+      "address": "2001:db9::",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 2001:db8::/32."
+    },
+    {
+      "address": "2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 2002::/16."
+    },
+    {
+      "address": "2002::",
+      "reserved": true,
+      "block": "2002::/16",
+      "description": "First."
+    },
+    {
+      "address": "2002:8000::",
+      "reserved": true,
+      "block": "2002::/16",
+      "description": "Middle."
+    },
+    {
+      "address": "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "2002::/16",
+      "description": "Last."
+    },
+    {
+      "address": "2003::",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 2002::/16."
+    },
+    {
+      "address": "3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": false,
+      "block": "",
+      "description": "Just before 3fff::/20."
+    },
+    {
+      "address": "3fff::",
+      "reserved": true,
+      "block": "3fff::/20",
+      "description": "First."
+    },
+    {
+      "address": "3fff:800::",
+      "reserved": true,
+      "block": "3fff::/20",
+      "description": "Middle."
+    },
+    {
+      "address": "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff",
+      "reserved": true,
+      "block": "3fff::/20",
+      "description": "Last."
+    },
+    {
+      "address": "3fff:1000::",
+      "reserved": false,
+      "block": "",
+      "description": "Just after 3fff::/20."
+    },
+    {
+      "address": "2606:4700:4700::1111",
+      "reserved": false,
+      "block": "",
+      "description": "A public address."
+    },
+    {
+      "address": "2001:4860:4860::8888",
+      "reserved": false,
+      "block": "",
+      "description": "A public address."
+    }
+  ]
+}
