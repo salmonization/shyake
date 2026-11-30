@@ -20,6 +20,7 @@ type Client struct {
 	Host    string
 	PowBits int
 	HTTP    *http.Client
+	Auditor *LogAuditor
 }
 
 // NewClient returns a Client targeting host with redirects disabled.
@@ -96,6 +97,7 @@ func (c *Client) DoRaw(
 	headers map[string]string,
 	body []byte,
 ) (*Resp, error) {
+	c.Auditor.RecordRequest(rawTarget, headers, body)
 	if hostHeader == "" {
 		hostHeader = c.Host
 	}

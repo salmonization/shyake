@@ -116,11 +116,21 @@ func TestFederation(t *testing.T) {
 		DevAllowHosts:   []string{hostB, hostC},
 	})
 
-	cA := NewClient(instA.Host, defaultPowBits)
-	cB := NewClient(instB.Host, defaultPowBits)
-	cAllow := NewClient(instAllow.Host, defaultPowBits)
-	cC := NewClient(instC.Host, defaultPowBits)
-	cOff := NewClient(instOff.Host, defaultPowBits)
+	auditor := NewLogAuditor()
+	for _, h := range allOpenPeers {
+		auditor.AllowHost(h)
+	}
+	newAuditedClient := func(host string) *Client {
+		cl := NewClient(host, defaultPowBits)
+		cl.Auditor = auditor
+		return cl
+	}
+
+	cA := newAuditedClient(instA.Host)
+	cB := newAuditedClient(instB.Host)
+	cAllow := newAuditedClient(instAllow.Host)
+	cC := newAuditedClient(instC.Host)
+	cOff := newAuditedClient(instOff.Host)
 
 	// SPEC.md §19.4, §10.3, §10.4: relay in both directions A->B and B->A,
 	// byte-for-byte envelope preservation, end-to-end decryption, and idempotency.
@@ -529,5 +539,14 @@ func TestFederation(t *testing.T) {
 			t.Fatalf("GET remote identity on off instance: %v", err)
 		}
 		respOffLook.AssertError(t, http.StatusForbidden, "federation_refused")
+	})
+
+	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
+	t.Run("LogAudit", func(t *testing.T) {
+		auditor.AssertClean(t, "A_open", instA)
+		auditor.AssertClean(t, "B_open", instB)
+		auditor.AssertClean(t, "A_allowlist", instAllow)
+		auditor.AssertClean(t, "C_open", instC)
+		auditor.AssertClean(t, "A_off", instOff)
 	})
 }
