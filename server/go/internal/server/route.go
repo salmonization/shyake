@@ -20,18 +20,28 @@ var (
 	routeInstance    = &route{pattern: "GET instance", handle: (*Server).getInstance}
 	routeGetAccount  = &route{pattern: "GET accounts/{address}", handle: (*Server).getAccount}
 	routeRegister    = &route{pattern: "POST accounts", handle: (*Server).register}
-	routeEndorsement = &route{pattern: "PUT accounts/{address}/endorsement", handle: (*Server).putEndorsement}
-	routeReplacement = &route{pattern: "POST accounts/{address}/replacement", handle: (*Server).replace}
-	routeDestroy     = &route{pattern: "DELETE accounts/{address}", handle: (*Server).destroy}
-	routeSubmit      = &route{pattern: "POST mail", handle: (*Server).submit, envelope: true}
-	routeList        = &route{pattern: "GET mail", handle: (*Server).list, params: []string{"folder", "after", "limit", "wait"}}
-	routeFetch       = &route{pattern: "GET mail/{mail_id}", handle: (*Server).fetch}
-	routeBurn        = &route{pattern: "POST burn", handle: (*Server).burn}
-	routeBlocks      = &route{pattern: "GET blocks", handle: (*Server).blocks}
-	routeBlock       = &route{pattern: "PUT blocks/{target}", handle: (*Server).block}
-	routeUnblock     = &route{pattern: "DELETE blocks/{target}", handle: (*Server).unblock}
-	routeRelay       = &route{pattern: "POST relay", handle: (*Server).relayIn, envelope: true}
-	routeRelayBurn   = &route{pattern: "POST relay/burn", handle: (*Server).relayBurnIn}
+	routeEndorsement = &route{
+		pattern: "PUT accounts/{address}/endorsement",
+		handle:  (*Server).putEndorsement,
+	}
+	routeReplacement = &route{
+		pattern: "POST accounts/{address}/replacement",
+		handle:  (*Server).replace,
+	}
+	routeDestroy = &route{pattern: "DELETE accounts/{address}", handle: (*Server).destroy}
+	routeSubmit  = &route{pattern: "POST mail", handle: (*Server).submit, envelope: true}
+	routeList    = &route{
+		pattern: "GET mail",
+		handle:  (*Server).list,
+		params:  []string{"folder", "after", "limit", "wait"},
+	}
+	routeFetch     = &route{pattern: "GET mail/{mail_id}", handle: (*Server).fetch}
+	routeBurn      = &route{pattern: "POST burn", handle: (*Server).burn}
+	routeBlocks    = &route{pattern: "GET blocks", handle: (*Server).blocks}
+	routeBlock     = &route{pattern: "PUT blocks/{target}", handle: (*Server).block}
+	routeUnblock   = &route{pattern: "DELETE blocks/{target}", handle: (*Server).unblock}
+	routeRelay     = &route{pattern: "POST relay", handle: (*Server).relayIn, envelope: true}
+	routeRelayBurn = &route{pattern: "POST relay/burn", handle: (*Server).relayBurnIn}
 )
 
 // match returns the endpoint for a method and the segments of a path, or nil

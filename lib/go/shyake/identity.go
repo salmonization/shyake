@@ -46,7 +46,9 @@ type Identity struct {
 }
 
 // Fingerprint returns the fingerprint of the identity (SPEC.md §5.7).
-func (id *Identity) Fingerprint() Fingerprint { return FingerprintOf(id.IdentityKey, id.RecoveryKey) }
+func (id *Identity) Fingerprint() Fingerprint {
+	return FingerprintOf(id.IdentityKey, id.RecoveryKey)
+}
 
 // ParseInstanceDescriptor parses the body of GET instance by the JSON rules
 // of SPEC.md §9.1.

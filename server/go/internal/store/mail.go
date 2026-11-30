@@ -76,14 +76,16 @@ func burned(tx *bolt.Tx, id []byte) bool { return tx.Bucket(bucketBurns).Get(id)
 
 func isBlocked(tx *bolt.Tx, recipient, sender, senderHost string) bool {
 	b := tx.Bucket(bucketBlocks)
-	return b.Get(key(recipient, []byte(sender))) != nil || b.Get(key(recipient, []byte(senderHost))) != nil
+	return b.Get(key(recipient, []byte(sender))) != nil ||
+		b.Get(key(recipient, []byte(senderHost))) != nil
 }
 
 func putMail(tx *bolt.Tx, e *Envelope) error {
 	if err := tx.Bucket(bucketEnvelopes).Put(e.ID, e.Raw); err != nil {
 		return err
 	}
-	return putJSON(tx.Bucket(bucketMail), e.ID, &mail{e.Sender, e.Recipient, e.CreatedAt, int64(len(e.Raw))})
+	return putJSON(tx.Bucket(bucketMail), e.ID,
+		&mail{e.Sender, e.Recipient, e.CreatedAt, int64(len(e.Raw))})
 }
 
 func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
@@ -292,7 +294,9 @@ func (s *Store) DeliverInbound(e *Envelope, quota int64, now uint64) error {
 // List returns up to limit entries of a folder after the cursor, oldest first
 // (SPEC.md §9.5.8). The returned cursor is the last entry's, or, with no
 // entries, after when hasAfter is set and the end of the list otherwise.
-func (s *Store) List(addr, folder string, after uint64, hasAfter bool, limit int) ([]Entry, uint64, error) {
+func (s *Store) List(
+	addr, folder string, after uint64, hasAfter bool, limit int,
+) ([]Entry, uint64, error) {
 	var out []Entry
 	cursor := after
 	err := s.db.View(func(tx *bolt.Tx) error {
@@ -308,7 +312,8 @@ func (s *Store) List(addr, folder string, after uint64, hasAfter bool, limit int
 		}
 		p := key(addr, folderByte(folder))
 		c := tx.Bucket(bucketEntries).Cursor()
-		for k, v := c.Seek(append(bytes.Clone(p), u64(after+1)...)); k != nil && bytes.HasPrefix(k, p) && len(out) < limit; k, v = c.Next() {
+		k, v := c.Seek(append(bytes.Clone(p), u64(after+1)...))
+		for ; k != nil && bytes.HasPrefix(k, p) && len(out) < limit; k, v = c.Next() {
 			var en entry
 			if err := json.Unmarshal(v, &en); err != nil {
 				return err
@@ -318,7 +323,10 @@ func (s *Store) List(addr, folder string, after uint64, hasAfter bool, limit int
 				return err
 			}
 			if m != nil {
-				out = append(out, Entry{en.MailID, m.Sender, m.Recipient, m.CreatedAt, en.ReceivedAt, m.Size})
+				out = append(out, Entry{
+					en.MailID, m.Sender, m.Recipient,
+					m.CreatedAt, en.ReceivedAt, m.Size,
+				})
 			}
 			cursor = binary.BigEndian.Uint64(k[len(p):])
 		}
@@ -329,7 +337,9 @@ func (s *Store) List(addr, folder string, after uint64, hasAfter bool, limit int
 
 // Get returns one envelope that addr holds, its folders, and when it was
 // received (SPEC.md §9.5.9).
-func (s *Store) Get(addr string, id []byte) (raw []byte, folders []string, receivedAt uint64, err error) {
+func (s *Store) Get(
+	addr string, id []byte,
+) (raw []byte, folders []string, receivedAt uint64, err error) {
 	err = s.db.View(func(tx *bolt.Tx) error {
 		if _, err := activeAccount(tx, addr); err != nil {
 			return err

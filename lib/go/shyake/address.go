@@ -104,7 +104,8 @@ func validName(s string) bool {
 		return false
 	}
 	for label := range strings.SplitSeq(s, ".") {
-		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+		if len(label) < 1 || len(label) > 63 ||
+			label[0] == '-' || label[len(label)-1] == '-' {
 			return false
 		}
 		for i := 0; i < len(label); i++ {

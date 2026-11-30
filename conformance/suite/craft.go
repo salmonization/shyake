@@ -105,7 +105,11 @@ func SignRaw(k *shyake.SigningKey, ctx string, msg []byte) (shyake.Signature, er
 
 // CraftEndorsement encodes and signs a Key Endorsement without enforcing
 // validity-period limits (SPEC.md §6.4).
-func CraftEndorsement(id *shyake.SigningKey, kem shyake.KEMPublicKey, notBefore, notAfter uint64) ([]byte, error) {
+func CraftEndorsement(
+	id *shyake.SigningKey,
+	kem shyake.KEMPublicKey,
+	notBefore, notAfter uint64,
+) ([]byte, error) {
 	buf := make([]byte, 0, shyake.EndorsementSize)
 	buf = append(buf, "SHYN"...)
 	buf = append(buf, 1)
@@ -251,7 +255,12 @@ func CraftRequestSignature(
 
 // CraftBurnStatement encodes and signs a Burn Statement with arbitrary fields
 // (SPEC.md §6.7).
-func CraftBurnStatement(signer *shyake.SigningKey, mailID shyake.MailID, actor shyake.Address, issuedAt uint64) ([]byte, error) {
+func CraftBurnStatement(
+	signer *shyake.SigningKey,
+	mailID shyake.MailID,
+	actor shyake.Address,
+	issuedAt uint64,
+) ([]byte, error) {
 	aStr := actor.String()
 	buf := make([]byte, 0, 4+1+32+1+len(aStr)+8+shyake.DSASignatureSize)
 	buf = append(buf, "SHYB"...)

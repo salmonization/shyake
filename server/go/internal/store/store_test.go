@@ -14,12 +14,19 @@ func TestStateSurvivesReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys := Keys{bytes.Repeat([]byte{1}, 8), bytes.Repeat([]byte{2}, 8)}
-	reg := Registration{Address: "salmon@" + host, IdentityKey: keys.Identity, RecoveryKey: keys.Recovery, NotBefore: 10}
+	reg := Registration{
+		Address:     "salmon@" + host,
+		IdentityKey: keys.Identity,
+		RecoveryKey: keys.Recovery,
+		NotBefore:   10,
+	}
 	if _, err := s.Register(reg, Policy{Mode: "open"}, 100); err != nil {
 		t.Fatal(err)
 	}
-	e := &Envelope{ID: bytes.Repeat([]byte{7}, 32), Raw: []byte("envelope"), Sender: reg.Address,
-		SenderHost: host, Recipient: reg.Address, CreatedAt: 100}
+	e := &Envelope{
+		ID: bytes.Repeat([]byte{7}, 32), Raw: []byte("envelope"),
+		Sender: reg.Address, SenderHost: host, Recipient: reg.Address, CreatedAt: 100,
+	}
 	if _, err := s.DeliverLocal(e, keys, 0, 100); err != nil {
 		t.Fatal(err)
 	}
@@ -50,14 +57,25 @@ func TestBurnRecordsArePruned(t *testing.T) {
 	defer func() { _ = s.Close() }()
 	keys := Keys{[]byte{1}, []byte{2}}
 	salmon := "salmon@" + host
-	if _, err := s.Register(Registration{Address: salmon, IdentityKey: keys.Identity, RecoveryKey: keys.Recovery},
-		Policy{Mode: "open"}, 0); err != nil {
+	if _, err := s.Register(
+		Registration{
+			Address:     salmon,
+			IdentityKey: keys.Identity,
+			RecoveryKey: keys.Recovery,
+		},
+		Policy{Mode: "open"}, 0,
+	); err != nil {
 		t.Fatal(err)
 	}
-	local := &Envelope{ID: bytes.Repeat([]byte{1}, 32), Raw: []byte("a"), Sender: salmon, SenderHost: host,
-		Recipient: salmon, CreatedAt: 1000}
-	remote := &Envelope{ID: bytes.Repeat([]byte{2}, 32), Raw: []byte("b"), Sender: salmon, SenderHost: host,
-		Recipient: "flat_white@shyake-latte.workers.dev", CreatedAt: 1000}
+	local := &Envelope{
+		ID: bytes.Repeat([]byte{1}, 32), Raw: []byte("a"),
+		Sender: salmon, SenderHost: host, Recipient: salmon, CreatedAt: 1000,
+	}
+	remote := &Envelope{
+		ID: bytes.Repeat([]byte{2}, 32), Raw: []byte("b"),
+		Sender: salmon, SenderHost: host,
+		Recipient: "flat_white@shyake-latte.workers.dev", CreatedAt: 1000,
+	}
 	if _, err := s.DeliverLocal(local, keys, 0, 1000); err != nil {
 		t.Fatal(err)
 	}

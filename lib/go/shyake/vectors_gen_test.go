@@ -149,18 +149,41 @@ func plus(b []byte, extra ...byte) []byte { return append(bytes.Clone(b), extra.
 func cut(b []byte, n int) []byte { return bytes.Clone(b[:len(b)-n]) }
 
 func (g *gen) genKeys() {
-	g.keys.fileHeader = header("keys", "SPEC.md §3.5, §5.1, §5.8",
-		"Named test keys. ML-DSA-87 keys come from ML-DSA-87.KeyGen_internal(seed). ML-KEM-1024 keys come from ML-KEM-1024.KeyGen_internal(d, z) with seed = d ‖ z. Other vector files refer to these keys by name.",
-		generated)
+	g.keys.fileHeader = header(
+		"keys", "SPEC.md §3.5, §5.1, §5.8",
+		"Named test keys. ML-DSA-87 keys come from ML-DSA-87.KeyGen_internal(seed). "+
+			"ML-KEM-1024 keys come from ML-KEM-1024.KeyGen_internal(d, z) with "+
+			"seed = d ‖ z. Other vector files refer to these keys by name.",
+		generated,
+	)
 	dsa := []struct{ name, desc string }{
 		{"salmon_identity", "Identity key of salmon@eee.coffee."},
-		{"salmon_recovery", "Recovery key of salmon@eee.coffee. Its seed is a recovery phrase in recovery_phrase.json."},
-		{"salmon_identity_2", "Identity key of salmon@eee.coffee after the identity replacement."},
-		{"salmon_recovery_2", "Recovery key of salmon@eee.coffee after the identity replacement."},
-		{"salmon_identity_3", "Identity key of salmon@eee.coffee after a second replacement."},
-		{"salmon_recovery_3", "Recovery key of salmon@eee.coffee after a second replacement."},
+		{
+			"salmon_recovery",
+			"Recovery key of salmon@eee.coffee. " +
+				"Its seed is a recovery phrase in recovery_phrase.json.",
+		},
+		{
+			"salmon_identity_2",
+			"Identity key of salmon@eee.coffee after the identity replacement.",
+		},
+		{
+			"salmon_recovery_2",
+			"Recovery key of salmon@eee.coffee after the identity replacement.",
+		},
+		{
+			"salmon_identity_3",
+			"Identity key of salmon@eee.coffee after a second replacement.",
+		},
+		{
+			"salmon_recovery_3",
+			"Recovery key of salmon@eee.coffee after a second replacement.",
+		},
 		{"flat_white_identity", "Identity key of flat_white@shyake-latte.workers.dev."},
-		{"flat_white_identity_old", "An earlier identity key of flat_white, kept in a contact's replaced_keys."},
+		{
+			"flat_white_identity_old",
+			"An earlier identity key of flat_white, kept in a contact's replaced_keys.",
+		},
 		{"flat_white_recovery", "Recovery key of flat_white@shyake-latte.workers.dev."},
 	}
 	for _, d := range dsa {
@@ -169,13 +192,17 @@ func (g *gen) genKeys() {
 		g.dsa[d.name] = k
 		pub := k.PublicKey()
 		g.keys.MLDSA87 = append(g.keys.MLDSA87, dsaKeyVector{
-			Name: d.name, Description: d.desc, Seed: seed, PublicKey: pub[:], SecretKey: k.SecretBytes(),
+			Name: d.name, Description: d.desc, Seed: seed,
+			PublicKey: pub[:], SecretKey: k.SecretBytes(),
 		})
 	}
 	kem := []struct{ name, desc string }{
 		{"salmon_kem_1", "First encryption key of salmon@eee.coffee."},
 		{"salmon_kem_2", "Second encryption key of salmon@eee.coffee, after one rotation."},
-		{"salmon_kem_3", "Encryption key of salmon@eee.coffee, endorsed by salmon_identity_2."},
+		{
+			"salmon_kem_3",
+			"Encryption key of salmon@eee.coffee, endorsed by salmon_identity_2.",
+		},
 		{"flat_white_kem_1", "Encryption key of flat_white@shyake-latte.workers.dev."},
 	}
 	for _, d := range kem {
@@ -185,7 +212,8 @@ func (g *gen) genKeys() {
 		pub := k.PublicKey()
 		kid := k.KeyID()
 		g.keys.MLKEM1024 = append(g.keys.MLKEM1024, kemKeyVector{
-			Name: d.name, Description: d.desc, Seed: seed, PublicKey: pub[:], SecretKey: k.SecretBytes(), KeyID: kid[:],
+			Name: d.name, Description: d.desc, Seed: seed,
+			PublicKey: pub[:], SecretKey: k.SecretBytes(), KeyID: kid[:],
 		})
 	}
 }
@@ -246,40 +274,69 @@ func (g *gen) genPrimitives() primitivesFile {
 	if err := json.Unmarshal(must(os.ReadFile("testdata/acvp-subset.json")), &src); err != nil {
 		panic(err)
 	}
-	f := primitivesFile{fileHeader: header("primitives", "SPEC.md §3.5, §5.1, §19.1",
-		"Spot checks of the ML-KEM-1024 and ML-DSA-87 primitives that the other vectors depend on: seeded key generation, encapsulation with fixed randomness (Encaps_internal), the FIPS 203 key checks, and deterministic signing with a context string (rnd = 32 zero bytes, pure, external interface).",
-		src.Source)}
+	f := primitivesFile{fileHeader: header(
+		"primitives", "SPEC.md §3.5, §5.1, §19.1",
+		"Spot checks of the ML-KEM-1024 and ML-DSA-87 primitives that the other "+
+			"vectors depend on: seeded key generation, encapsulation with fixed "+
+			"randomness (Encaps_internal), the FIPS 203 key checks, and "+
+			"deterministic signing with a context string (rnd = 32 zero bytes, "+
+			"pure, external interface).",
+		src.Source,
+	)}
 	for _, v := range src.MLKEMKeyGen {
-		f.MLKEMKeyGen = append(f.MLKEMKeyGen, acvpKEMKeyGen{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"ML-KEM-1024.KeyGen_internal(d, z).", v.D, v.Z, v.EK, v.DK})
+		f.MLKEMKeyGen = append(f.MLKEMKeyGen, acvpKEMKeyGen{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"ML-KEM-1024.KeyGen_internal(d, z).", v.D, v.Z, v.EK, v.DK,
+		})
 	}
 	for _, v := range src.MLKEMEncaps {
-		f.MLKEMEncaps = append(f.MLKEMEncaps, acvpKEMEncaps{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"ML-KEM-1024.Encaps_internal(ek, m) gives ciphertext c and shared secret k.", v.EK, v.M, v.C, v.K})
+		f.MLKEMEncaps = append(f.MLKEMEncaps, acvpKEMEncaps{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"ML-KEM-1024.Encaps_internal(ek, m) gives ciphertext c and " +
+				"shared secret k.",
+			v.EK, v.M, v.C, v.K,
+		})
 	}
 	for _, v := range src.DKCheck {
-		f.MLKEMDKCheck = append(f.MLKEMDKCheck, acvpKEMDKCheck{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"FIPS 203 decapsulation key check: " + v.Reason + ".", v.DK, v.Passed})
+		f.MLKEMDKCheck = append(f.MLKEMDKCheck, acvpKEMDKCheck{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"FIPS 203 decapsulation key check: " + v.Reason + ".", v.DK, v.Passed,
+		})
 	}
 	for _, v := range src.EKCheck {
-		f.MLKEMEKCheck = append(f.MLKEMEKCheck, acvpKEMEKCheck{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"FIPS 203 encapsulation key (modulus) check: " + v.Reason + ".", v.EK, v.Passed})
+		f.MLKEMEKCheck = append(f.MLKEMEKCheck, acvpKEMEKCheck{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"FIPS 203 encapsulation key (modulus) check: " + v.Reason + ".",
+			v.EK, v.Passed,
+		})
 	}
 	for _, v := range src.DSAKeyGen {
-		f.MLDSAKeyGen = append(f.MLDSAKeyGen, acvpDSAKeyGen{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"ML-DSA-87.KeyGen_internal(seed).", v.Seed, v.PK, v.SK})
+		f.MLDSAKeyGen = append(f.MLDSAKeyGen, acvpDSAKeyGen{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"ML-DSA-87.KeyGen_internal(seed).", v.Seed, v.PK, v.SK,
+		})
 	}
 	for _, v := range src.DSASign {
-		f.MLDSASign = append(f.MLDSASign, acvpDSASign{fmt.Sprintf("acvp_tc%d", v.TcID),
-			"Deterministic ML-DSA-87.Sign(sk, message, context).", v.SK, v.PK, v.Message, v.Context, v.Signature})
+		f.MLDSASign = append(f.MLDSASign, acvpDSASign{
+			fmt.Sprintf("acvp_tc%d", v.TcID),
+			"Deterministic ML-DSA-87.Sign(sk, message, context).",
+			v.SK, v.PK, v.Message, v.Context, v.Signature,
+		})
 	}
 	return f
 }
 
 func (g *gen) genAddress() addressFile {
-	f := addressFile{fileHeader: header("address", "SPEC.md §4.1.1, §4.2, §6.1",
-		"Address syntax. valid: canonical addresses, accepted as they are. noncanonical: rejected by a strict decoder, but canonicalize (lowercase, drop port 443) to the canonical form given. invalid: rejected, before and after canonicalization. host_valid and host_invalid do the same for a bare host (block targets, request host).",
-		"Written by hand.")}
+	f := addressFile{fileHeader: header(
+		"address", "SPEC.md §4.1.1, §4.2, §6.1",
+		"Address syntax. valid: canonical addresses, accepted as they are. "+
+			"noncanonical: rejected by a strict decoder, but canonicalize "+
+			"(lowercase, drop port 443) to the canonical form given. invalid: "+
+			"rejected, before and after canonicalization. host_valid and "+
+			"host_invalid do the same for a bare host (block targets, request "+
+			"host).",
+		"Written by hand.",
+	)}
 	long63 := strings.Repeat("a", 63)
 	host222 := long63 + "." + long63 + "." + long63 + "." + strings.Repeat("b", 30)
 	local32 := "abcdefghijklmnopqrstuvwxyz012345"
@@ -295,8 +352,16 @@ func (g *gen) genAddress() addressFile {
 		{"port_4430", "A port that starts like 443.", "salmon@eee.coffee:4430"},
 		{"label_63", "A label of 63 characters.", "salmon@" + long63 + ".coffee"},
 		{"max_length", "An address of exactly 255 bytes.", local32 + "@" + host222},
-		{"punycode", "An internationalized domain name in Punycode.", "salmon@xn--bcher-kva.example"},
-		{"underscore_start", "Local part may start with an underscore.", "_salmon_@eee.coffee"},
+		{
+			"punycode",
+			"An internationalized domain name in Punycode.",
+			"salmon@xn--bcher-kva.example",
+		},
+		{
+			"underscore_start",
+			"Local part may start with an underscore.",
+			"_salmon_@eee.coffee",
+		},
 	}
 	for _, v := range valid {
 		if len(v.in) > 255 {
@@ -307,7 +372,10 @@ func (g *gen) genAddress() addressFile {
 	nonc := []struct{ name, desc, in, out string }{
 		{"uppercase", "Uppercase letters.", "Salmon@EEE.Coffee", addrSalmon},
 		{"port_443", "The default port is written.", "salmon@eee.coffee:443", addrSalmon},
-		{"uppercase_port_443", "Both.", "FLAT_WHITE@SHYAKE-LATTE.WORKERS.DEV:443", addrFlat},
+		{
+			"uppercase_port_443", "Both.",
+			"FLAT_WHITE@SHYAKE-LATTE.WORKERS.DEV:443", addrFlat,
+		},
 	}
 	for _, v := range nonc {
 		f.NonCanonical = append(f.NonCanonical, addressValid{v.name, v.desc, v.in, v.out})
@@ -336,7 +404,11 @@ func (g *gen) genAddress() addressFile {
 		{"port_twice", "Two ports.", "salmon@eee.coffee:80:80"},
 		{"ipv6", "IPv6 literals are not supported.", "salmon@[::1]"},
 		{"unicode_host", "Non-ASCII host, not in Punycode.", "salmon@ëee.coffee"},
-		{"kelvin_sign", "U+212A KELVIN SIGN, which Unicode lowercasing would turn into k.", "Kelvin@eee.coffee"},
+		{
+			"kelvin_sign",
+			"U+212A KELVIN SIGN, which Unicode lowercasing would turn into k.",
+			"Kelvin@eee.coffee",
+		},
 		{"space", "Trailing space.", "salmon@eee.coffee "},
 		{"too_long", "An address of 256 bytes.", local32 + "@" + host222 + "b"},
 		{"empty", "Empty string.", ""},
@@ -347,7 +419,11 @@ func (g *gen) genAddress() addressFile {
 	f.HostValid = []addressValid{
 		{"host", "An ordinary host.", "eee.coffee", "eee.coffee"},
 		{"host_port", "A host with a port.", "127.0.0.1:8787", "127.0.0.1:8787"},
-		{"host_noncanonical", "Uppercase and port 443: not canonical, canonicalizes.", "Shyake-Latte.Workers.Dev:443", "shyake-latte.workers.dev"},
+		{
+			"host_noncanonical",
+			"Uppercase and port 443: not canonical, canonicalizes.",
+			"Shyake-Latte.Workers.Dev:443", "shyake-latte.workers.dev",
+		},
 	}
 	f.HostInvalid = []addressInvalid{
 		{"host_empty", "Empty.", ""},
@@ -360,9 +436,13 @@ func (g *gen) genAddress() addressFile {
 
 func (g *gen) genTextForm() textFormFile {
 	return textFormFile{
-		fileHeader: header("text_form", "SPEC.md §6.2",
-			"Text forms. base64url is RFC 4648 Section 5 without padding. hex is lowercase. A hex vector with a length gives the byte length the decoder expects.",
-			"Written by hand."),
+		fileHeader: header(
+			"text_form", "SPEC.md §6.2",
+			"Text forms. base64url is RFC 4648 Section 5 without padding. "+
+				"hex is lowercase. A hex vector with a length gives the "+
+				"byte length the decoder expects.",
+			"Written by hand.",
+		),
 		Base64Valid: []textValid{
 			{"empty", "Empty input.", "", nil},
 			{"one_byte", "One byte.", "AA", []byte{0}},
@@ -379,12 +459,24 @@ func (g *gen) genTextForm() textFormFile {
 			{"one_char", "A length of 1 mod 4 cannot occur.", "A", 0},
 			{"newline", "A line break.", "AA\nAA", 0},
 			{"space", "A space.", "AA AA", 0},
-			{"trailing_bits_two_chars", "AB: the 4 unused bits of the last character are not zero. AA is the only text form of the byte 0x00.", "AB", 0},
-			{"trailing_bits_three_chars", "AAF: the 2 unused bits of the last character are not zero.", "AAF", 0},
+			{
+				"trailing_bits_two_chars",
+				"AB: the 4 unused bits of the last character are not zero. " +
+					"AA is the only text form of the byte 0x00.",
+				"AB", 0,
+			},
+			{
+				"trailing_bits_three_chars",
+				"AAF: the 2 unused bits of the last character are not zero.",
+				"AAF", 0,
+			},
 		},
 		HexValid: []textValid{
 			{"bytes", "Two bytes.", "00ff", []byte{0x00, 0xff}},
-			{"digits", "Every digit.", "0123456789abcdef", []byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef}},
+			{
+				"digits", "Every digit.", "0123456789abcdef",
+				[]byte{0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef},
+			},
 		},
 		HexInvalid: []textInvalid{
 			{"uppercase", "Uppercase digits.", "00FF", 2},
@@ -399,9 +491,16 @@ func (g *gen) genTextForm() textFormFile {
 }
 
 func (g *gen) genPadme() padmeFile {
-	f := padmeFile{fileHeader: header("padme", "SPEC.md §6.5, §6.6",
-		"Padmé. padme: padme(length). padded_length: padme(max(length, 1024)), the plaintext length for fields of that encoded length. envelope_rule: whether p, the sealed content length minus 16, satisfies p >= 1024 and padme(p) == p.",
-		"Expected values computed by hand: E = floor(log2 L), S = floor(log2 E) + 1, z = E - S, result = L rounded up to a multiple of 2^z.")}
+	f := padmeFile{fileHeader: header(
+		"padme", "SPEC.md §6.5, §6.6",
+		"Padmé. padme: padme(length). padded_length: padme(max(length, 1024)), "+
+			"the plaintext length for fields of that encoded length. "+
+			"envelope_rule: whether p, the sealed content length minus 16, "+
+			"satisfies p >= 1024 and padme(p) == p.",
+		"Expected values computed by hand: E = floor(log2 L), "+
+			"S = floor(log2 E) + 1, z = E - S, "+
+			"result = L rounded up to a multiple of 2^z.",
+	)}
 	pad := []struct {
 		l, p uint64
 		desc string
@@ -425,22 +524,32 @@ func (g *gen) genPadme() padmeFile {
 		{131073, 135168, "E = 17, S = 5, z = 12: up to 33 × 4096."},
 		{262144, 262144, "E = 18, S = 5, z = 13: the recommended max_envelope_size."},
 		{262145, 270336, "E = 18, z = 13: up to 33 × 8192."},
-		{786432, 786432, "E = 19, S = 5, z = 14: 48 × 16384, the largest max_envelope_size."},
+		{
+			786432, 786432,
+			"E = 19, S = 5, z = 14: 48 × 16384, the largest max_envelope_size.",
+		},
 		{786433, 802816, "E = 19, z = 14: up to 49 × 16384."},
 	}
 	for _, v := range pad {
-		f.Padme = append(f.Padme, padmeVector{fmt.Sprintf("padme_%d", v.l), v.desc, v.l, v.p})
+		f.Padme = append(
+			f.Padme, padmeVector{fmt.Sprintf("padme_%d", v.l), v.desc, v.l, v.p},
+		)
 	}
 	for _, v := range []struct {
 		l, p uint64
 		desc string
 	}{
-		{19, 1024, "The smallest Sealed Content fields (empty subject and body) pad to 1024."},
+		{
+			19, 1024,
+			"The smallest Sealed Content fields (empty subject and body) pad to 1024.",
+		},
 		{1023, 1024, "Below 1024, the result is 1024."},
 		{1024, 1024, "Exactly 1024 needs no padding."},
 		{1025, 1088, "Above 1024, Padmé applies."},
 	} {
-		f.PaddedLen = append(f.PaddedLen, padmeVector{fmt.Sprintf("padded_%d", v.l), v.desc, v.l, v.p})
+		f.PaddedLen = append(
+			f.PaddedLen, padmeVector{fmt.Sprintf("padded_%d", v.l), v.desc, v.l, v.p},
+		)
 	}
 	for _, v := range []struct {
 		p     uint64
@@ -460,12 +569,17 @@ func (g *gen) genPadme() padmeFile {
 		{66560, false, "65536 + 1024: not a multiple of 2048 (E = 16)."},
 		{67584, true, "33 × 2048."},
 	} {
-		f.ValidRule = append(f.ValidRule, padmeRule{fmt.Sprintf("p_%d", v.p), v.desc, v.p, v.valid})
+		f.ValidRule = append(
+			f.ValidRule, padmeRule{fmt.Sprintf("p_%d", v.p), v.desc, v.p, v.valid},
+		)
 	}
 	return f
 }
 
-func rawContent(version byte, ctype, subject []byte, tag byte, reply []byte, body []byte, total int, padByte byte) []byte {
+func rawContent(
+	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
+	total int, padByte byte,
+) []byte {
 	w := writer{}
 	w.u8(version)
 	w.u8(uint8(len(ctype)))
@@ -496,33 +610,76 @@ func contentJSON(c *Content) contentFields {
 }
 
 func (g *gen) genContent() contentFile {
-	f := contentFile{fileHeader: header("sealed_content", "SPEC.md §4.1.6, §6.6",
-		"Sealed Content plaintext, padding included. valid: encode content to encoded, and decode encoded back to content. invalid: a strict decoder rejects encoded. in_reply_to is a Mail ID in hex, or null.",
-		generated)}
+	f := contentFile{fileHeader: header(
+		"sealed_content", "SPEC.md §4.1.6, §6.6",
+		"Sealed Content plaintext, padding included. valid: encode content to "+
+			"encoded, and decode encoded back to content. invalid: a strict "+
+			"decoder rejects encoded. in_reply_to is a Mail ID in hex, or null.",
+		generated,
+	)}
 	reply := MailIDOf([]byte("a mail that this one answers"))
 	cases := []struct {
 		name, desc string
 		c          Content
 	}{
-		{"minimal", "Empty subject and body. 19 bytes of fields, padded to 1024.",
-			Content{ContentType: ContentTypeText}},
-		{"plain", "An ordinary mail.",
-			Content{ContentType: ContentTypeText, Subject: "Coffee?", Body: "Want to get a flat white at 3?\n"}},
-		{"reply_json", "A reply with a JSON body.",
-			Content{ContentType: ContentTypeJSON, Subject: "Re: Coffee?", InReplyTo: &reply, Body: `{"answer":"yes","time":"15:00"}`}},
-		{"utf8", "Multi-byte UTF-8 in subject and body. Line breaks and tabs are allowed in the body.",
-			Content{ContentType: ContentTypeText, Subject: "コーヒー ☕ 咖啡", Body: "鮭\tサーモン\r\n🐟\n"}},
-		{"subject_256", "A subject of exactly 256 bytes.",
-			Content{ContentType: ContentTypeText, Subject: strings.Repeat("s", 256), Body: "b"}},
-		{"fields_1024", "Fields of exactly 1024 bytes: no padding.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1005)}},
-		{"fields_1025", "Fields of 1025 bytes: padded to 1088.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1006)}},
-		{"fields_5019", "Fields of 5019 bytes: padded to 5120.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 5000)}},
+		{
+			"minimal",
+			"Empty subject and body. 19 bytes of fields, padded to 1024.",
+			Content{ContentType: ContentTypeText},
+		},
+		{
+			"plain", "An ordinary mail.",
+			Content{
+				ContentType: ContentTypeText,
+				Subject:     "Coffee?",
+				Body:        "Want to get a flat white at 3?\n",
+			},
+		},
+		{
+			"reply_json", "A reply with a JSON body.",
+			Content{
+				ContentType: ContentTypeJSON,
+				Subject:     "Re: Coffee?",
+				InReplyTo:   &reply,
+				Body:        `{"answer":"yes","time":"15:00"}`,
+			},
+		},
+		{
+			"utf8",
+			"Multi-byte UTF-8 in subject and body. " +
+				"Line breaks and tabs are allowed in the body.",
+			Content{
+				ContentType: ContentTypeText,
+				Subject:     "コーヒー ☕ 咖啡",
+				Body:        "鮭\tサーモン\r\n🐟\n",
+			},
+		},
+		{
+			"subject_256", "A subject of exactly 256 bytes.",
+			Content{
+				ContentType: ContentTypeText,
+				Subject:     strings.Repeat("s", 256),
+				Body:        "b",
+			},
+		},
+		{
+			"fields_1024", "Fields of exactly 1024 bytes: no padding.",
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1005)},
+		},
+		{
+			"fields_1025", "Fields of 1025 bytes: padded to 1088.",
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1006)},
+		},
+		{
+			"fields_5019", "Fields of 5019 bytes: padded to 5120.",
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 5000)},
+		},
 	}
 	for _, v := range cases {
-		f.Valid = append(f.Valid, contentValid{v.name, v.desc, contentJSON(&v.c), must(v.c.Marshal())})
+		f.Valid = append(
+			f.Valid,
+			contentValid{v.name, v.desc, contentJSON(&v.c), must(v.c.Marshal())},
+		)
 	}
 	tp := []byte(ContentTypeText)
 	inv := func(name, desc, reason string, b []byte) {
@@ -530,35 +687,109 @@ func (g *gen) genContent() contentFile {
 	}
 	inv("version_0", "Version 0.", ReasonVersion, rawContent(0, tp, nil, 0, nil, nil, -1, 0))
 	inv("version_2", "Version 2.", ReasonVersion, rawContent(2, tp, nil, 0, nil, nil, -1, 0))
-	inv("content_type_html", "Content type text/html.", ReasonContentType, rawContent(1, []byte("text/html"), nil, 0, nil, nil, -1, 0))
-	inv("content_type_case", "Content type Text/Plain: content types are compared as bytes.", ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil, -1, 0))
-	inv("content_type_empty", "Empty content type.", ReasonContentType, rawContent(1, nil, nil, 0, nil, nil, -1, 0))
-	inv("content_type_charset", "Content type with a parameter: the space is not printable ASCII.", ReasonASCII, rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil, -1, 0))
-	inv("subject_bel", "Subject with U+0007.", ReasonSubjectControl, rawContent(1, tp, []byte("ding\x07"), 0, nil, nil, -1, 0))
-	inv("subject_escape", "Subject with a terminal escape sequence.", ReasonSubjectControl, rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil, -1, 0))
-	inv("subject_newline", "Subject with U+000A.", ReasonSubjectControl, rawContent(1, tp, []byte("two\nlines"), 0, nil, nil, -1, 0))
-	inv("subject_del", "Subject with U+007F.", ReasonSubjectControl, rawContent(1, tp, []byte("del\x7f"), 0, nil, nil, -1, 0))
-	inv("subject_nul", "Subject with a NUL byte.", ReasonNUL, rawContent(1, tp, []byte("nul\x00"), 0, nil, nil, -1, 0))
-	inv("subject_257", "A subject of 257 bytes.", ReasonSubjectLength, rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil, -1, 0))
-	inv("subject_invalid_utf8", "Subject with the byte 0xff.", ReasonUTF8, rawContent(1, tp, []byte("caf\xff"), 0, nil, nil, -1, 0))
-	inv("subject_overlong", "Subject with an overlong encoding of /.", ReasonUTF8, rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil, -1, 0))
-	inv("body_surrogate", "Body with an encoded surrogate, U+D800.", ReasonUTF8, rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80"), -1, 0))
-	inv("body_truncated_utf8", "Body ending in the middle of a character.", ReasonUTF8, rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81"), -1, 0))
-	inv("body_above_max", "Body with a code point above U+10FFFF.", ReasonUTF8, rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80"), -1, 0))
-	inv("body_nul", "Body with a NUL byte.", ReasonNUL, rawContent(1, tp, nil, 0, nil, []byte("a\x00b"), -1, 0))
-	inv("optional_tag_2", "in_reply_to tag 2.", ReasonOptionalTag, rawContent(1, tp, nil, 2, nil, nil, -1, 0))
-	inv("optional_tag_ff", "in_reply_to tag 0xff.", ReasonOptionalTag, rawContent(1, tp, nil, 0xff, nil, nil, -1, 0))
+	inv(
+		"content_type_html", "Content type text/html.", ReasonContentType,
+		rawContent(1, []byte("text/html"), nil, 0, nil, nil, -1, 0),
+	)
+	inv(
+		"content_type_case",
+		"Content type Text/Plain: content types are compared as bytes.",
+		ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil, -1, 0),
+	)
+	inv(
+		"content_type_empty", "Empty content type.", ReasonContentType,
+		rawContent(1, nil, nil, 0, nil, nil, -1, 0),
+	)
+	inv(
+		"content_type_charset",
+		"Content type with a parameter: the space is not printable ASCII.",
+		ReasonASCII,
+		rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_bel", "Subject with U+0007.", ReasonSubjectControl,
+		rawContent(1, tp, []byte("ding\x07"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_escape", "Subject with a terminal escape sequence.", ReasonSubjectControl,
+		rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_newline", "Subject with U+000A.", ReasonSubjectControl,
+		rawContent(1, tp, []byte("two\nlines"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_del", "Subject with U+007F.", ReasonSubjectControl,
+		rawContent(1, tp, []byte("del\x7f"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_nul", "Subject with a NUL byte.", ReasonNUL,
+		rawContent(1, tp, []byte("nul\x00"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_257", "A subject of 257 bytes.", ReasonSubjectLength,
+		rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_invalid_utf8", "Subject with the byte 0xff.", ReasonUTF8,
+		rawContent(1, tp, []byte("caf\xff"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"subject_overlong", "Subject with an overlong encoding of /.", ReasonUTF8,
+		rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil, -1, 0),
+	)
+	inv(
+		"body_surrogate", "Body with an encoded surrogate, U+D800.", ReasonUTF8,
+		rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80"), -1, 0),
+	)
+	inv(
+		"body_truncated_utf8", "Body ending in the middle of a character.", ReasonUTF8,
+		rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81"), -1, 0),
+	)
+	inv(
+		"body_above_max", "Body with a code point above U+10FFFF.", ReasonUTF8,
+		rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80"), -1, 0),
+	)
+	inv(
+		"body_nul", "Body with a NUL byte.", ReasonNUL,
+		rawContent(1, tp, nil, 0, nil, []byte("a\x00b"), -1, 0),
+	)
+	inv(
+		"optional_tag_2", "in_reply_to tag 2.", ReasonOptionalTag,
+		rawContent(1, tp, nil, 2, nil, nil, -1, 0),
+	)
+	inv(
+		"optional_tag_ff", "in_reply_to tag 0xff.", ReasonOptionalTag,
+		rawContent(1, tp, nil, 0xff, nil, nil, -1, 0),
+	)
 	short := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
 	short[16] = 0xff // body length runs past the end
-	inv("body_length_overrun", "Body length runs past the end of the plaintext.", ReasonTruncated, short)
+	inv(
+		"body_length_overrun", "Body length runs past the end of the plaintext.",
+		ReasonTruncated, short,
+	)
 	inv("empty", "No bytes at all.", ReasonTruncated, []byte{})
 	nz := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
 	nz[len(nz)-1] = 1
 	inv("padding_nonzero", "Last padding byte is 0x01.", ReasonPaddingNonzero, nz)
-	inv("padding_none", "No padding: 19 bytes of fields alone.", ReasonPaddingLength, rawContent(1, tp, nil, 0, nil, nil, 19, 0))
-	inv("padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength, rawContent(1, tp, nil, 0, nil, nil, 1000, 0))
-	inv("padding_long", "Padded to 1088, a Padmé size, instead of 1024.", ReasonPaddingLength, rawContent(1, tp, nil, 0, nil, nil, 1088, 0))
-	inv("padding_1025", "Padded to 1025 bytes.", ReasonPaddingLength, rawContent(1, tp, nil, 0, nil, nil, 1025, 0))
+	inv(
+		"padding_none", "No padding: 19 bytes of fields alone.", ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 19, 0),
+	)
+	inv(
+		"padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 1000, 0),
+	)
+	inv(
+		"padding_long",
+		"Padded to 1088, a Padmé size, instead of 1024.",
+		ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 1088, 0),
+	)
+	inv(
+		"padding_1025", "Padded to 1025 bytes.", ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 1025, 0),
+	)
 	return f
 }
 
@@ -568,9 +799,18 @@ func (g *gen) testHeader(created uint64) []byte {
 }
 
 func (g *gen) genSlot() slotFile {
-	f := slotFile{fileHeader: header("key_slot", "SPEC.md §5.4, §6.5",
-		"Key slots. valid: encapsulate to kem_key with encaps_m (Encaps_internal), derive wrapping_key = HKDF-SHA-256(shared_secret, salt = empty, info = \"shyake/v1/key-slot\" ‖ role ‖ kem_key_id ‖ kem_ciphertext, L = 32), and seal content_key with a zero nonce and header as AAD. Opening the slot with the secret key of kem_key and the same role gives content_key. invalid: opening fails (slot_unopenable).",
-		generated)}
+	f := slotFile{fileHeader: header(
+		"key_slot", "SPEC.md §5.4, §6.5",
+		"Key slots. valid: encapsulate to kem_key with encaps_m "+
+			"(Encaps_internal), derive wrapping_key = "+
+			"HKDF-SHA-256(shared_secret, salt = empty, info = "+
+			"\"shyake/v1/key-slot\" ‖ role ‖ kem_key_id ‖ kem_ciphertext, "+
+			"L = 32), and seal content_key with a zero nonce and header as "+
+			"AAD. Opening the slot with the secret key of kem_key and the "+
+			"same role gives content_key. invalid: opening fails "+
+			"(slot_unopenable).",
+		generated,
+	)}
 	header := g.testHeader(t0)
 	key := testSeed("slot content key", 32)
 	type sv struct {
@@ -579,7 +819,10 @@ func (g *gen) genSlot() slotFile {
 		kem        string
 	}
 	for _, v := range []sv{
-		{"recipient_slot", "A recipient slot (role 1) for flat_white.", RoleRecipient, "flat_white_kem_1"},
+		{
+			"recipient_slot", "A recipient slot (role 1) for flat_white.",
+			RoleRecipient, "flat_white_kem_1",
+		},
 		{"sender_slot", "A sender slot (role 2) for salmon.", RoleSender, "salmon_kem_1"},
 	} {
 		m := testSeed("slot m "+v.name, 32)
@@ -587,20 +830,43 @@ func (g *gen) genSlot() slotFile {
 		slot := must(sealSlot(v.role, pub, header, key, m))
 		ct, ss := must2(encapsulate(pub, m))
 		wk := slotWrappingKey(ss[:], v.role, slot.KeyID, ct[:])
-		f.Valid = append(f.Valid, slotValid{v.name, v.desc, uint8(v.role), v.kem, header, key, m,
-			slot.KeyID[:], slot.Ciphertext[:], ss[:], wk[:], slot.WrappedKey[:]})
+		f.Valid = append(f.Valid, slotValid{
+			v.name, v.desc, uint8(v.role), v.kem, header, key, m,
+			slot.KeyID[:], slot.Ciphertext[:], ss[:], wk[:], slot.WrappedKey[:],
+		})
 	}
 	base := f.Valid[0]
 	other := g.kem["salmon_kem_1"].KeyID()
 	inv := func(name, desc string, role uint8, h, kid, ct, wk []byte) {
-		f.Invalid = append(f.Invalid, slotInvalid{name, desc, role, base.KEMKey, h, kid, ct, wk, "slot_unopenable"})
+		f.Invalid = append(f.Invalid, slotInvalid{
+			name, desc, role, base.KEMKey, h, kid, ct, wk, "slot_unopenable",
+		})
 	}
-	inv("wrong_role", "The recipient slot opened as a sender slot (role 2).", 2, base.Header, base.KeyID, base.Ciphertext, base.WrappedKey)
-	inv("wrong_header", "The header differs in created_at.", 1, g.testHeader(t0+1), base.KeyID, base.Ciphertext, base.WrappedKey)
-	inv("wrapped_key_flipped", "One bit of wrapped_key flipped.", 1, base.Header, base.KeyID, base.Ciphertext, flip(base.WrappedKey, 0))
-	inv("tag_flipped", "One bit of the Poly1305 tag flipped.", 1, base.Header, base.KeyID, base.Ciphertext, flip(base.WrappedKey, -1))
-	inv("ciphertext_flipped", "One bit of kem_ciphertext flipped: decapsulation gives another secret.", 1, base.Header, base.KeyID, flip(base.Ciphertext, 100), base.WrappedKey)
-	inv("key_id_other", "kem_key_id names another key, so no own key matches.", 1, base.Header, other[:], base.Ciphertext, base.WrappedKey)
+	inv(
+		"wrong_role", "The recipient slot opened as a sender slot (role 2).",
+		2, base.Header, base.KeyID, base.Ciphertext, base.WrappedKey,
+	)
+	inv(
+		"wrong_header", "The header differs in created_at.",
+		1, g.testHeader(t0+1), base.KeyID, base.Ciphertext, base.WrappedKey,
+	)
+	inv(
+		"wrapped_key_flipped", "One bit of wrapped_key flipped.",
+		1, base.Header, base.KeyID, base.Ciphertext, flip(base.WrappedKey, 0),
+	)
+	inv(
+		"tag_flipped", "One bit of the Poly1305 tag flipped.",
+		1, base.Header, base.KeyID, base.Ciphertext, flip(base.WrappedKey, -1),
+	)
+	inv(
+		"ciphertext_flipped",
+		"One bit of kem_ciphertext flipped: decapsulation gives another secret.",
+		1, base.Header, base.KeyID, flip(base.Ciphertext, 100), base.WrappedKey,
+	)
+	inv(
+		"key_id_other", "kem_key_id names another key, so no own key matches.",
+		1, base.Header, other[:], base.Ciphertext, base.WrappedKey,
+	)
 	return f
 }
 
@@ -612,20 +878,43 @@ func must2[A, B any](a A, b B, err error) (A, B) {
 }
 
 func (g *gen) genSeal() sealFile {
-	f := sealFile{fileHeader: header("content_encryption", "SPEC.md §5.5",
-		"Content encryption: sealed_content = ChaCha20-Poly1305.Seal(content_key, nonce = 12 zero bytes, aad = header, plaintext). invalid: opening fails (content_malformed).",
-		generated)}
+	f := sealFile{fileHeader: header(
+		"content_encryption", "SPEC.md §5.5",
+		"Content encryption: sealed_content = "+
+			"ChaCha20-Poly1305.Seal(content_key, nonce = 12 zero bytes, "+
+			"aad = header, plaintext). invalid: opening fails "+
+			"(content_malformed).",
+		generated,
+	)}
 	header := g.testHeader(t0)
 	key := testSeed("seal content key", 32)
-	c := Content{ContentType: ContentTypeText, Subject: "Coffee?", Body: "Want to get a flat white at 3?\n"}
+	c := Content{
+		ContentType: ContentTypeText,
+		Subject:     "Coffee?",
+		Body:        "Want to get a flat white at 3?\n",
+	}
 	pt := must(c.Marshal())
 	sealed := sealContent(key, header, pt)
-	f.Valid = []sealValid{{"plain", "The plain mail of sealed_content.json.", key, header, pt, sealed}}
+	f.Valid = []sealValid{
+		{"plain", "The plain mail of sealed_content.json.", key, header, pt, sealed},
+	}
 	f.Invalid = []sealInvalid{
-		{"tag_flipped", "One bit of the tag flipped.", key, header, flip(sealed, -1), "content_malformed"},
-		{"ciphertext_flipped", "One bit of the ciphertext flipped.", key, header, flip(sealed, 0), "content_malformed"},
-		{"wrong_header", "The header differs in created_at.", key, g.testHeader(t0 + 1), sealed, "content_malformed"},
-		{"wrong_key", "Another content key.", flip(key, 0), header, sealed, "content_malformed"},
+		{
+			"tag_flipped", "One bit of the tag flipped.",
+			key, header, flip(sealed, -1), "content_malformed",
+		},
+		{
+			"ciphertext_flipped", "One bit of the ciphertext flipped.",
+			key, header, flip(sealed, 0), "content_malformed",
+		},
+		{
+			"wrong_header", "The header differs in created_at.",
+			key, g.testHeader(t0 + 1), sealed, "content_malformed",
+		},
+		{
+			"wrong_key", "Another content key.",
+			flip(key, 0), header, sealed, "content_malformed",
+		},
 	}
 	return f
 }
@@ -643,7 +932,9 @@ type envSpec struct {
 }
 
 func (g *gen) envelope(sp envSpec) []byte {
-	e := &Envelope{Header: Header{Sender: addr(sp.sender), Recipient: addr(sp.recipient), CreatedAt: sp.created}}
+	e := &Envelope{Header: Header{
+		Sender: addr(sp.sender), Recipient: addr(sp.recipient), CreatedAt: sp.created,
+	}}
 	header := must(e.Header.Marshal())
 	e.RecipientSlot = must(sealSlot(sp.rRole, g.kemPub(sp.rKey), header, sp.key, sp.mR))
 	e.SenderSlot = must(sealSlot(sp.sRole, g.kemPub(sp.sKey), header, sp.key, sp.mS))
@@ -671,9 +962,19 @@ func rawEnvelope(sender, recipient string, rest []byte) []byte {
 }
 
 func (g *gen) genEnvelope() envelopeFile {
-	f := envelopeFile{fileHeader: header("envelope", "SPEC.md §5.4 to §5.7, §6.5, §8.2",
-		"Envelopes. valid: build the envelope from the fields and the fixed randomness, byte for byte, and check mail_id. Decoding gives the fields back, the signature verifies with sender_identity, the recipient slot opens with recipient_kem_key as role 1, the sender slot with sender_kem_key as role 2, and the content decodes to content. invalid_decode: strict decoding fails. invalid_verify: decoding succeeds and the signature does not verify with key. invalid_open: decoding and the signature succeed, and opening the slot of role with kem_key, or decoding the content, fails.",
-		generated)}
+	f := envelopeFile{fileHeader: header(
+		"envelope", "SPEC.md §5.4 to §5.7, §6.5, §8.2",
+		"Envelopes. valid: build the envelope from the fields and the fixed "+
+			"randomness, byte for byte, and check mail_id. Decoding gives the "+
+			"fields back, the signature verifies with sender_identity, the "+
+			"recipient slot opens with recipient_kem_key as role 1, the sender "+
+			"slot with sender_kem_key as role 2, and the content decodes to "+
+			"content. invalid_decode: strict decoding fails. invalid_verify: "+
+			"decoding succeeds and the signature does not verify with key. "+
+			"invalid_open: decoding and the signature succeed, and opening "+
+			"the slot of role with kem_key, or decoding the content, fails.",
+		generated,
+	)}
 	type ev struct {
 		name, desc        string
 		sender, recipient string
@@ -682,16 +983,47 @@ func (g *gen) genEnvelope() envelopeFile {
 		created           uint64
 		c                 Content
 	}
-	mail1 := Content{ContentType: ContentTypeText, Subject: "Coffee?", Body: "Want to get a flat white at 3?\n"}
+	mail1 := Content{
+		ContentType: ContentTypeText,
+		Subject:     "Coffee?",
+		Body:        "Want to get a flat white at 3?\n",
+	}
 	cases := []ev{
-		{"salmon_to_flat_white", "A mail from salmon to flat_white.", addrSalmon, addrFlat, "salmon_identity",
-			"flat_white_kem_1", "salmon_kem_1", t0, mail1},
-		{"flat_white_reply", "flat_white answers with JSON. in_reply_to is the Mail ID of salmon_to_flat_white.", addrFlat, addrSalmon, "flat_white_identity",
-			"salmon_kem_1", "flat_white_kem_1", t0 + 600, Content{ContentType: ContentTypeJSON, Subject: "Re: Coffee?", Body: `{"answer":"yes","time":"15:00"}`}},
-		{"salmon_to_self", "A mail to oneself: both slots for the same key, with two separate encapsulations.", addrSalmon, addrSalmon, "salmon_identity",
-			"salmon_kem_1", "salmon_kem_1", t0 + 1200, Content{ContentType: ContentTypeText, Subject: "Note", Body: "Buy beans."}},
-		{"long_body", "A body that pads to 5120 bytes.", addrSalmon, addrFlat, "salmon_identity",
-			"flat_white_kem_1", "salmon_kem_1", t0 + 1800, Content{ContentType: ContentTypeText, Subject: "Notes", Body: strings.Repeat("y", 5000)}},
+		{
+			"salmon_to_flat_white", "A mail from salmon to flat_white.",
+			addrSalmon, addrFlat, "salmon_identity",
+			"flat_white_kem_1", "salmon_kem_1", t0, mail1,
+		},
+		{
+			"flat_white_reply",
+			"flat_white answers with JSON. in_reply_to is the Mail ID of " +
+				"salmon_to_flat_white.",
+			addrFlat, addrSalmon, "flat_white_identity",
+			"salmon_kem_1", "flat_white_kem_1", t0 + 600,
+			Content{
+				ContentType: ContentTypeJSON,
+				Subject:     "Re: Coffee?",
+				Body:        `{"answer":"yes","time":"15:00"}`,
+			},
+		},
+		{
+			"salmon_to_self",
+			"A mail to oneself: both slots for the same key, " +
+				"with two separate encapsulations.",
+			addrSalmon, addrSalmon, "salmon_identity",
+			"salmon_kem_1", "salmon_kem_1", t0 + 1200,
+			Content{ContentType: ContentTypeText, Subject: "Note", Body: "Buy beans."},
+		},
+		{
+			"long_body", "A body that pads to 5120 bytes.",
+			addrSalmon, addrFlat, "salmon_identity",
+			"flat_white_kem_1", "salmon_kem_1", t0 + 1800,
+			Content{
+				ContentType: ContentTypeText,
+				Subject:     "Notes",
+				Body:        strings.Repeat("y", 5000),
+			},
+		},
 	}
 	for i, v := range cases {
 		if i == 1 {
@@ -701,8 +1033,12 @@ func (g *gen) genEnvelope() envelopeFile {
 		key := testSeed("content key "+v.name, 32)
 		mR := testSeed("recipient m "+v.name, 32)
 		mS := testSeed("sender m "+v.name, 32)
-		h := Header{Sender: addr(v.sender), Recipient: addr(v.recipient), CreatedAt: v.created}
-		e := must(sealEnvelope(g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key, mR, mS))
+		h := Header{
+			Sender: addr(v.sender), Recipient: addr(v.recipient), CreatedAt: v.created,
+		}
+		e := must(sealEnvelope(
+			g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key, mR, mS,
+		))
 		b := must(e.Marshal())
 		switch i {
 		case 0:
@@ -710,8 +1046,11 @@ func (g *gen) genEnvelope() envelopeFile {
 		case 1:
 			g.mail2 = b
 		}
-		f.Valid = append(f.Valid, envelopeValid{v.name, v.desc, v.sender, v.recipient, v.created, v.identity,
-			v.rKey, v.sKey, key, mR, mS, contentJSON(&v.c), must(h.Marshal()), must(v.c.Marshal()), b, MailIDOf(b).String()})
+		f.Valid = append(f.Valid, envelopeValid{
+			v.name, v.desc, v.sender, v.recipient, v.created, v.identity,
+			v.rKey, v.sKey, key, mR, mS, contentJSON(&v.c),
+			must(h.Marshal()), must(v.c.Marshal()), b, MailIDOf(b).String(),
+		})
 	}
 
 	m := g.mail1
@@ -730,85 +1069,177 @@ func (g *gen) genEnvelope() envelopeFile {
 	inv("version_0", "Version 0.", ReasonVersion, set(m, 4, 0))
 	inv("version_2", "Version 2.", ReasonVersion, set(m, 4, 2))
 	inv("sender_uppercase", "Sender Salmon@eee.coffee.", ReasonAddress, set(m, 6, 'S'))
-	inv("recipient_port_443", "Recipient with the default port written.", ReasonAddress, rawEnvelope(addrSalmon, addrFlat+":443", rest))
-	inv("sender_space", "A space in the sender: not printable ASCII.", ReasonASCII, rawEnvelope("salmon @eee.coffee", addrFlat, rest))
-	inv("sender_8bit", "A byte above 0x7e in the sender.", ReasonASCII, rawEnvelope("salm\xc3\xb6n@eee.coffee", addrFlat, rest))
-	inv("sender_not_address", "The sender is printable ASCII but not an address.", ReasonAddress, rawEnvelope("salmon", addrFlat, rest))
+	inv(
+		"recipient_port_443", "Recipient with the default port written.", ReasonAddress,
+		rawEnvelope(addrSalmon, addrFlat+":443", rest),
+	)
+	inv(
+		"sender_space", "A space in the sender: not printable ASCII.", ReasonASCII,
+		rawEnvelope("salmon @eee.coffee", addrFlat, rest),
+	)
+	inv(
+		"sender_8bit", "A byte above 0x7e in the sender.", ReasonASCII,
+		rawEnvelope("salm\xc3\xb6n@eee.coffee", addrFlat, rest),
+	)
+	inv(
+		"sender_not_address", "The sender is printable ASCII but not an address.",
+		ReasonAddress, rawEnvelope("salmon", addrFlat, rest),
+	)
 	sealedLen := func(n uint32, body []byte) []byte {
 		b := bytes.Clone(m[:sealedAt])
 		b = append(b, byte(n>>24), byte(n>>16), byte(n>>8), byte(n))
 		b = append(b, body...)
 		return append(b, e.Signature[:]...)
 	}
-	inv("sealed_short", "Sealed content of 1023 + 16 bytes: P below 1024.", ReasonSealedLength, sealedLen(1039, make([]byte, 1039)))
-	inv("sealed_not_padme", "Sealed content of 1025 + 16 bytes: padme(1025) is 1088.", ReasonSealedLength, sealedLen(1041, make([]byte, 1041)))
-	inv("sealed_tiny", "Sealed content of 10 bytes, shorter than the tag.", ReasonSealedLength, sealedLen(10, make([]byte, 10)))
-	inv("sealed_overrun", "The sealed content length runs past the end.", ReasonTruncated, set(m, sealedAt, 0x7f))
+	inv(
+		"sealed_short", "Sealed content of 1023 + 16 bytes: P below 1024.",
+		ReasonSealedLength, sealedLen(1039, make([]byte, 1039)),
+	)
+	inv(
+		"sealed_not_padme", "Sealed content of 1025 + 16 bytes: padme(1025) is 1088.",
+		ReasonSealedLength, sealedLen(1041, make([]byte, 1041)),
+	)
+	inv(
+		"sealed_tiny", "Sealed content of 10 bytes, shorter than the tag.",
+		ReasonSealedLength, sealedLen(10, make([]byte, 10)),
+	)
+	inv(
+		"sealed_overrun", "The sealed content length runs past the end.",
+		ReasonTruncated, set(m, sealedAt, 0x7f),
+	)
 
 	ver := func(name, desc, key string, b []byte) {
-		f.InvalidVerify = append(f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"})
+		f.InvalidVerify = append(
+			f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"},
+		)
 	}
-	ver("signature_flipped", "One bit of the signature flipped.", "salmon_identity", flip(m, -1))
-	ver("created_at_changed", "created_at changed after signing.", "salmon_identity", flip(m, hdrLen-1))
-	ver("slot_changed", "One bit of the recipient slot's ciphertext flipped after signing.", "salmon_identity", flip(m, hdrLen+20))
+	ver(
+		"signature_flipped", "One bit of the signature flipped.",
+		"salmon_identity", flip(m, -1),
+	)
+	ver(
+		"created_at_changed", "created_at changed after signing.",
+		"salmon_identity", flip(m, hdrLen-1),
+	)
+	ver(
+		"slot_changed", "One bit of the recipient slot's ciphertext flipped after signing.",
+		"salmon_identity", flip(m, hdrLen+20),
+	)
 	ver("wrong_key", "Verified with the recipient's identity key.", "flat_white_identity", m)
 	k1 := testSeed("content key salmon_to_flat_white", 32)
 	mR := testSeed("recipient m salmon_to_flat_white", 32)
 	mS := testSeed("sender m salmon_to_flat_white", 32)
 	pt := must(mail1.Marshal())
-	spec := envSpec{sender: addrSalmon, recipient: addrFlat, created: t0, signer: g.det("salmon_identity"),
-		rKey: "flat_white_kem_1", sKey: "salmon_kem_1", rRole: RoleRecipient, sRole: RoleSender,
-		key: k1, mR: mR, mS: mS, plaintext: pt}
+	spec := envSpec{
+		sender: addrSalmon, recipient: addrFlat, created: t0,
+		signer: g.det("salmon_identity"),
+		rKey:   "flat_white_kem_1", sKey: "salmon_kem_1",
+		rRole: RoleRecipient, sRole: RoleSender,
+		key: k1, mR: mR, mS: mS, plaintext: pt,
+	}
 	wrongCtx := spec
 	wrongCtx.signer = ctxSigner{g.dsa["salmon_identity"], labelBurn}
-	ver("wrong_context", "Signed with the context shyake/v1/burn.", "salmon_identity", g.envelope(wrongCtx))
+	ver(
+		"wrong_context", "Signed with the context shyake/v1/burn.",
+		"salmon_identity", g.envelope(wrongCtx),
+	)
 
 	open := func(name, desc string, role Role, kem, reason string, sp envSpec) {
-		f.InvalidOpen = append(f.InvalidOpen, envelopeOpenInvalid{name, desc, g.envelope(sp), "salmon_identity", uint8(role), kem, reason})
+		f.InvalidOpen = append(f.InvalidOpen, envelopeOpenInvalid{
+			name, desc, g.envelope(sp), "salmon_identity", uint8(role), kem, reason,
+		})
 	}
 	sp := spec
 	sp.rRole = RoleSender
-	open("recipient_slot_role_2", "The recipient slot was made with role 2.", RoleRecipient, "flat_white_kem_1", "slot_unopenable", sp)
+	open(
+		"recipient_slot_role_2", "The recipient slot was made with role 2.",
+		RoleRecipient, "flat_white_kem_1", "slot_unopenable", sp,
+	)
 	sp = spec
 	sp.rKey, sp.sKey = "salmon_kem_1", "flat_white_kem_1"
 	sp.rRole, sp.sRole = RoleRecipient, RoleSender
-	open("slots_for_other_keys", "The recipient slot is for salmon's key, so flat_white's key does not match it.", RoleRecipient, "flat_white_kem_1", "slot_unopenable", sp)
+	open(
+		"slots_for_other_keys",
+		"The recipient slot is for salmon's key, so flat_white's key does not match it.",
+		RoleRecipient, "flat_white_kem_1", "slot_unopenable", sp,
+	)
 	sp = spec
 	sp.sealHeader = g.testHeader(t0 + 1)
-	open("content_other_header", "The content was sealed with another header as AAD.", RoleRecipient, "flat_white_kem_1", "content_malformed", sp)
+	open(
+		"content_other_header", "The content was sealed with another header as AAD.",
+		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
+	)
 	sp = spec
 	sp.sealKey = testSeed("another content key", 32)
-	open("content_other_key", "The content was sealed with another key than the slots carry.", RoleRecipient, "flat_white_kem_1", "content_malformed", sp)
+	open(
+		"content_other_key",
+		"The content was sealed with another key than the slots carry.",
+		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
+	)
 	tp := []byte(ContentTypeText)
 	sp = spec
 	sp.plaintext = rawContent(1, tp, []byte("Coffee?"), 0, nil, []byte("x"), -1, 0)
 	sp.plaintext[len(sp.plaintext)-1] = 1
-	open("content_padding_nonzero", "The plaintext's padding is not all zero.", RoleSender, "salmon_kem_1", "content_malformed", sp)
+	open(
+		"content_padding_nonzero", "The plaintext's padding is not all zero.",
+		RoleSender, "salmon_kem_1", "content_malformed", sp,
+	)
 	sp = spec
-	sp.plaintext = rawContent(1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"), -1, 0)
-	open("content_type_html", "The plaintext has content type text/html.", RoleRecipient, "flat_white_kem_1", "content_malformed", sp)
+	sp.plaintext = rawContent(
+		1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"), -1, 0,
+	)
+	open(
+		"content_type_html", "The plaintext has content type text/html.",
+		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
+	)
 	sp = spec
 	sp.plaintext = rawContent(1, tp, []byte("\x1b]0;pwned\x07"), 0, nil, []byte("x"), -1, 0)
-	open("content_subject_escape", "The subject holds a terminal escape sequence.", RoleRecipient, "flat_white_kem_1", "content_malformed", sp)
+	open(
+		"content_subject_escape", "The subject holds a terminal escape sequence.",
+		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
+	)
 	return f
 }
 
 func (g *gen) genEndorsement() endorsementFile {
-	f := endorsementFile{fileHeader: header("endorsement", "SPEC.md §4.1.3, §6.4, §7.2",
-		"Key Endorsements. valid: sign the fields with identity (deterministic ML-DSA) to get encoded, decode it back, verify it, and check kem_key_id. invalid_decode: strict decoding fails. invalid_verify: decoding succeeds and verification with key fails. validity_window: whether a sender may encrypt to the key at now, with 300 seconds of clock difference allowed.",
-		generated)}
+	f := endorsementFile{fileHeader: header(
+		"endorsement", "SPEC.md §4.1.3, §6.4, §7.2",
+		"Key Endorsements. valid: sign the fields with identity (deterministic "+
+			"ML-DSA) to get encoded, decode it back, verify it, and check "+
+			"kem_key_id. invalid_decode: strict decoding fails. invalid_verify: "+
+			"decoding succeeds and verification with key fails. "+
+			"validity_window: whether a sender may encrypt to the key at now, "+
+			"with 300 seconds of clock difference allowed.",
+		generated,
+	)}
 	type evv struct {
 		name, desc, id, kem string
 		nb, na              uint64
 	}
 	for _, v := range []evv{
-		{"salmon_kem_1", "salmon endorses its first key for 30 + 14 days.", "salmon_identity", "salmon_kem_1", t0 - day, t0 + 43*day},
-		{"salmon_kem_2", "salmon rotates after 30 days.", "salmon_identity", "salmon_kem_2", t0 + 29*day, t0 + 73*day},
-		{"salmon_kem_3", "salmon's new identity key endorses a new key after the replacement.", "salmon_identity_2", "salmon_kem_3", t0 + 40*day, t0 + 84*day},
-		{"flat_white_kem_1", "flat_white endorses its key for exactly max_validity, 90 days.", "flat_white_identity", "flat_white_kem_1", t0 - day, t0 + 89*day},
+		{
+			"salmon_kem_1", "salmon endorses its first key for 30 + 14 days.",
+			"salmon_identity", "salmon_kem_1", t0 - day, t0 + 43*day,
+		},
+		{
+			"salmon_kem_2", "salmon rotates after 30 days.",
+			"salmon_identity", "salmon_kem_2", t0 + 29*day, t0 + 73*day,
+		},
+		{
+			"salmon_kem_3",
+			"salmon's new identity key endorses a new key after the replacement.",
+			"salmon_identity_2", "salmon_kem_3", t0 + 40*day, t0 + 84*day,
+		},
+		{
+			"flat_white_kem_1",
+			"flat_white endorses its key for exactly max_validity, 90 days.",
+			"flat_white_identity", "flat_white_kem_1", t0 - day, t0 + 89*day,
+		},
 	} {
 		e := must(signEndorsement(g.det(v.id), *g.kemPub(v.kem), v.nb, v.na))
-		f.Valid = append(f.Valid, endorsementValid{v.name, v.desc, v.id, v.kem, v.nb, v.na, e.Marshal(), e.KeyID().String()})
+		f.Valid = append(f.Valid, endorsementValid{
+			v.name, v.desc, v.id, v.kem, v.nb, v.na, e.Marshal(), e.KeyID().String(),
+		})
 	}
 	m := f.Valid[0].Encoded
 	unsigned := func(nb, na uint64) []byte {
@@ -824,22 +1255,56 @@ func (g *gen) genEndorsement() endorsementFile {
 	inv("empty", "No bytes.", ReasonTruncated, []byte{})
 	inv("bad_magic", "Magic SHYE.", ReasonMagic, set(m, 3, 'E'))
 	inv("version_2", "Version 2.", ReasonVersion, set(m, 4, 2))
-	inv("not_after_equal", "not_after equals not_before.", ReasonValidityOrder, unsigned(t0, t0))
-	inv("not_after_before", "not_after is before not_before.", ReasonValidityOrder, unsigned(t0, t0-1))
+	inv(
+		"not_after_equal", "not_after equals not_before.",
+		ReasonValidityOrder, unsigned(t0, t0),
+	)
+	inv(
+		"not_after_before", "not_after is before not_before.",
+		ReasonValidityOrder, unsigned(t0, t0-1),
+	)
 	be := &Endorsement{KEMKey: badKEMKey(), NotBefore: t0 - day, NotAfter: t0 + 43*day}
 	be.Signature = must(g.det("salmon_identity").sign(labelEndorsement, be.signed()))
-	inv("kem_key_check", "kem_key fails the FIPS 203 encapsulation key check (an ACVP key, see primitives.json). The endorsement is correctly signed.", ReasonKEMKey, be.Marshal())
+	inv(
+		"kem_key_check",
+		"kem_key fails the FIPS 203 encapsulation key check "+
+			"(an ACVP key, see primitives.json). The endorsement is correctly signed.",
+		ReasonKEMKey, be.Marshal(),
+	)
 	ver := func(name, desc, key, reason string, b []byte) {
 		f.InvalidVerify = append(f.InvalidVerify, invalidVerify{name, desc, b, key, reason})
 	}
-	ver("signature_flipped", "One bit of the signature flipped.", "salmon_identity", "signature_invalid", flip(m, -1))
-	ver("kem_key_changed", "One bit of kem_key flipped after signing.", "salmon_identity", "signature_invalid", flip(m, 10))
-	ver("wrong_identity", "Verified with another identity key.", "flat_white_identity", "signature_invalid", m)
-	ver("signed_by_recovery", "Signed by the recovery key, verified with the identity key.", "salmon_identity", "signature_invalid",
-		must(signEndorsement(g.det("salmon_recovery"), *g.kemPub("salmon_kem_1"), t0-day, t0+43*day)).Marshal())
-	wc := must(signEndorsement(ctxSigner{g.dsa["salmon_identity"], labelEnvelope}, *g.kemPub("salmon_kem_1"), t0-day, t0+43*day))
-	ver("wrong_context", "Signed with the context shyake/v1/envelope.", "salmon_identity", "signature_invalid", wc.Marshal())
-	ver("validity_too_long", "Validity of 90 days and 1 second, correctly signed.", "salmon_identity", "validity_too_long", unsigned(t0, t0+MaxValidity+1))
+	ver(
+		"signature_flipped", "One bit of the signature flipped.",
+		"salmon_identity", "signature_invalid", flip(m, -1),
+	)
+	ver(
+		"kem_key_changed", "One bit of kem_key flipped after signing.",
+		"salmon_identity", "signature_invalid", flip(m, 10),
+	)
+	ver(
+		"wrong_identity", "Verified with another identity key.",
+		"flat_white_identity", "signature_invalid", m,
+	)
+	ver(
+		"signed_by_recovery", "Signed by the recovery key, verified with the identity key.",
+		"salmon_identity", "signature_invalid",
+		must(signEndorsement(
+			g.det("salmon_recovery"), *g.kemPub("salmon_kem_1"), t0-day, t0+43*day,
+		)).Marshal(),
+	)
+	wc := must(signEndorsement(
+		ctxSigner{g.dsa["salmon_identity"], labelEnvelope},
+		*g.kemPub("salmon_kem_1"), t0-day, t0+43*day,
+	))
+	ver(
+		"wrong_context", "Signed with the context shyake/v1/envelope.",
+		"salmon_identity", "signature_invalid", wc.Marshal(),
+	)
+	ver(
+		"validity_too_long", "Validity of 90 days and 1 second, correctly signed.",
+		"salmon_identity", "validity_too_long", unsigned(t0, t0+MaxValidity+1),
+	)
 	nb, na := uint64(t0), uint64(t0+30*day)
 	for _, w := range []struct {
 		name, desc string
@@ -854,25 +1319,41 @@ func (g *gen) genEndorsement() endorsementFile {
 		{"at_skew_end", "300 seconds after not_after.", na + 300, true},
 		{"after_skew", "301 seconds after not_after.", na + 301, false},
 	} {
-		f.ValidityWindow = append(f.ValidityWindow, validityWindow{w.name, w.desc, nb, na, w.now, w.valid})
+		f.ValidityWindow = append(
+			f.ValidityWindow, validityWindow{w.name, w.desc, nb, na, w.now, w.valid},
+		)
 	}
 	return f
 }
 
 func (g *gen) genBurn() burnFile {
-	f := burnFile{fileHeader: header("burn", "SPEC.md §6.7, §11",
-		"Burn Statements. valid: sign the fields with identity to get encoded, decode it back, and verify it. invalid_decode: strict decoding fails. invalid_verify: decoding succeeds and verification with key fails.",
-		generated)}
+	f := burnFile{fileHeader: header(
+		"burn", "SPEC.md §6.7, §11",
+		"Burn Statements. valid: sign the fields with identity to get encoded, "+
+			"decode it back, and verify it. invalid_decode: strict decoding "+
+			"fails. invalid_verify: decoding succeeds and verification with "+
+			"key fails.",
+		generated,
+	)}
 	id := MailIDOf(g.mail1)
 	for _, v := range []struct {
 		name, desc, identity, actor string
 		at                          uint64
 	}{
-		{"sender_burns", "salmon burns the mail it sent (salmon_to_flat_white in envelope.json).", "salmon_identity", addrSalmon, t0 + 3600},
-		{"recipient_burns", "flat_white burns the same mail.", "flat_white_identity", addrFlat, t0 + 7200},
+		{
+			"sender_burns",
+			"salmon burns the mail it sent (salmon_to_flat_white in envelope.json).",
+			"salmon_identity", addrSalmon, t0 + 3600,
+		},
+		{
+			"recipient_burns", "flat_white burns the same mail.",
+			"flat_white_identity", addrFlat, t0 + 7200,
+		},
 	} {
 		b := must(signBurn(g.det(v.identity), id, addr(v.actor), v.at))
-		f.Valid = append(f.Valid, burnValid{v.name, v.desc, v.identity, id.String(), v.actor, v.at, must(b.Marshal())})
+		f.Valid = append(f.Valid, burnValid{
+			v.name, v.desc, v.identity, id.String(), v.actor, v.at, must(b.Marshal()),
+		})
 	}
 	m := f.Valid[0].Encoded
 	inv := func(name, desc, reason string, b []byte) {
@@ -883,36 +1364,70 @@ func (g *gen) genBurn() burnFile {
 	inv("bad_magic", "Magic SHYR.", ReasonMagic, set(m, 3, 'R'))
 	inv("version_2", "Version 2.", ReasonVersion, set(m, 4, 2))
 	inv("actor_uppercase", "Actor Salmon@eee.coffee.", ReasonAddress, set(m, 4+1+32+1, 'S'))
-	inv("actor_length_overrun", "The actor's length runs past the end.", ReasonTruncated, set(m[:40], 37, 0xff))
+	inv(
+		"actor_length_overrun", "The actor's length runs past the end.",
+		ReasonTruncated, set(m[:40], 37, 0xff),
+	)
 	ver := func(name, desc, key string, b []byte) {
-		f.InvalidVerify = append(f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"})
+		f.InvalidVerify = append(
+			f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"},
+		)
 	}
-	ver("signature_flipped", "One bit of the signature flipped.", "salmon_identity", flip(m, -1))
-	ver("mail_id_changed", "One bit of mail_id flipped after signing.", "salmon_identity", flip(m, 5))
+	ver(
+		"signature_flipped", "One bit of the signature flipped.",
+		"salmon_identity", flip(m, -1),
+	)
+	ver(
+		"mail_id_changed", "One bit of mail_id flipped after signing.",
+		"salmon_identity", flip(m, 5),
+	)
 	ver("wrong_identity", "Verified with the other party's key.", "flat_white_identity", m)
-	wc := must(signBurn(ctxSigner{g.dsa["salmon_identity"], labelEnvelope}, id, addr(addrSalmon), t0+3600))
-	ver("wrong_context", "Signed with the context shyake/v1/envelope.", "salmon_identity", must(wc.Marshal()))
+	wc := must(signBurn(
+		ctxSigner{g.dsa["salmon_identity"], labelEnvelope}, id, addr(addrSalmon), t0+3600,
+	))
+	ver(
+		"wrong_context", "Signed with the context shyake/v1/envelope.",
+		"salmon_identity", must(wc.Marshal()),
+	)
 	return f
 }
 
 func (g *gen) genReplacement() replacementFile {
-	f := replacementFile{fileHeader: header("replacement", "SPEC.md §6.8, §7.5",
-		"Identity Replacement Statements. valid: sign the fields with old_recovery_key to get encoded, decode it back, verify it with old_recovery_key, and check new_fingerprint. invalid_decode: strict decoding fails. invalid_verify: decoding succeeds and verification with key fails.",
-		generated)}
+	f := replacementFile{fileHeader: header(
+		"replacement", "SPEC.md §6.8, §7.5",
+		"Identity Replacement Statements. valid: sign the fields with "+
+			"old_recovery_key to get encoded, decode it back, verify it with "+
+			"old_recovery_key, and check new_fingerprint. invalid_decode: "+
+			"strict decoding fails. invalid_verify: decoding succeeds and "+
+			"verification with key fails.",
+		generated,
+	)}
 	oldFP := FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery"))
 	for i, v := range []struct {
 		name, desc, newID, newRec string
 		at                        uint64
 	}{
-		{"new_recovery", "salmon replaces its identity key and its recovery key.", "salmon_identity_2", "salmon_recovery_2", t0 + 40*day},
-		{"same_recovery", "salmon replaces only its identity key and keeps the recovery key.", "salmon_identity_2", "salmon_recovery", t0 + 40*day},
+		{
+			"new_recovery", "salmon replaces its identity key and its recovery key.",
+			"salmon_identity_2", "salmon_recovery_2", t0 + 40*day,
+		},
+		{
+			"same_recovery",
+			"salmon replaces only its identity key and keeps the recovery key.",
+			"salmon_identity_2", "salmon_recovery", t0 + 40*day,
+		},
 	} {
-		st := must(signReplacement(g.det("salmon_recovery"), addr(addrSalmon), oldFP, g.dsaPub(v.newID), g.dsaPub(v.newRec), v.at))
+		st := must(signReplacement(
+			g.det("salmon_recovery"), addr(addrSalmon), oldFP,
+			g.dsaPub(v.newID), g.dsaPub(v.newRec), v.at,
+		))
 		if i == 0 {
 			g.replacement1 = st
 		}
-		f.Valid = append(f.Valid, replacementValid{v.name, v.desc, "salmon_recovery", addrSalmon, oldFP.String(),
-			v.newID, v.newRec, v.at, must(st.Marshal()), st.NewFingerprint().String()})
+		f.Valid = append(f.Valid, replacementValid{
+			v.name, v.desc, "salmon_recovery", addrSalmon, oldFP.String(),
+			v.newID, v.newRec, v.at, must(st.Marshal()), st.NewFingerprint().String(),
+		})
 	}
 	m := f.Valid[0].Encoded
 	inv := func(name, desc, reason string, b []byte) {
@@ -924,17 +1439,43 @@ func (g *gen) genReplacement() replacementFile {
 	inv("version_2", "Version 2.", ReasonVersion, set(m, 4, 2))
 	inv("address_uppercase", "Address salmon@EEE.coffee.", ReasonAddress, set(m, 6+7, 'E'))
 	ver := func(name, desc, key string, b []byte) {
-		f.InvalidVerify = append(f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"})
+		f.InvalidVerify = append(
+			f.InvalidVerify, invalidVerify{name, desc, b, key, "signature_invalid"},
+		)
 	}
-	ver("signature_flipped", "One bit of the signature flipped.", "salmon_recovery", flip(m, -1))
-	ver("new_key_changed", "One bit of new_identity_key flipped after signing.", "salmon_recovery", flip(m, 100))
-	sbi := must(signReplacement(g.det("salmon_identity"), addr(addrSalmon), FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery")),
-		g.dsaPub("salmon_identity_2"), g.dsaPub("salmon_recovery_2"), t0+40*day))
-	ver("signed_by_identity", "Signed by the identity key, which cannot replace itself. Verified with the recovery key.", "salmon_recovery", must(sbi.Marshal()))
-	ver("verified_with_new_key", "Verified with the new recovery key instead of the old one.", "salmon_recovery_2", m)
-	wc := must(signReplacement(ctxSigner{g.dsa["salmon_recovery"], labelBurn}, addr(addrSalmon), FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery")),
-		g.dsaPub("salmon_identity_2"), g.dsaPub("salmon_recovery_2"), t0+40*day))
-	ver("wrong_context", "Signed with the context shyake/v1/burn.", "salmon_recovery", must(wc.Marshal()))
+	ver(
+		"signature_flipped", "One bit of the signature flipped.",
+		"salmon_recovery", flip(m, -1),
+	)
+	ver(
+		"new_key_changed", "One bit of new_identity_key flipped after signing.",
+		"salmon_recovery", flip(m, 100),
+	)
+	sbi := must(signReplacement(
+		g.det("salmon_identity"), addr(addrSalmon),
+		FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery")),
+		g.dsaPub("salmon_identity_2"), g.dsaPub("salmon_recovery_2"), t0+40*day,
+	))
+	ver(
+		"signed_by_identity",
+		"Signed by the identity key, which cannot replace itself. "+
+			"Verified with the recovery key.",
+		"salmon_recovery", must(sbi.Marshal()),
+	)
+	ver(
+		"verified_with_new_key",
+		"Verified with the new recovery key instead of the old one.",
+		"salmon_recovery_2", m,
+	)
+	wc := must(signReplacement(
+		ctxSigner{g.dsa["salmon_recovery"], labelBurn}, addr(addrSalmon),
+		FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery")),
+		g.dsaPub("salmon_identity_2"), g.dsaPub("salmon_recovery_2"), t0+40*day,
+	))
+	ver(
+		"wrong_context", "Signed with the context shyake/v1/burn.",
+		"salmon_recovery", must(wc.Marshal()),
+	)
 	return f
 }
 
@@ -953,8 +1494,11 @@ func (g *gen) payload(fields exportFields) *ExportPayload {
 		p.KEMKeys = append(p.KEMKeys, e)
 	}
 	for _, c := range fields.Contacts {
-		pc := Contact{Address: addr(c.Address), IdentityKey: g.dsaPub(c.IdentityKey), RecoveryKey: g.dsaPub(c.RecoveryKey),
-			State: ContactState(c.State), FirstSeen: c.FirstSeen}
+		pc := Contact{
+			Address: addr(c.Address), IdentityKey: g.dsaPub(c.IdentityKey),
+			RecoveryKey: g.dsaPub(c.RecoveryKey), State: ContactState(c.State),
+			FirstSeen: c.FirstSeen,
+		}
 		for _, r := range c.ReplacedKeys {
 			pc.ReplacedKeys = append(pc.ReplacedKeys, g.dsaPub(r))
 		}
@@ -983,9 +1527,13 @@ func (g *gen) endorse(id, kem string, nb uint64) []byte {
 	return must(signEndorsement(g.det(id), *g.kemPub(kem), nb, nb+44*day)).Marshal()
 }
 
-func (g *gen) statement(rec string, a string, oldID, oldRec, newID, newRec string, at uint64) *ReplacementStatement {
-	return must(signReplacement(g.det(rec), addr(a), FingerprintOf(g.dsaPub(oldID), g.dsaPub(oldRec)),
-		g.dsaPub(newID), g.dsaPub(newRec), at))
+func (g *gen) statement(
+	rec string, a string, oldID, oldRec, newID, newRec string, at uint64,
+) *ReplacementStatement {
+	return must(signReplacement(
+		g.det(rec), addr(a), FingerprintOf(g.dsaPub(oldID), g.dsaPub(oldRec)),
+		g.dsaPub(newID), g.dsaPub(newRec), at,
+	))
 }
 
 func stmts(sts ...*ReplacementStatement) []hexb {
@@ -1034,25 +1582,49 @@ func noncanonicalKEMSecret(sk []byte) []byte {
 }
 
 func (g *gen) genExport() exportFile {
-	f := exportFile{fileHeader: header("export", "SPEC.md §14",
-		"Account exports. valid: encode payload_fields to payload, derive key = scrypt(NFC(passphrase), salt, N = 2^log2_n, r = 8, p = 1, dkLen = 32), and seal to export, byte for byte. Opening export with passphrase gives payload, which decodes to payload_fields and passes the import checks of §14.3 steps 2 to 4. valid_import: payload decodes to payload_fields and passes the import checks. open: export opens with passphrase, written in another Unicode form, and gives payload. invalid_open: opening fails. invalid_payload: strict decoding of the payload fails, with the ordering rules of §14.2. invalid_import: the payload decodes and the import checks fail. Key names refer to keys.json. The invalid vectors use the smallest payload that breaks only the one rule.",
-		generated)}
+	f := exportFile{fileHeader: header(
+		"export", "SPEC.md §14",
+		"Account exports. valid: encode payload_fields to payload, derive "+
+			"key = scrypt(NFC(passphrase), salt, N = 2^log2_n, r = 8, p = 1, "+
+			"dkLen = 32), and seal to export, byte for byte. Opening export "+
+			"with passphrase gives payload, which decodes to payload_fields "+
+			"and passes the import checks of §14.3 steps 2 to 4. valid_import: "+
+			"payload decodes to payload_fields and passes the import checks. "+
+			"open: export opens with passphrase, written in another Unicode "+
+			"form, and gives payload. invalid_open: opening fails. "+
+			"invalid_payload: strict decoding of the payload fails, with the "+
+			"ordering rules of §14.2. invalid_import: the payload decodes and "+
+			"the import checks fail. Key names refer to keys.json. The invalid "+
+			"vectors use the smallest payload that breaks only the one rule.",
+		generated,
+	)}
 	minimal := exportFields{
 		Address: addrSalmon, IdentityKey: "salmon_identity", RecoveryKey: "salmon_recovery",
-		KEMKeys:    []exportKEMEntry{{"salmon_kem_1", g.endorse("salmon_identity", "salmon_kem_1", t0-day)}},
+		KEMKeys: []exportKEMEntry{
+			{"salmon_kem_1", g.endorse("salmon_identity", "salmon_kem_1", t0-day)},
+		},
 		Contacts:   []exportContact{},
 		Statements: []hexb{},
 		ExportedAt: t0 + day,
 	}
 	salmon2 := exportFields{
-		Address: addrSalmon, IdentityKey: "salmon_identity_2", RecoveryKey: "salmon_recovery_2",
+		Address:     addrSalmon,
+		IdentityKey: "salmon_identity_2",
+		RecoveryKey: "salmon_recovery_2",
 		KEMKeys: []exportKEMEntry{
 			{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+40*day)},
 			{"salmon_kem_1", g.endorse("salmon_identity", "salmon_kem_1", t0-day)},
 		},
 		Contacts: []exportContact{
-			{addrFlat, "flat_white_identity", "flat_white_recovery", []string{"flat_white_identity_old"}, uint8(ContactTOFU), t0 - 10*day},
-			{"salmon@127.0.0.1:8787", "salmon_identity_2", "salmon_recovery_2", []string{}, uint8(ContactVerified), t0 + 41*day},
+			{
+				addrFlat, "flat_white_identity", "flat_white_recovery",
+				[]string{"flat_white_identity_old"},
+				uint8(ContactTOFU), t0 - 10*day,
+			},
+			{
+				"salmon@127.0.0.1:8787", "salmon_identity_2", "salmon_recovery_2",
+				[]string{}, uint8(ContactVerified), t0 + 41*day,
+			},
 		},
 		Statements: []hexb{must(g.replacement1.Marshal())},
 		ExportedAt: t0 + 41*day,
@@ -1062,8 +1634,22 @@ func (g *gen) genExport() exportFile {
 		log2n            uint8
 		fields           exportFields
 	}{
-		{"minimal", "The smallest payload: one encryption key, no contacts, no statements. log2_n = 15, and a passphrase with non-ASCII letters in NFC. The open and invalid_open vectors use this export.", "café crème ☕ ﾗﾃ", 15, minimal},
-		{"salmon_replaced", "salmon after an identity replacement: two encryption keys newest first, one of them retired and endorsed by the replaced identity key, which import does not verify (§14.3 step 3). One statement, and two contacts in address order, one with a replaced key. log2_n = 16.", "correct horse battery staple", 16, salmon2},
+		{
+			"minimal",
+			"The smallest payload: one encryption key, no contacts, no statements. " +
+				"log2_n = 15, and a passphrase with non-ASCII letters in NFC. " +
+				"The open and invalid_open vectors use this export.",
+			"café crème ☕ ﾗﾃ", 15, minimal,
+		},
+		{
+			"salmon_replaced",
+			"salmon after an identity replacement: two encryption keys newest first, " +
+				"one of them retired and endorsed by the replaced identity key, " +
+				"which import does not verify (§14.3 step 3). One statement, and " +
+				"two contacts in address order, one with a replaced key. " +
+				"log2_n = 16.",
+			"correct horse battery staple", 16, salmon2,
+		},
 	} {
 		salt := testSeed("export salt "+v.name, 32)
 		nonce := testSeed("export nonce "+v.name, 12)
@@ -1071,42 +1657,79 @@ func (g *gen) genExport() exportFile {
 		pb := must(p.Marshal())
 		key := must(exportKey(v.pass, salt, v.log2n))
 		x := must(sealExport(p, v.pass, v.log2n, salt, nonce))
-		f.Valid = append(f.Valid, exportValid{v.name, v.desc, v.pass, v.log2n, salt, nonce, v.fields, pb, key, x})
+		f.Valid = append(f.Valid, exportValid{
+			v.name, v.desc, v.pass, v.log2n, salt, nonce, v.fields, pb, key, x,
+		})
 	}
 	twice := exportFields{
-		Address: addrSalmon, IdentityKey: "salmon_identity_3", RecoveryKey: "salmon_recovery_3",
-		KEMKeys:  []exportKEMEntry{{"salmon_kem_3", g.endorse("salmon_identity_3", "salmon_kem_3", t0+50*day)}},
+		Address:     addrSalmon,
+		IdentityKey: "salmon_identity_3",
+		RecoveryKey: "salmon_recovery_3",
+		KEMKeys: []exportKEMEntry{
+			{"salmon_kem_3", g.endorse("salmon_identity_3", "salmon_kem_3", t0+50*day)},
+		},
 		Contacts: []exportContact{},
-		Statements: stmts(g.replacement1,
-			g.statement("salmon_recovery_2", addrSalmon, "salmon_identity_2", "salmon_recovery_2", "salmon_identity_3", "salmon_recovery_3", t0+50*day)),
+		Statements: stmts(
+			g.replacement1,
+			g.statement(
+				"salmon_recovery_2", addrSalmon,
+				"salmon_identity_2", "salmon_recovery_2",
+				"salmon_identity_3", "salmon_recovery_3", t0+50*day,
+			),
+		),
 		ExportedAt: t0 + 51*day,
 	}
 	f.ValidImport = []exportImportValid{
-		{"two_replacements", "Two statements: the second names the fingerprint the first introduced and verifies with its new_recovery_key.", twice, must(g.payload(twice).Marshal())},
+		{
+			"two_replacements",
+			"Two statements: the second names the fingerprint the first introduced " +
+				"and verifies with its new_recovery_key.",
+			twice, must(g.payload(twice).Marshal()),
+		},
 	}
 
 	x0 := f.Valid[0].Export
 	f.Open = []exportOpen{
-		{"nfd_passphrase", "The passphrase of minimal in Unicode Normalization Form D. It normalizes to the same bytes.",
-			x0, "cafe\u0301 cre\u0300me ☕ ﾗﾃ", f.Valid[0].Payload},
+		{
+			"nfd_passphrase",
+			"The passphrase of minimal in Unicode Normalization Form D. " +
+				"It normalizes to the same bytes.",
+			x0, "cafe\u0301 cre\u0300me ☕ ﾗﾃ", f.Valid[0].Payload,
+		},
 	}
 	pass := f.Valid[0].Passphrase
 	oi := func(name, desc, pass, reason string, b []byte) {
 		f.InvalidOpen = append(f.InvalidOpen, exportInvalid{name, desc, b, pass, reason})
 	}
 	oi("wrong_passphrase", "Another passphrase.", "café crème ☕ ﾗﾃﾃ", "decrypt_failed", x0)
-	oi("nfkc_passphrase", "The passphrase of minimal in NFKC, which differs from NFC: ﾗﾃ becomes ラテ.", "café crème ☕ ラテ", "decrypt_failed", x0)
+	oi(
+		"nfkc_passphrase",
+		"The passphrase of minimal in NFKC, which differs from NFC: ﾗﾃ becomes ラテ.",
+		"café crème ☕ ラテ", "decrypt_failed", x0,
+	)
 	oi("empty_passphrase", "An empty passphrase is never valid.", "", "empty_passphrase", x0)
-	oi("ciphertext_flipped", "One bit of the ciphertext flipped.", pass, "decrypt_failed", flip(x0, -1))
+	oi(
+		"ciphertext_flipped", "One bit of the ciphertext flipped.",
+		pass, "decrypt_failed", flip(x0, -1),
+	)
 	oi("salt_changed", "One bit of the salt flipped.", pass, "decrypt_failed", flip(x0, 6))
 	oi("nonce_changed", "One bit of the nonce flipped.", pass, "decrypt_failed", flip(x0, 38))
-	oi("log2_n_changed", "log2_n changed from 15 to 16: another key, and another AAD.", pass, "decrypt_failed", set(x0, 5, 16))
+	oi(
+		"log2_n_changed", "log2_n changed from 15 to 16: another key, and another AAD.",
+		pass, "decrypt_failed", set(x0, 5, 16),
+	)
 	oi("log2_n_14", "log2_n 14, below the minimum.", pass, ReasonScryptCost, set(x0, 5, 14))
 	oi("log2_n_21", "log2_n 21, above the maximum.", pass, ReasonScryptCost, set(x0, 5, 21))
 	oi("bad_magic", "Magic SHYE.", pass, ReasonMagic, set(x0, 3, 'E'))
 	oi("version_2", "Version 2.", pass, ReasonVersion, set(x0, 4, 2))
-	oi("trailing_byte", "One byte after the ciphertext.", pass, ReasonTrailingBytes, plus(x0, 0))
-	oi("truncated", "The last byte of the ciphertext is missing.", pass, ReasonTruncated, cut(x0, 1))
+	oi(
+		"trailing_byte", "One byte after the ciphertext.",
+		pass, ReasonTrailingBytes, plus(x0, 0),
+	)
+	oi(
+		"truncated", "The last byte of the ciphertext is missing.",
+		pass, ReasonTruncated, cut(x0, 1),
+	)
 
 	raw := func(fields exportFields, edit func(*ExportPayload)) []byte {
 		p := g.payload(fields)
@@ -1125,7 +1748,9 @@ func (g *gen) genExport() exportFile {
 		if replaced == nil {
 			replaced = []string{}
 		}
-		return exportContact{a, "flat_white_identity", "flat_white_recovery", replaced, state, t0}
+		return exportContact{
+			a, "flat_white_identity", "flat_white_recovery", replaced, state, t0,
+		}
 	}
 	withContacts := func(cs ...exportContact) exportFields {
 		x := minimal
@@ -1136,15 +1761,32 @@ func (g *gen) genExport() exportFile {
 	pi("truncated", "The last byte of exported_at is missing.", ReasonTruncated, cut(m, 1))
 	pi("version_2", "Version 2.", ReasonVersion, set(m, 0, 2))
 	pi("address_uppercase", "Address Salmon@eee.coffee.", ReasonAddress, set(m, 2, 'S'))
-	pi("kem_count_overrun", "kem_keys claims 2 entries and holds 1.", ReasonTruncated, set(m, kemAt+1, 2))
-	pi("endorsement_bad_magic", "The endorsement has magic SHYE.", ReasonMagic, set(m, endAt+3, 'E'))
-	pi("endorsement_order", "The endorsement has not_before after not_after.", ReasonValidityOrder, set(m, endAt+5+KEMPublicKeySize, 0xff))
+	pi(
+		"kem_count_overrun", "kem_keys claims 2 entries and holds 1.",
+		ReasonTruncated, set(m, kemAt+1, 2),
+	)
+	pi(
+		"endorsement_bad_magic", "The endorsement has magic SHYE.",
+		ReasonMagic, set(m, endAt+3, 'E'),
+	)
+	pi(
+		"endorsement_order", "The endorsement has not_before after not_after.",
+		ReasonValidityOrder, set(m, endAt+5+KEMPublicKeySize, 0xff),
+	)
 	bad := badKEMKey()
 	be := &Endorsement{KEMKey: bad, NotBefore: t0 - day, NotAfter: t0 + 43*day}
 	be.Signature = must(g.det("salmon_identity").sign(labelEndorsement, be.signed()))
-	pi("endorsement_kem_key_check", "The endorsement's kem_key fails the FIPS 203 modulus check (§6.4). It is correctly signed.", ReasonKEMKey,
-		raw(minimal, func(p *ExportPayload) { p.KEMKeys[0].Endorsement = be }))
-	pi("kem_keys_empty", "No encryption key.", ReasonKEMKeysEmpty, raw(minimal, func(p *ExportPayload) { p.KEMKeys = nil }))
+	pi(
+		"endorsement_kem_key_check",
+		"The endorsement's kem_key fails the FIPS 203 modulus check (§6.4). "+
+			"It is correctly signed.",
+		ReasonKEMKey,
+		raw(minimal, func(p *ExportPayload) { p.KEMKeys[0].Endorsement = be }),
+	)
+	pi(
+		"kem_keys_empty", "No encryption key.", ReasonKEMKeysEmpty,
+		raw(minimal, func(p *ExportPayload) { p.KEMKeys = nil }),
+	)
 	newest := minimal
 	newest.KEMKeys = []exportKEMEntry{
 		{"salmon_kem_1", g.endorse("salmon_identity", "salmon_kem_1", t0-day)},
@@ -1156,92 +1798,235 @@ func (g *gen) genExport() exportFile {
 		{"salmon_kem_2", g.endorse("salmon_identity", "salmon_kem_2", t0-day)},
 		{"salmon_kem_1", g.endorse("salmon_identity", "salmon_kem_1", t0-day)},
 	}
-	pi("kem_keys_equal_not_before", "Two keys with the same not_before: the order must be strictly decreasing.", ReasonKEMKeysOrder, raw(same, nil))
-	pi("contact_state_0", "Contact state 0.", ReasonContactState, raw(withContacts(contact(addrFlat, 0)), nil))
-	pi("contact_state_3", "Contact state 3.", ReasonContactState, raw(withContacts(contact(addrFlat, 3)), nil))
-	pi("contact_address_port_443", "A contact address with the default port written.", ReasonAddress,
-		g.rawContactPayload(withContacts(contact(addrFlat, 1)), addrFlat+":443"))
-	pi("contacts_order", "Two contacts in decreasing address order.", ReasonContactsOrder,
-		raw(withContacts(contact(addrSalmon, 1), contact(addrFlat, 1)), nil))
-	pi("contacts_duplicate", "The same address twice.", ReasonContactsOrder,
-		raw(withContacts(contact(addrFlat, 1), contact(addrFlat, 2)), nil))
-	pi("replaced_key_repeated", "A contact lists the same replaced key twice.", ReasonReplacedKeyRepeat,
-		raw(withContacts(contact(addrFlat, 1, "flat_white_identity_old", "flat_white_identity_old")), nil))
+	pi(
+		"kem_keys_equal_not_before",
+		"Two keys with the same not_before: the order must be strictly decreasing.",
+		ReasonKEMKeysOrder, raw(same, nil),
+	)
+	pi(
+		"contact_state_0", "Contact state 0.", ReasonContactState,
+		raw(withContacts(contact(addrFlat, 0)), nil),
+	)
+	pi(
+		"contact_state_3", "Contact state 3.", ReasonContactState,
+		raw(withContacts(contact(addrFlat, 3)), nil),
+	)
+	pi(
+		"contact_address_port_443", "A contact address with the default port written.",
+		ReasonAddress,
+		g.rawContactPayload(withContacts(contact(addrFlat, 1)), addrFlat+":443"),
+	)
+	pi(
+		"contacts_order", "Two contacts in decreasing address order.", ReasonContactsOrder,
+		raw(withContacts(contact(addrSalmon, 1), contact(addrFlat, 1)), nil),
+	)
+	pi(
+		"contacts_duplicate", "The same address twice.", ReasonContactsOrder,
+		raw(withContacts(contact(addrFlat, 1), contact(addrFlat, 2)), nil),
+	)
+	pi(
+		"replaced_key_repeated", "A contact lists the same replaced key twice.",
+		ReasonReplacedKeyRepeat,
+		raw(withContacts(
+			contact(addrFlat, 1, "flat_white_identity_old", "flat_white_identity_old"),
+		), nil),
+	)
 	many := raw(withContacts(contact(addrFlat, 1)), func(p *ExportPayload) {
 		for i := range MaxReplaced + 1 {
-			p.Contacts[0].ReplacedKeys = append(p.Contacts[0].ReplacedKeys, DSAPublicKey(testSeed(fmt.Sprintf("replaced key %d", i), DSAPublicKeySize)))
+			p.Contacts[0].ReplacedKeys = append(
+				p.Contacts[0].ReplacedKeys,
+				DSAPublicKey(testSeed(
+					fmt.Sprintf("replaced key %d", i), DSAPublicKeySize,
+				)),
+			)
 		}
 	})
 	pi("replaced_keys_65", "A contact with 65 distinct replaced keys.", ReasonListLength, many)
-	pi("statements_65", "65 statements. Each decodes. The limit is a decoding rule (§14.2), so the chain is not looked at.", ReasonListLength,
+	pi(
+		"statements_65",
+		"65 statements. Each decodes. The limit is a decoding rule (§14.2), "+
+			"so the chain is not looked at.",
+		ReasonListLength,
 		raw(minimal, func(p *ExportPayload) {
 			for range MaxStatements + 1 {
 				p.Statements = append(p.Statements, g.replacement1)
 			}
-		}))
-	withSt := raw(withContacts(), func(p *ExportPayload) { p.Statements = []*ReplacementStatement{g.replacement1} })
-	stAt := len(withSt) - 8 - len(must(g.replacement1.Marshal())) - 4
-	pi("statement_bad_magic", "The statement has magic SHYB.", ReasonMagic, set(withSt, stAt+4+3, 'B'))
-	pi("statement_overrun", "The statement's length runs past the end.", ReasonTruncated, set(withSt, stAt, 0x7f))
-
-	ii := func(name, desc, reason string, fields exportFields, edit func(*ExportPayload)) {
-		f.InvalidImport = append(f.InvalidImport, invalidBytes{name, desc, raw(fields, edit), reason})
-	}
-	ii("identity_secret_other", "identity_secret is flat_white's.", "key_mismatch", minimal, func(p *ExportPayload) {
-		copy(p.IdentitySecret[:], g.dsa["flat_white_identity"].SecretBytes())
-	})
-	ii("identity_secret_flipped", "One bit of identity_secret flipped, inside s1.", "key_mismatch", minimal, func(p *ExportPayload) {
-		p.IdentitySecret[200] ^= 1
-	})
-	ii("kem_secret_other", "kem_secret belongs to salmon_kem_2, its endorsement to salmon_kem_1.", "key_mismatch", minimal, func(p *ExportPayload) {
-		copy(p.KEMKeys[0].Secret[:], g.kem["salmon_kem_2"].SecretBytes())
-	})
-	ii("kem_secret_hash", "The H(ek) part of kem_secret is changed (FIPS 203 hash check).", "key_mismatch", minimal, func(p *ExportPayload) {
-		p.KEMKeys[0].Secret[KEMSecretKeySize-40] ^= 1
-	})
-	ii("kem_secret_dk_pke", "One bit of the dk_PKE part of kem_secret flipped: decapsulation fails.", "key_mismatch", minimal, func(p *ExportPayload) {
-		p.KEMKeys[0].Secret[0] ^= 1
-	})
-	ii("kem_secret_noncanonical", "One coefficient of dk_PKE is written as c + q, which decodes mod q to the same key. It is not the FIPS 203 encoding of the key.", "key_mismatch", minimal, func(p *ExportPayload) {
-		copy(p.KEMKeys[0].Secret[:], noncanonicalKEMSecret(p.KEMKeys[0].Secret[:]))
-	})
-	other := minimal
-	other.KEMKeys = []exportKEMEntry{{"salmon_kem_1", g.endorse("flat_white_identity", "salmon_kem_1", t0)}}
-	ii("current_endorsement_other_identity", "The current key's endorsement is signed by flat_white's identity key.", "signature_invalid", other, nil)
-	ii("current_endorsement_too_long", "The current key's period is max_validity plus one second.", "validity_too_long", minimal, func(p *ExportPayload) {
-		e := p.KEMKeys[0].Endorsement
-		e.NotAfter = e.NotBefore + MaxValidity + 1
-		e.Signature = must(g.det("salmon_identity").sign(labelEndorsement, e.signed()))
-	})
-	ii("statement_wrong_identity", "The statement does not introduce identity_key: the payload still holds the old identity.", "chain_invalid", minimal, func(p *ExportPayload) {
+		}),
+	)
+	withSt := raw(withContacts(), func(p *ExportPayload) {
 		p.Statements = []*ReplacementStatement{g.replacement1}
 	})
+	stAt := len(withSt) - 8 - len(must(g.replacement1.Marshal())) - 4
+	pi(
+		"statement_bad_magic", "The statement has magic SHYB.",
+		ReasonMagic, set(withSt, stAt+4+3, 'B'),
+	)
+	pi(
+		"statement_overrun", "The statement's length runs past the end.",
+		ReasonTruncated, set(withSt, stAt, 0x7f),
+	)
+
+	ii := func(name, desc, reason string, fields exportFields, edit func(*ExportPayload)) {
+		f.InvalidImport = append(
+			f.InvalidImport, invalidBytes{name, desc, raw(fields, edit), reason},
+		)
+	}
+	ii(
+		"identity_secret_other", "identity_secret is flat_white's.",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			copy(p.IdentitySecret[:], g.dsa["flat_white_identity"].SecretBytes())
+		},
+	)
+	ii(
+		"identity_secret_flipped", "One bit of identity_secret flipped, inside s1.",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			p.IdentitySecret[200] ^= 1
+		},
+	)
+	ii(
+		"kem_secret_other",
+		"kem_secret belongs to salmon_kem_2, its endorsement to salmon_kem_1.",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			copy(p.KEMKeys[0].Secret[:], g.kem["salmon_kem_2"].SecretBytes())
+		},
+	)
+	ii(
+		"kem_secret_hash",
+		"The H(ek) part of kem_secret is changed (FIPS 203 hash check).",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			p.KEMKeys[0].Secret[KEMSecretKeySize-40] ^= 1
+		},
+	)
+	ii(
+		"kem_secret_dk_pke",
+		"One bit of the dk_PKE part of kem_secret flipped: decapsulation fails.",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			p.KEMKeys[0].Secret[0] ^= 1
+		},
+	)
+	ii(
+		"kem_secret_noncanonical",
+		"One coefficient of dk_PKE is written as c + q, which decodes mod q "+
+			"to the same key. It is not the FIPS 203 encoding of the key.",
+		"key_mismatch", minimal,
+		func(p *ExportPayload) {
+			copy(p.KEMKeys[0].Secret[:], noncanonicalKEMSecret(p.KEMKeys[0].Secret[:]))
+		},
+	)
+	other := minimal
+	other.KEMKeys = []exportKEMEntry{
+		{"salmon_kem_1", g.endorse("flat_white_identity", "salmon_kem_1", t0)},
+	}
+	ii(
+		"current_endorsement_other_identity",
+		"The current key's endorsement is signed by flat_white's identity key.",
+		"signature_invalid", other, nil,
+	)
+	ii(
+		"current_endorsement_too_long",
+		"The current key's period is max_validity plus one second.",
+		"validity_too_long", minimal,
+		func(p *ExportPayload) {
+			e := p.KEMKeys[0].Endorsement
+			e.NotAfter = e.NotBefore + MaxValidity + 1
+			e.Signature = must(g.det("salmon_identity").sign(
+				labelEndorsement, e.signed(),
+			))
+		},
+	)
+	ii(
+		"statement_wrong_identity",
+		"The statement does not introduce identity_key: "+
+			"the payload still holds the old identity.",
+		"chain_invalid", minimal,
+		func(p *ExportPayload) {
+			p.Statements = []*ReplacementStatement{g.replacement1}
+		},
+	)
 	repl := exportFields{
-		Address: addrSalmon, IdentityKey: "salmon_identity_2", RecoveryKey: "salmon_recovery_2",
-		KEMKeys:    []exportKEMEntry{{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+40*day)}},
+		Address:     addrSalmon,
+		IdentityKey: "salmon_identity_2",
+		RecoveryKey: "salmon_recovery_2",
+		KEMKeys: []exportKEMEntry{
+			{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+40*day)},
+		},
 		Contacts:   []exportContact{},
 		ExportedAt: t0 + 41*day,
 	}
-	repl.Statements = stmts(g.statement("salmon_recovery", "salmon@127.0.0.1:8787", "salmon_identity", "salmon_recovery", "salmon_identity_2", "salmon_recovery_2", t0+40*day))
-	ii("statement_other_address", "The statement is for salmon@127.0.0.1:8787, the payload for salmon@eee.coffee.", "chain_invalid", repl, nil)
+	repl.Statements = stmts(g.statement(
+		"salmon_recovery", "salmon@127.0.0.1:8787", "salmon_identity", "salmon_recovery",
+		"salmon_identity_2", "salmon_recovery_2", t0+40*day,
+	))
+	ii(
+		"statement_other_address",
+		"The statement is for salmon@127.0.0.1:8787, the payload for salmon@eee.coffee.",
+		"chain_invalid", repl, nil,
+	)
 	third := twice
-	third.Statements = stmts(g.replacement1,
-		g.statement("salmon_recovery_2", addrSalmon, "salmon_identity", "salmon_recovery", "salmon_identity_3", "salmon_recovery_3", t0+50*day))
-	ii("statement_chain_broken", "The second statement names the first statement's old fingerprint, not the one it introduced.", "chain_invalid", third, nil)
-	third.Statements = stmts(g.replacement1,
-		g.statement("salmon_recovery", addrSalmon, "salmon_identity_2", "salmon_recovery_2", "salmon_identity_3", "salmon_recovery_3", t0+50*day))
-	ii("statement_signature", "The second statement is signed by the first statement's old recovery key, not by its new_recovery_key.", "signature_invalid", third, nil)
+	third.Statements = stmts(
+		g.replacement1,
+		g.statement(
+			"salmon_recovery_2", addrSalmon, "salmon_identity", "salmon_recovery",
+			"salmon_identity_3", "salmon_recovery_3", t0+50*day,
+		),
+	)
+	ii(
+		"statement_chain_broken",
+		"The second statement names the first statement's old fingerprint, "+
+			"not the one it introduced.",
+		"chain_invalid", third, nil,
+	)
+	third.Statements = stmts(
+		g.replacement1,
+		g.statement(
+			"salmon_recovery", addrSalmon, "salmon_identity_2", "salmon_recovery_2",
+			"salmon_identity_3", "salmon_recovery_3", t0+50*day,
+		),
+	)
+	ii(
+		"statement_signature",
+		"The second statement is signed by the first statement's old recovery key, "+
+			"not by its new_recovery_key.",
+		"signature_invalid", third, nil,
+	)
 	loop := minimal
-	loop.Statements = stmts(g.replacement1,
-		g.statement("salmon_recovery_2", addrSalmon, "salmon_identity_2", "salmon_recovery_2", "salmon_identity", "salmon_recovery", t0+50*day))
+	loop.Statements = stmts(
+		g.replacement1,
+		g.statement(
+			"salmon_recovery_2", addrSalmon, "salmon_identity_2", "salmon_recovery_2",
+			"salmon_identity", "salmon_recovery", t0+50*day,
+		),
+	)
 	reuse := twice
 	reuse.IdentityKey, reuse.RecoveryKey = "salmon_identity_2", "salmon_recovery"
-	reuse.KEMKeys = []exportKEMEntry{{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+60*day)}}
+	reuse.KEMKeys = []exportKEMEntry{
+		{"salmon_kem_3", g.endorse("salmon_identity_2", "salmon_kem_3", t0+60*day)},
+	}
 	reuse.ExportedAt = t0 + 61*day
-	reuse.Statements = append(slices.Clone(twice.Statements), must(g.statement("salmon_recovery_3", addrSalmon,
-		"salmon_identity_3", "salmon_recovery_3", "salmon_identity_2", "salmon_recovery", t0+60*day).Marshal()))
-	ii("statement_identity_key_reused", "Three statements: the third brings back the identity key salmon_identity_2 with another recovery key. No fingerprint repeats, a new_identity_key does (§14.3 step 4, D30).", "chain_invalid", reuse, nil)
-	ii("statement_loop", "Two statements that lead back to the first identity: a fingerprint appears twice.", "chain_invalid", loop, nil)
+	reuse.Statements = append(
+		slices.Clone(twice.Statements),
+		must(g.statement(
+			"salmon_recovery_3", addrSalmon, "salmon_identity_3", "salmon_recovery_3",
+			"salmon_identity_2", "salmon_recovery", t0+60*day,
+		).Marshal()),
+	)
+	ii(
+		"statement_identity_key_reused",
+		"Three statements: the third brings back the identity key salmon_identity_2 "+
+			"with another recovery key. No fingerprint repeats, a new_identity_key "+
+			"does (§14.3 step 4, D30).",
+		"chain_invalid", reuse, nil,
+	)
+	ii(
+		"statement_loop",
+		"Two statements that lead back to the first identity: a fingerprint appears twice.",
+		"chain_invalid", loop, nil,
+	)
 	return f
 }
 
@@ -1255,37 +2040,73 @@ func (g *gen) rawContactPayload(fields exportFields, contact string) []byte {
 }
 
 func (g *gen) genFingerprint() fingerprintFile {
-	f := fingerprintFile{fileHeader: header("fingerprint", "SPEC.md §5.7, §8.5, §8.6",
-		"Fingerprints. valid: fingerprint = SHA-256(\"shyake/v1/fingerprint\" ‖ identity_key ‖ recovery_key), its display form, and the verification URI for address. display: the display form of a given fingerprint, computed by hand. verification_uri_invalid: a strict parser rejects the URI.",
-		generated+" The display vectors are computed by hand.")}
+	f := fingerprintFile{fileHeader: header(
+		"fingerprint", "SPEC.md §5.7, §8.5, §8.6",
+		"Fingerprints. valid: fingerprint = "+
+			"SHA-256(\"shyake/v1/fingerprint\" ‖ identity_key ‖ recovery_key), "+
+			"its display form, and the verification URI for address. display: "+
+			"the display form of a given fingerprint, computed by hand. "+
+			"verification_uri_invalid: a strict parser rejects the URI.",
+		generated+" The display vectors are computed by hand.",
+	)}
 	for _, v := range []struct{ name, desc, id, rec, address string }{
 		{"salmon", "salmon's identity.", "salmon_identity", "salmon_recovery", addrSalmon},
-		{"salmon_replaced", "salmon's identity after the replacement.", "salmon_identity_2", "salmon_recovery_2", addrSalmon},
-		{"flat_white", "flat_white's identity.", "flat_white_identity", "flat_white_recovery", addrFlat},
+		{
+			"salmon_replaced", "salmon's identity after the replacement.",
+			"salmon_identity_2", "salmon_recovery_2", addrSalmon,
+		},
+		{
+			"flat_white", "flat_white's identity.",
+			"flat_white_identity", "flat_white_recovery", addrFlat,
+		},
 	} {
 		fp := FingerprintOf(g.dsaPub(v.id), g.dsaPub(v.rec))
-		f.Valid = append(f.Valid, fingerprintValid{v.name, v.desc, v.id, v.rec, fp.String(), fp.Display(), v.address, VerificationURI(addr(v.address), fp)})
+		f.Valid = append(f.Valid, fingerprintValid{
+			v.name, v.desc, v.id, v.rec, fp.String(), fp.Display(),
+			v.address, VerificationURI(addr(v.address), fp),
+		})
 	}
 	seq := make([]byte, 32)
 	for i := range seq {
 		seq[i] = byte(i)
 	}
 	f.Display = []displayVector{
-		{"zeros", "All zero bytes.", strings.Repeat("00", 32), "00000 00000 00000 00000 00000 00000"},
-		{"ones", "All 0xff: each group is 2^40 - 1 = 1099511627775, mod 100000 = 27775.", strings.Repeat("ff", 32), "27775 27775 27775 27775 27775 27775"},
-		{"sequence", "Bytes 0x00 to 0x1f. Group 0 is 0x0001020304 = 16909060, group 1 is 0x0506070809 = 21575960585. Bytes 30 and 31 are not shown.",
-			EncodeHex(seq), "09060 60585 12110 63635 15160 66685"},
+		{
+			"zeros", "All zero bytes.",
+			strings.Repeat("00", 32), "00000 00000 00000 00000 00000 00000",
+		},
+		{
+			"ones",
+			"All 0xff: each group is 2^40 - 1 = 1099511627775, mod 100000 = 27775.",
+			strings.Repeat("ff", 32), "27775 27775 27775 27775 27775 27775",
+		},
+		{
+			"sequence",
+			"Bytes 0x00 to 0x1f. Group 0 is 0x0001020304 = 16909060, " +
+				"group 1 is 0x0506070809 = 21575960585. " +
+				"Bytes 30 and 31 are not shown.",
+			EncodeHex(seq), "09060 60585 12110 63635 15160 66685",
+		},
 	}
 	fp := f.Valid[0].Fingerprint
 	for _, v := range []struct{ name, desc, uri string }{
-		{"uppercase_address", "The address is not canonical.", "shyake:Salmon@eee.coffee?fp=" + fp},
-		{"uppercase_hex", "The fingerprint is in uppercase hex.", "shyake:" + addrSalmon + "?fp=" + strings.ToUpper(fp)},
+		{
+			"uppercase_address", "The address is not canonical.",
+			"shyake:Salmon@eee.coffee?fp=" + fp,
+		},
+		{
+			"uppercase_hex", "The fingerprint is in uppercase hex.",
+			"shyake:" + addrSalmon + "?fp=" + strings.ToUpper(fp),
+		},
 		{"short_fp", "63 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp[:63]},
 		{"long_fp", "66 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp + "00"},
 		{"no_fp", "No fp parameter.", "shyake:" + addrSalmon},
 		{"other_scheme", "The scheme is https.", "https:" + addrSalmon + "?fp=" + fp},
 		{"slashes", "shyake:// is not the form.", "shyake://" + addrSalmon + "?fp=" + fp},
-		{"extra_parameter", "A second parameter after fp.", "shyake:" + addrSalmon + "?fp=" + fp + "&x=1"},
+		{
+			"extra_parameter", "A second parameter after fp.",
+			"shyake:" + addrSalmon + "?fp=" + fp + "&x=1",
+		},
 	} {
 		f.URIInvalid = append(f.URIInvalid, uriInvalid{v.name, v.desc, v.uri})
 	}
@@ -1303,14 +2124,28 @@ func (g *gen) genPhrase() phraseFile {
 	if err := json.Unmarshal(must(os.ReadFile("testdata/bip39-256.json")), &src); err != nil {
 		panic(err)
 	}
-	f := phraseFile{fileHeader: header("recovery_phrase", "SPEC.md §5.8, §6.9",
-		"Recovery phrases. valid: encoding seed gives phrase, and decoding phrase gives seed. abbreviated: for a client that accepts the first four letters of each word (a MAY), phrase decodes to seed. invalid: decoding fails.",
-		"The bip39_* vectors are "+src.Source+". The phrase encoding is the BIP-39 entropy-to-mnemonic encoding. The other vectors are generated by lib/go.")}
+	f := phraseFile{fileHeader: header(
+		"recovery_phrase", "SPEC.md §5.8, §6.9",
+		"Recovery phrases. valid: encoding seed gives phrase, and decoding "+
+			"phrase gives seed. abbreviated: for a client that accepts the "+
+			"first four letters of each word (a MAY), phrase decodes to seed. "+
+			"invalid: decoding fails.",
+		"The bip39_* vectors are "+src.Source+". The phrase encoding is the "+
+			"BIP-39 entropy-to-mnemonic encoding. The other vectors are "+
+			"generated by lib/go.",
+	)}
 	for i, v := range src.Vectors {
-		f.Valid = append(f.Valid, phraseValid{fmt.Sprintf("bip39_%d", i+1), "BIP-39 reference vector with 256 bits of entropy.", v.Entropy, v.Mnemonic})
+		f.Valid = append(f.Valid, phraseValid{
+			fmt.Sprintf("bip39_%d", i+1),
+			"BIP-39 reference vector with 256 bits of entropy.",
+			v.Entropy, v.Mnemonic,
+		})
 	}
 	seed := testSeed("salmon_recovery", 32)
-	f.Valid = append(f.Valid, phraseValid{"salmon_recovery", "The seed of salmon_recovery in keys.json.", seed, EncodePhrase([32]byte(seed))})
+	f.Valid = append(f.Valid, phraseValid{
+		"salmon_recovery", "The seed of salmon_recovery in keys.json.",
+		seed, EncodePhrase([32]byte(seed)),
+	})
 	abbr := func(p string) string {
 		w := strings.Split(p, " ")
 		for i := range w {
@@ -1321,19 +2156,45 @@ func (g *gen) genPhrase() phraseFile {
 		return strings.Join(w, " ")
 	}
 	f.Abbreviated = []phraseValid{
-		{"bip39_1_abbreviated", "Every word of bip39_1 cut to four letters.", src.Vectors[0].Entropy, abbr(src.Vectors[0].Mnemonic)},
-		{"bip39_5_abbreviated", "Every word of bip39_5 cut to four letters.", src.Vectors[4].Entropy, abbr(src.Vectors[4].Mnemonic)},
+		{
+			"bip39_1_abbreviated", "Every word of bip39_1 cut to four letters.",
+			src.Vectors[0].Entropy, abbr(src.Vectors[0].Mnemonic),
+		},
+		{
+			"bip39_5_abbreviated", "Every word of bip39_5 cut to four letters.",
+			src.Vectors[4].Entropy, abbr(src.Vectors[4].Mnemonic),
+		},
 	}
 	zeros := src.Vectors[0].Mnemonic
 	w := strings.Split(zeros, " ")
 	f.Invalid = []phraseInvalid{
-		{"bad_checksum", "24 times abandon: the checksum of 32 zero bytes is 0x66, so the last word must be art.", strings.Repeat("abandon ", 23) + "abandon", ReasonPhraseChecksum},
-		{"swapped_words", "Two words of bip39_5 swapped.", swapWords(src.Vectors[4].Mnemonic, 0, 1), ReasonPhraseChecksum},
-		{"unknown_word", "The last word is not in the list.", strings.Join(append(slices.Clone(w[:23]), "shyake"), " "), ReasonPhraseWord},
-		{"uppercase_word", "The list has only lowercase words.", "Abandon " + strings.Join(w[1:], " "), ReasonPhraseWord},
+		{
+			"bad_checksum",
+			"24 times abandon: the checksum of 32 zero bytes is 0x66, " +
+				"so the last word must be art.",
+			strings.Repeat("abandon ", 23) + "abandon", ReasonPhraseChecksum,
+		},
+		{
+			"swapped_words", "Two words of bip39_5 swapped.",
+			swapWords(src.Vectors[4].Mnemonic, 0, 1), ReasonPhraseChecksum,
+		},
+		{
+			"unknown_word", "The last word is not in the list.",
+			strings.Join(append(slices.Clone(w[:23]), "shyake"), " "), ReasonPhraseWord,
+		},
+		{
+			"uppercase_word", "The list has only lowercase words.",
+			"Abandon " + strings.Join(w[1:], " "), ReasonPhraseWord,
+		},
 		{"words_23", "23 words.", strings.Join(w[:23], " "), ReasonPhraseLength},
 		{"words_25", "25 words.", zeros + " abandon", ReasonPhraseLength},
-		{"words_12", "A 12-word BIP-39 phrase (128 bits) is not a recovery phrase.", "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about", ReasonPhraseLength},
+		{
+			"words_12",
+			"A 12-word BIP-39 phrase (128 bits) is not a recovery phrase.",
+			"abandon abandon abandon abandon abandon abandon " +
+				"abandon abandon abandon abandon abandon about",
+			ReasonPhraseLength,
+		},
 	}
 	return f
 }
@@ -1345,9 +2206,15 @@ func swapWords(p string, i, j int) string {
 }
 
 func (g *gen) genRandomart() randomartFile {
-	f := randomartFile{fileHeader: header("randomart", "SPEC.md Appendix A",
-		"Randomart cells: the 9 rows of 17 cells for a 32-byte fingerprint. The frame is not part of the vectors.",
-		"The openssh_* vectors were captured from OpenSSH_9.6p1 'ssh-keygen -lv -E sha256' for random Ed25519 keys: fingerprint is the decoded SHA256 fingerprint, and rows are the cells OpenSSH drew. The salmon vector is generated by lib/go.")}
+	f := randomartFile{fileHeader: header(
+		"randomart", "SPEC.md Appendix A",
+		"Randomart cells: the 9 rows of 17 cells for a 32-byte fingerprint. "+
+			"The frame is not part of the vectors.",
+		"The openssh_* vectors were captured from OpenSSH_9.6p1 "+
+			"'ssh-keygen -lv -E sha256' for random Ed25519 keys: fingerprint "+
+			"is the decoded SHA256 fingerprint, and rows are the cells OpenSSH "+
+			"drew. The salmon vector is generated by lib/go.",
+	)}
 	text := string(must(os.ReadFile("testdata/openssh-randomart.txt")))
 	lines := strings.Split(text, "\n")
 	n := 0
@@ -1362,48 +2229,114 @@ func (g *gen) genRandomart() randomartFile {
 			rows = append(rows, l[1:len(l)-1])
 		}
 		n++
-		f.Valid = append(f.Valid, randomartVector{fmt.Sprintf("openssh_%d", n), "OpenSSH SHA256:" + fpText, fp, rows})
+		f.Valid = append(f.Valid, randomartVector{
+			fmt.Sprintf("openssh_%d", n), "OpenSSH SHA256:" + fpText, fp, rows,
+		})
 		i += 11
 	}
 	fp := FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery"))
 	rows := Randomart(fp)
-	f.Valid = append(f.Valid, randomartVector{"salmon", "The fingerprint of salmon in fingerprint.json.", fp[:], rows[:]})
+	f.Valid = append(f.Valid, randomartVector{
+		"salmon", "The fingerprint of salmon in fingerprint.json.", fp[:], rows[:],
+	})
 	return f
 }
 
 func (g *gen) reqFields(q *Request) requestFields {
-	return requestFields{q.Method, q.Host, q.Path, q.Address.String(), q.Key.String(), q.Time, q.Body}
+	return requestFields{
+		q.Method, q.Host, q.Path, q.Address.String(), q.Key.String(), q.Time, q.Body,
+	}
 }
 
 func (g *gen) genRequest() requestFile {
-	f := requestFile{fileHeader: header("request", "SPEC.md §9.1, §9.3",
-		"Request signing. valid: request encodes to signing_bytes, and signer's deterministic ML-DSA signature with the context shyake/v1/request is signature, which is signature_header in base64url. invalid_encode: a client MUST NOT sign these fields, because the method is not GET, POST, PUT, or DELETE, the path does not match the target grammar of §9.1, or the host, the address, or the key is not valid. invalid_verify: signature does not verify for request with signer's public key. key is the Shyake-Key value. body is in hex.",
-		generated)}
+	f := requestFile{fileHeader: header(
+		"request", "SPEC.md §9.1, §9.3",
+		"Request signing. valid: request encodes to signing_bytes, and "+
+			"signer's deterministic ML-DSA signature with the context "+
+			"shyake/v1/request is signature, which is signature_header in "+
+			"base64url. invalid_encode: a client MUST NOT sign these fields, "+
+			"because the method is not GET, POST, PUT, or DELETE, the path "+
+			"does not match the target grammar of §9.1, or the host, the "+
+			"address, or the key is not valid. invalid_verify: signature does "+
+			"not verify for request with signer's public key. key is the "+
+			"Shyake-Key value. body is in hex.",
+		generated,
+	)}
 	body := []byte(`{"endorsement":"U0hZTgE"}`)
 	for _, v := range []struct {
 		name, desc, signer string
 		q                  Request
 	}{
-		{"get_mail", "GET mail?folder=inbox&limit=50 with an empty body.", "salmon_identity",
-			Request{"GET", "eee.coffee", "mail?folder=inbox&limit=50", addr(addrSalmon), KeyIdentity, t0, nil}},
-		{"put_endorsement", "PUT with a JSON body.", "salmon_identity",
-			Request{"PUT", "eee.coffee", "accounts/salmon@eee.coffee/endorsement", addr(addrSalmon), KeyIdentity, t0 + 1, body}},
-		{"destroy", "DELETE signed with the recovery key.", "salmon_recovery",
-			Request{"DELETE", "eee.coffee", "accounts/salmon@eee.coffee", addr(addrSalmon), KeyRecovery, t0 + 2, nil}},
-		{"port", "An instance on a port.", "salmon_identity",
-			Request{"GET", "127.0.0.1:8787", "blocks", addr("salmon@127.0.0.1:8787"), KeyIdentity, t0 + 3, nil}},
-		{"all_characters", "A target with every pchar of §9.1: an address with @ and : in a segment, and a query value of A-Z a-z 0-9 - . _ ~ @ :.", "salmon_identity",
-			Request{"PUT", "eee.coffee", "blocks/flat_white@127.0.0.1:8787?x=AZaz09-._~@:", addr(addrSalmon), KeyIdentity, t0 + 4, nil}},
-		{"three_dots", "A segment of three dots. Only . and .. are refused.", "salmon_identity",
-			Request{"GET", "eee.coffee", "blocks/...", addr(addrSalmon), KeyIdentity, t0 + 5, nil}},
-		{"address_port", "An address with a port as a segment.", "salmon_identity",
-			Request{"GET", "eee.coffee", "accounts/salmon@eee.coffee:8443", addr(addrSalmon), KeyIdentity, t0 + 6, nil}},
-		{"three_params", "A query of three parameters.", "salmon_identity",
-			Request{"GET", "eee.coffee", "mail?folder=inbox&limit=50&cursor=AAAA", addr(addrSalmon), KeyIdentity, t0 + 7, nil}},
+		{
+			"get_mail",
+			"GET mail?folder=inbox&limit=50 with an empty body.",
+			"salmon_identity",
+			Request{
+				"GET", "eee.coffee", "mail?folder=inbox&limit=50",
+				addr(addrSalmon), KeyIdentity, t0, nil,
+			},
+		},
+		{
+			"put_endorsement", "PUT with a JSON body.", "salmon_identity",
+			Request{
+				"PUT", "eee.coffee", "accounts/salmon@eee.coffee/endorsement",
+				addr(addrSalmon), KeyIdentity, t0 + 1, body,
+			},
+		},
+		{
+			"destroy", "DELETE signed with the recovery key.", "salmon_recovery",
+			Request{
+				"DELETE", "eee.coffee", "accounts/salmon@eee.coffee",
+				addr(addrSalmon), KeyRecovery, t0 + 2, nil,
+			},
+		},
+		{
+			"port", "An instance on a port.", "salmon_identity",
+			Request{
+				"GET", "127.0.0.1:8787", "blocks",
+				addr("salmon@127.0.0.1:8787"), KeyIdentity, t0 + 3, nil,
+			},
+		},
+		{
+			"all_characters",
+			"A target with every pchar of §9.1: an address with @ and : in a " +
+				"segment, and a query value of A-Z a-z 0-9 - . _ ~ @ :.",
+			"salmon_identity",
+			Request{
+				"PUT", "eee.coffee",
+				"blocks/flat_white@127.0.0.1:8787?x=AZaz09-._~@:",
+				addr(addrSalmon), KeyIdentity, t0 + 4, nil,
+			},
+		},
+		{
+			"three_dots", "A segment of three dots. Only . and .. are refused.",
+			"salmon_identity",
+			Request{
+				"GET", "eee.coffee", "blocks/...",
+				addr(addrSalmon), KeyIdentity, t0 + 5, nil,
+			},
+		},
+		{
+			"address_port", "An address with a port as a segment.", "salmon_identity",
+			Request{
+				"GET", "eee.coffee", "accounts/salmon@eee.coffee:8443",
+				addr(addrSalmon), KeyIdentity, t0 + 6, nil,
+			},
+		},
+		{
+			"three_params", "A query of three parameters.", "salmon_identity",
+			Request{
+				"GET", "eee.coffee", "mail?folder=inbox&limit=50&cursor=AAAA",
+				addr(addrSalmon), KeyIdentity, t0 + 7, nil,
+			},
+		},
 	} {
 		sb := must(v.q.SigningBytes())
 		sig := must(signRequest(g.det(v.signer), &v.q))
-		f.Valid = append(f.Valid, requestValid{v.name, v.desc, g.reqFields(&v.q), sb, v.signer, sig[:], EncodeBase64(sig[:])})
+		f.Valid = append(f.Valid, requestValid{
+			v.name, v.desc, g.reqFields(&v.q), sb,
+			v.signer, sig[:], EncodeBase64(sig[:]),
+		})
 	}
 	base := f.Valid[0].Request
 	ie := func(name, desc string, edit func(*requestFields)) {
@@ -1411,26 +2344,57 @@ func (g *gen) genRequest() requestFile {
 		edit(&r)
 		f.InvalidEncode = append(f.InvalidEncode, requestInvalid{name, desc, r})
 	}
-	ie("host_uppercase", "The host is not canonical.", func(r *requestFields) { r.Host = "EEE.coffee" })
-	ie("host_port_443", "The host has the default port.", func(r *requestFields) { r.Host = "eee.coffee:443" })
-	ie("address_uppercase", "The address is not canonical.", func(r *requestFields) { r.Address = "Salmon@eee.coffee" })
-	ie("key_unknown", "Shyake-Key is neither identity nor recovery.", func(r *requestFields) { r.Key = "admin" })
+	ie("host_uppercase", "The host is not canonical.", func(r *requestFields) {
+		r.Host = "EEE.coffee"
+	})
+	ie("host_port_443", "The host has the default port.", func(r *requestFields) {
+		r.Host = "eee.coffee:443"
+	})
+	ie("address_uppercase", "The address is not canonical.", func(r *requestFields) {
+		r.Address = "Salmon@eee.coffee"
+	})
+	ie("key_unknown", "Shyake-Key is neither identity nor recovery.", func(r *requestFields) {
+		r.Key = "admin"
+	})
 	ie("method_space", "The method has a space.", func(r *requestFields) { r.Method = "GET " })
 	ie("path_nul", "The path has a NUL byte.", func(r *requestFields) { r.Path = "mail\x00" })
-	ie("path_leading_slash", "The path starts with /.", func(r *requestFields) { r.Path = "/mail?folder=inbox" })
-	ie("path_space", "The path has a space.", func(r *requestFields) { r.Path = "mail?folder=in box" })
-	ie("path_percent", "The path is percent-encoded. Paths are sent unencoded (§9.1).", func(r *requestFields) { r.Path = "accounts/salmon%40eee.coffee" })
-	ie("path_equals_before_query", "= is allowed only in the query.", func(r *requestFields) { r.Path = "mail=x" })
-	ie("path_ampersand_before_query", "& is allowed only in the query.", func(r *requestFields) { r.Path = "mail&x" })
+	ie("path_leading_slash", "The path starts with /.", func(r *requestFields) {
+		r.Path = "/mail?folder=inbox"
+	})
+	ie("path_space", "The path has a space.", func(r *requestFields) {
+		r.Path = "mail?folder=in box"
+	})
+	ie(
+		"path_percent", "The path is percent-encoded. Paths are sent unencoded (§9.1).",
+		func(r *requestFields) { r.Path = "accounts/salmon%40eee.coffee" },
+	)
+	ie("path_equals_before_query", "= is allowed only in the query.", func(r *requestFields) {
+		r.Path = "mail=x"
+	})
+	ie(
+		"path_ampersand_before_query", "& is allowed only in the query.",
+		func(r *requestFields) { r.Path = "mail&x" },
+	)
 	ie("path_hash", "A fragment.", func(r *requestFields) { r.Path = "mail#top" })
-	ie("path_non_ascii", "A non-ASCII character.", func(r *requestFields) { r.Path = "mail?folder=ïnbox" })
-	ie("method_lowercase", "The method is lowercase.", func(r *requestFields) { r.Method = "get" })
-	ie("method_hyphen", "The method has a hyphen.", func(r *requestFields) { r.Method = "M-SEARCH" })
+	ie("path_non_ascii", "A non-ASCII character.", func(r *requestFields) {
+		r.Path = "mail?folder=ïnbox"
+	})
+	ie("method_lowercase", "The method is lowercase.", func(r *requestFields) {
+		r.Method = "get"
+	})
+	ie("method_hyphen", "The method has a hyphen.", func(r *requestFields) {
+		r.Method = "M-SEARCH"
+	})
 	ie("method_empty", "An empty method.", func(r *requestFields) { r.Method = "" })
-	ie("method_patch", "PATCH is not one of the four methods of §9.3.", func(r *requestFields) { r.Method = "PATCH" })
+	ie("method_patch", "PATCH is not one of the four methods of §9.3.", func(r *requestFields) {
+		r.Method = "PATCH"
+	})
 	for _, v := range [][3]string{
 		{"path_empty", "An empty target.", ""},
-		{"path_empty_segment", "An empty segment between two slashes.", "accounts//endorsement"},
+		{
+			"path_empty_segment", "An empty segment between two slashes.",
+			"accounts//endorsement",
+		},
 		{"path_trailing_slash", "A trailing slash: an empty last segment.", "blocks/"},
 		{"path_dot_segment", "A segment of one dot.", "accounts/./endorsement"},
 		{"path_dot_dot_segment", "A segment of two dots.", "accounts/../blocks"},
@@ -1440,36 +2404,78 @@ func (g *gen) genRequest() requestFile {
 		{"query_empty_name", "A parameter with an empty name.", "mail?=inbox"},
 		{"query_no_equals", "A parameter without =.", "mail?folder"},
 		{"query_two_equals", "A parameter with a second =.", "mail?folder=inbox=sent"},
-		{"query_empty_param", "An empty parameter between two &.", "mail?folder=inbox&&limit=50"},
+		{
+			"query_empty_param", "An empty parameter between two &.",
+			"mail?folder=inbox&&limit=50",
+		},
 		{"query_trailing_ampersand", "A trailing &.", "mail?folder=inbox&"},
-		{"query_slash", "A / in a query value. / separates segments of the path only.", "mail?folder=in/box"},
+		{
+			"query_slash",
+			"A / in a query value. / separates segments of the path only.",
+			"mail?folder=in/box",
+		},
 	} {
 		ie(v[0], v[1], func(r *requestFields) { r.Path = v[2] })
 	}
-	q0 := Request{"GET", "eee.coffee", "mail?folder=inbox&limit=50", addr(addrSalmon), KeyIdentity, t0, nil}
+	q0 := Request{
+		"GET", "eee.coffee", "mail?folder=inbox&limit=50",
+		addr(addrSalmon), KeyIdentity, t0, nil,
+	}
 	sig0 := f.Valid[0].Signature
 	iv := func(name, desc, signer string, r requestFields, sig []byte) {
-		f.InvalidVerify = append(f.InvalidVerify, requestInvalidVerify{name, desc, r, signer, sig, "signature_invalid"})
+		f.InvalidVerify = append(
+			f.InvalidVerify,
+			requestInvalidVerify{name, desc, r, signer, sig, "signature_invalid"},
+		)
 	}
 	other := func(edit func(*requestFields)) requestFields { r := base; edit(&r); return r }
-	iv("other_path", "The signature of get_mail, for another path.", "salmon_identity", other(func(r *requestFields) { r.Path = "mail?folder=sent&limit=50" }), sig0)
-	iv("other_host", "The signature of get_mail, replayed to another host.", "salmon_identity", other(func(r *requestFields) { r.Host = "shyake-latte.workers.dev" }), sig0)
-	iv("other_time", "The signature of get_mail, for another time.", "salmon_identity", other(func(r *requestFields) { r.Time++ }), sig0)
-	iv("other_body", "The signature of get_mail, with a body.", "salmon_identity", other(func(r *requestFields) { r.Body = []byte("{}") }), sig0)
-	iv("other_key", "The signature of get_mail, claimed to be by the recovery key.", "salmon_recovery", other(func(r *requestFields) { r.Key = "recovery" }), sig0)
-	wc := must(ctxSigner{g.dsa["salmon_identity"], labelEnvelope}.sign("", must(q0.SigningBytes())))
-	iv("wrong_context", "Signed with the context shyake/v1/envelope.", "salmon_identity", base, wc[:])
+	iv(
+		"other_path", "The signature of get_mail, for another path.", "salmon_identity",
+		other(func(r *requestFields) { r.Path = "mail?folder=sent&limit=50" }), sig0,
+	)
+	iv(
+		"other_host", "The signature of get_mail, replayed to another host.",
+		"salmon_identity",
+		other(func(r *requestFields) { r.Host = "shyake-latte.workers.dev" }), sig0,
+	)
+	iv(
+		"other_time", "The signature of get_mail, for another time.", "salmon_identity",
+		other(func(r *requestFields) { r.Time++ }), sig0,
+	)
+	iv(
+		"other_body", "The signature of get_mail, with a body.", "salmon_identity",
+		other(func(r *requestFields) { r.Body = []byte("{}") }), sig0,
+	)
+	iv(
+		"other_key", "The signature of get_mail, claimed to be by the recovery key.",
+		"salmon_recovery", other(func(r *requestFields) { r.Key = "recovery" }), sig0,
+	)
+	wc := must(ctxSigner{g.dsa["salmon_identity"], labelEnvelope}.sign(
+		"", must(q0.SigningBytes()),
+	))
+	iv(
+		"wrong_context", "Signed with the context shyake/v1/envelope.",
+		"salmon_identity", base, wc[:],
+	)
 	return f
 }
 
 func (g *gen) genPow() powFile {
-	f := powFile{fileHeader: header("pow", "SPEC.md §13.1",
-		"Proof of work: hash = SHA-256(\"shyake/v1/pow\" ‖ challenge ‖ nonce). check: whether nonce meets pow_bits for challenge. registration_challenge: the fingerprint followed by the canonical address in ASCII. nonce_text_valid and nonce_text_invalid: the base64url nonce must decode to exactly 16 bytes.",
-		generated+" Nonces were found by counting up from zero.")}
+	f := powFile{fileHeader: header(
+		"pow", "SPEC.md §13.1",
+		"Proof of work: hash = SHA-256(\"shyake/v1/pow\" ‖ challenge ‖ nonce). "+
+			"check: whether nonce meets pow_bits for challenge. "+
+			"registration_challenge: the fingerprint followed by the canonical "+
+			"address in ASCII. nonce_text_valid and nonce_text_invalid: the "+
+			"base64url nonce must decode to exactly 16 bytes.",
+		generated+" Nonces were found by counting up from zero.",
+	)}
 	fp := FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery"))
 	reg := RegistrationChallenge(fp, addr(addrSalmon))
 	mail := MailChallenge(MailIDOf(g.mail1))
-	f.RegistrationChallenge = []powChallenge{{"salmon", "salmon registers at eee.coffee.", fp.String(), addrSalmon, reg}}
+	f.RegistrationChallenge = []powChallenge{
+		{"salmon", "salmon registers at eee.coffee.", fp.String(), addrSalmon, reg},
+	}
 	search := func(ch []byte, bits int) PowNonce {
 		var n PowNonce
 		for i := uint64(0); ; i++ {
@@ -1487,22 +2493,44 @@ func (g *gen) genPow() powFile {
 		bits       int
 	}{
 		{"registration_16", "A registration proof with at least 16 zero bits.", reg, 16},
-		{"mail_20", "A mail proof with at least 20 zero bits, for salmon_to_flat_white in envelope.json.", mail, 20},
+		{
+			"mail_20",
+			"A mail proof with at least 20 zero bits, " +
+				"for salmon_to_flat_white in envelope.json.",
+			mail, 20,
+		},
 	} {
 		n := search(v.ch, v.bits)
 		h := PowHash(v.ch, n)
 		lz := LeadingZeroBits(h)
 		f.Hash = append(f.Hash, powHash{v.name, v.desc, v.ch, n[:], h[:], lz})
 		f.Check = append(f.Check,
-			powCheck{v.name + "_at", fmt.Sprintf("Exactly %d zero bits meet pow_bits %d.", lz, lz), v.ch, n[:], lz, true},
-			powCheck{v.name + "_above", fmt.Sprintf("%d zero bits do not meet pow_bits %d.", lz, lz+1), v.ch, n[:], lz + 1, false},
-			powCheck{v.name + "_other_challenge", "The nonce for another challenge.", MailChallenge(MailIDOf(g.mail2)), n[:], v.bits, false},
+			powCheck{
+				v.name + "_at",
+				fmt.Sprintf("Exactly %d zero bits meet pow_bits %d.", lz, lz),
+				v.ch, n[:], lz, true,
+			},
+			powCheck{
+				v.name + "_above",
+				fmt.Sprintf("%d zero bits do not meet pow_bits %d.", lz, lz+1),
+				v.ch, n[:], lz + 1, false,
+			},
+			powCheck{
+				v.name + "_other_challenge",
+				"The nonce for another challenge.",
+				MailChallenge(MailIDOf(g.mail2)), n[:], v.bits, false,
+			},
 		)
 	}
 	var zero PowNonce
 	h := PowHash(mail, zero)
-	f.Hash = append(f.Hash, powHash{"zero_nonce", "The zero nonce for the mail challenge.", mail, zero[:], h[:], LeadingZeroBits(h)})
-	f.NonceValid = []powNonceText{{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16)}}
+	f.Hash = append(f.Hash, powHash{
+		"zero_nonce", "The zero nonce for the mail challenge.",
+		mail, zero[:], h[:], LeadingZeroBits(h),
+	})
+	f.NonceValid = []powNonceText{
+		{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16)},
+	}
 	f.NonceInvalid = []powNonceText{
 		{"bytes_15", "15 bytes.", "AAAAAAAAAAAAAAAAAAAA", nil},
 		{"bytes_17", "17 bytes.", "AAAAAAAAAAAAAAAAAAAAAAA", nil},

@@ -106,10 +106,10 @@ var ErrJSON = errors.New("shyake: JSON body malformed")
 
 // JSONError is a JSON body that breaks the rules of SPEC.md §9.1: it is not
 // JSON in valid UTF-8, has an unpaired surrogate, repeats a member name, has
-// a member of the wrong type, or misses a required member. An instance answers it 400 bad_request (SPEC.md §9.1). It
-// does not match ErrMalformed, which is malformed_object. Reason is one of
-// ReasonJSONSyntax, ReasonJSONDuplicate, ReasonJSONType, ReasonJSONMissing,
-// ReasonTextForm, and ReasonLength.
+// a member of the wrong type, or misses a required member. An instance answers
+// it 400 bad_request (SPEC.md §9.1). It does not match ErrMalformed, which is
+// malformed_object. Reason is one of ReasonJSONSyntax, ReasonJSONDuplicate,
+// ReasonJSONType, ReasonJSONMissing, ReasonTextForm, and ReasonLength.
 type JSONError struct {
 	Reason string
 	Member string

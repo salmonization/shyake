@@ -65,7 +65,9 @@ func (s *Server) relayOut(q *request, e *store.Envelope, k store.Keys, nonce shy
 // step 4).
 func forwardRefusal(status int) bool {
 	return status == http.StatusInsufficientStorage ||
-		(status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests)
+		(status >= 400 && status < 500 &&
+			status != http.StatusRequestTimeout &&
+			status != http.StatusTooManyRequests)
 }
 
 // errorCode reads the error code of another instance's error answer. It
@@ -122,7 +124,9 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 		return nil, errFederationRefused
 	}
 	if !inWindow(h.CreatedAt, q.now) {
-		return nil, timeOutOfWindow("created_at is more than 300 seconds from the instance's clock.")
+		return nil, timeOutOfWindow(
+			"created_at is more than 300 seconds from the instance's clock.",
+		)
 	}
 	e := &store.Envelope{
 		ID:         id[:],
@@ -140,7 +144,9 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 		return nil, err
 	}
 	if _, err := env.Verify(identity); err != nil {
-		return nil, malformed("The envelope signature does not verify with the sender's identity key.")
+		return nil, malformed(
+			"The envelope signature does not verify with the sender's identity key.",
+		)
 	}
 	if err := s.st.DeliverInbound(e, s.cfg.MaxMailboxBytes, q.now); err != nil {
 		return nil, storeError(err)
@@ -182,7 +188,9 @@ func (s *Server) relayBurnIn(q *request) (*reply, error) {
 		return nil, err
 	}
 	if st.Verify(identity) != nil {
-		return nil, malformed("The statement does not verify with the actor's identity key.")
+		return nil, malformed(
+			"The statement does not verify with the actor's identity key.",
+		)
 	}
 	if err := s.st.BurnRelayed(st.MailID[:], q.now); err != nil {
 		return nil, err
@@ -192,7 +200,9 @@ func (s *Server) relayBurnIn(q *request) (*reply, error) {
 
 // fetchIdentity gets the identity key of a remote address from its own host
 // (SPEC.md §10.4 step 8, §11.2 step 4).
-func (s *Server) fetchIdentity(ctx context.Context, addr shyake.Address) (shyake.DSAPublicKey, error) {
+func (s *Server) fetchIdentity(
+	ctx context.Context, addr shyake.Address,
+) (shyake.DSAPublicKey, error) {
 	ans, err := s.fed.Do(ctx, http.MethodGet, addr.Host(), "accounts/"+addr.String(), nil)
 	if errors.Is(err, fed.ErrRefused) {
 		return shyake.DSAPublicKey{}, errFederationRefused

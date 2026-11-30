@@ -41,7 +41,8 @@ func TestInstance(t *testing.T) {
 		}
 		t.Cleanup(func() {
 			if t.Failed() {
-				t.Logf("=== %s instance (%s) logs ===\n%s", name, inst.Host, inst.Logs())
+				t.Logf("=== %s instance (%s) logs ===\n%s",
+					name, inst.Host, inst.Logs())
 			}
 			if err := inst.Stop(); err != nil {
 				t.Errorf("stop %s instance: %v", name, err)
@@ -100,14 +101,20 @@ func TestInstance(t *testing.T) {
 
 	t.Run("TransportAndFraming", func(t *testing.T) { testInstanceTransportAndFraming(t, env) })
 	t.Run("RequestAuth", func(t *testing.T) { testInstanceRequestAuth(t, env) })
-	t.Run("RegistrationPolicies", func(t *testing.T) { testInstanceRegistrationPolicies(t, env) })
+	t.Run("RegistrationPolicies", func(t *testing.T) {
+		testInstanceRegistrationPolicies(t, env)
+	})
 	t.Run("AccountsLifecycle", func(t *testing.T) { testInstanceAccountsLifecycle(t, env) })
 	t.Run("SubmissionOrder", func(t *testing.T) { testInstanceSubmissionOrder(t, env) })
-	t.Run("LocalDeliveryAndMailbox", func(t *testing.T) { testInstanceLocalDeliveryAndMailbox(t, env) })
+	t.Run("LocalDeliveryAndMailbox", func(t *testing.T) {
+		testInstanceLocalDeliveryAndMailbox(t, env)
+	})
 	t.Run("Blocks", func(t *testing.T) { testInstanceBlocks(t, env) })
 	t.Run("BurnAndRecords", func(t *testing.T) { testInstanceBurnAndRecords(t, env) })
 	t.Run("RelayInbound", func(t *testing.T) { testInstanceRelayInbound(t, env) })
-	t.Run("OutboundGuardsAndRelay", func(t *testing.T) { testInstanceOutboundGuardsAndRelay(t, env) })
+	t.Run("OutboundGuardsAndRelay", func(t *testing.T) {
+		testInstanceOutboundGuardsAndRelay(t, env)
+	})
 }
 
 func mustNewAccount(t *testing.T, host, local string) *Account {

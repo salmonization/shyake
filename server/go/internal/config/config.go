@@ -56,7 +56,8 @@ type Config struct {
 // Load reads a configuration file. suite marks a file written by the
 // conformance suite, which turns rate limiting off.
 func Load(path string, suite bool) (*Config, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // G304: the operator names the configuration file.
+	//nolint:gosec // G304: the operator names the configuration file.
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -131,9 +132,11 @@ func (c *Config) check() error {
 		return fmt.Errorf("unknown federation %q", c.Federation)
 	}
 	if c.PowBits < shyake.MinPowBits || c.PowBits > shyake.MaxPowBits {
-		return fmt.Errorf("pow_bits %d is outside %d to %d", c.PowBits, shyake.MinPowBits, shyake.MaxPowBits)
+		return fmt.Errorf("pow_bits %d is outside %d to %d",
+			c.PowBits, shyake.MinPowBits, shyake.MaxPowBits)
 	}
-	if c.MaxEnvelopeSize < shyake.MinEnvelopeSize || c.MaxEnvelopeSize > shyake.MaxEnvelopeSize {
+	if c.MaxEnvelopeSize < shyake.MinEnvelopeSize ||
+		c.MaxEnvelopeSize > shyake.MaxEnvelopeSize {
 		return fmt.Errorf("max_envelope_size %d is outside %d to %d",
 			c.MaxEnvelopeSize, shyake.MinEnvelopeSize, shyake.MaxEnvelopeSize)
 	}
@@ -143,7 +146,10 @@ func (c *Config) check() error {
 	seen := map[string]bool{}
 	for _, inv := range c.Invites {
 		if !ValidInvite(inv.Code) {
-			return fmt.Errorf("invite code %q is not 1 to 64 printable ASCII characters", inv.Code)
+			return fmt.Errorf(
+				"invite code %q is not 1 to 64 printable ASCII characters",
+				inv.Code,
+			)
 		}
 		if seen[inv.Code] {
 			return fmt.Errorf("invite code %q appears twice", inv.Code)
@@ -173,7 +179,10 @@ func (c *Config) check() error {
 		return fmt.Errorf("listen %q is not an IP address and port", c.Listen)
 	}
 	if c.TLSCert == "" && !ap.Addr().IsLoopback() {
-		return fmt.Errorf("listen %q: plain HTTP is served only on a loopback address (SPEC.md §3.5)", c.Listen)
+		return fmt.Errorf(
+			"listen %q: plain HTTP is served only on a loopback address (SPEC.md §3.5)",
+			c.Listen,
+		)
 	}
 	return nil
 }

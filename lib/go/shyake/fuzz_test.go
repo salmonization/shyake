@@ -229,7 +229,8 @@ func FuzzTextForms(f *testing.F) {
 		if n, err := ParsePowNonce(s); err == nil && EncodeBase64(n[:]) != s {
 			t.Fatalf("nonce %q", s)
 		}
-		if a, fp, err := ParseVerificationURI(s); err == nil && VerificationURI(a, fp) != s {
+		if a, fp, err := ParseVerificationURI(s); err == nil &&
+			VerificationURI(a, fp) != s {
 			t.Fatalf("verification URI %q", s)
 		}
 	})
@@ -255,10 +256,14 @@ func identitySeed() string {
 	kem := kemKeyFromSeed(testSeed("fuzz kem", KEMSeedSize))
 	e := must(signEndorsement(detSigner{id}, kem.PublicKey(), 100, 200)).Marshal()
 	old := FingerprintOf(rec.PublicKey(), rec.PublicKey())
-	st := must(must(signReplacement(detSigner{rec}, addr(addrSalmon), old, id.PublicKey(), rec.PublicKey(), 50)).Marshal())
+	st := must(must(signReplacement(
+		detSigner{rec}, addr(addrSalmon), old, id.PublicKey(), rec.PublicKey(), 50,
+	)).Marshal())
 	ik, rk := id.PublicKey(), rec.PublicKey()
-	return `{"address":"salmon@eee.coffee","identity_key":"` + EncodeBase64(ik[:]) + `","recovery_key":"` + EncodeBase64(rk[:]) +
-		`","endorsement":"` + EncodeBase64(e) + `","replacements":["` + EncodeBase64(st) + `"],"instance":` + descriptorJSON + `}`
+	return `{"address":"salmon@eee.coffee","identity_key":"` + EncodeBase64(ik[:]) +
+		`","recovery_key":"` + EncodeBase64(rk[:]) +
+		`","endorsement":"` + EncodeBase64(e) +
+		`","replacements":["` + EncodeBase64(st) + `"],"instance":` + descriptorJSON + `}`
 }
 
 func FuzzParseJSON(f *testing.F) {
@@ -277,7 +282,10 @@ func FuzzParseJSON(f *testing.F) {
 			t.Fatalf("encoding/json refuses %q: %v", b, err)
 		}
 		if !utf8.Valid(b) || len(m) != len(v.members) {
-			t.Fatalf("encoding/json reads %d members of %q, not %d", len(m), b, len(v.members))
+			t.Fatalf(
+				"encoding/json reads %d members of %q, not %d",
+				len(m), b, len(v.members),
+			)
 		}
 	})
 }
@@ -289,8 +297,15 @@ func FuzzParseInstanceDescriptor(f *testing.F) {
 		if err != nil {
 			return
 		}
-		out, err := json.Marshal(map[string]any{"protocol": d.Protocol, "host": d.Host, "registration": d.Registration,
-			"federation": d.Federation, "max_envelope_size": d.MaxEnvelopeSize, "pow_bits": d.PowBits, "implementation": d.Implementation})
+		out, err := json.Marshal(map[string]any{
+			"protocol":          d.Protocol,
+			"host":              d.Host,
+			"registration":      d.Registration,
+			"federation":        d.Federation,
+			"max_envelope_size": d.MaxEnvelopeSize,
+			"pow_bits":          d.PowBits,
+			"implementation":    d.Implementation,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -307,7 +322,8 @@ func FuzzParseIdentity(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if id.Address != addr(addrSalmon) || id.Endorsement == nil || id.Instance == nil || len(id.Replacements) > MaxStatements {
+		if id.Address != addr(addrSalmon) || id.Endorsement == nil ||
+			id.Instance == nil || len(id.Replacements) > MaxStatements {
 			t.Fatalf("accepted %q", b)
 		}
 	})

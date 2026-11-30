@@ -33,7 +33,9 @@ type VerifiedEndorsement struct {
 // SignEndorsement endorses an encryption key with an identity key (SPEC.md
 // §6.4, §7.2). It refuses a key that fails the FIPS 203 check and a period
 // that is empty, reversed, or longer than MaxValidity.
-func SignEndorsement(identity *SigningKey, kemKey KEMPublicKey, notBefore, notAfter uint64) (*VerifiedEndorsement, error) {
+func SignEndorsement(
+	identity *SigningKey, kemKey KEMPublicKey, notBefore, notAfter uint64,
+) (*VerifiedEndorsement, error) {
 	e, err := signEndorsement(identity, kemKey, notBefore, notAfter)
 	if err != nil {
 		return nil, err
@@ -41,7 +43,9 @@ func SignEndorsement(identity *SigningKey, kemKey KEMPublicKey, notBefore, notAf
 	return &VerifiedEndorsement{*e, identity.PublicKey()}, nil
 }
 
-func signEndorsement(s signer, kemKey KEMPublicKey, notBefore, notAfter uint64) (*Endorsement, error) {
+func signEndorsement(
+	s signer, kemKey KEMPublicKey, notBefore, notAfter uint64,
+) (*Endorsement, error) {
 	if notAfter <= notBefore || notAfter-notBefore > MaxValidity {
 		return nil, ErrInvalid
 	}

@@ -15,7 +15,8 @@ func DecodeBase64(s string) ([]byte, error) {
 	// encoding/base64 skips CR and LF even in Strict mode (Go 1.26
 	// documentation), so the alphabet is checked here.
 	for i := 0; i < len(s); i++ {
-		if c := s[i]; !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') && c != '-' && c != '_' {
+		if c := s[i]; !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') &&
+			c != '-' && c != '_' {
 			return nil, malformed(ReasonTextForm, "base64url")
 		}
 	}

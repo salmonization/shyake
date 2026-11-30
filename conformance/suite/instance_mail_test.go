@@ -32,13 +32,15 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		})
 		// Deliberately invalid PoW and invalid signature to prove step 1 runs first.
 		headers := map[string]string{
-			"Shyake-Address":   sender.Address.String(),
-			"Shyake-Key":       shyake.KeyIdentity.String(),
-			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize)),
-			"Shyake-Pow":       shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
+			"Shyake-Address": sender.Address.String(),
+			"Shyake-Key":     shyake.KeyIdentity.String(),
+			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": shyake.EncodeBase64(
+				make([]byte, shyake.DSASignatureSize)),
+			"Shyake-Pow": shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
 		}
-		resp, err := c.DoRaw(context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+		resp, err := c.DoRaw(
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
 		if err != nil {
 			t.Fatalf("POST mail step 1: %v", err)
 		}
@@ -59,13 +61,15 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			badNonce[0]++
 		}
 		headers := map[string]string{
-			"Shyake-Address":   sender.Address.String(),
-			"Shyake-Key":       shyake.KeyIdentity.String(),
-			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize)),
-			"Shyake-Pow":       shyake.EncodeBase64(badNonce[:]),
+			"Shyake-Address": sender.Address.String(),
+			"Shyake-Key":     shyake.KeyIdentity.String(),
+			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": shyake.EncodeBase64(
+				make([]byte, shyake.DSASignatureSize)),
+			"Shyake-Pow": shyake.EncodeBase64(badNonce[:]),
 		}
-		resp, err := c.DoRaw(context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+		resp, err := c.DoRaw(
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
 		if err != nil {
 			t.Fatalf("POST mail step 2: %v", err)
 		}
@@ -81,13 +85,15 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			"envelope": shyake.EncodeBase64(garbage),
 		})
 		headers := map[string]string{
-			"Shyake-Address":   sender.Address.String(),
-			"Shyake-Key":       shyake.KeyIdentity.String(),
-			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize)),
-			"Shyake-Pow":       pow,
+			"Shyake-Address": sender.Address.String(),
+			"Shyake-Key":     shyake.KeyIdentity.String(),
+			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": shyake.EncodeBase64(
+				make([]byte, shyake.DSASignatureSize)),
+			"Shyake-Pow": pow,
 		}
-		resp, err := c.DoRaw(context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+		resp, err := c.DoRaw(
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
 		if err != nil {
 			t.Fatalf("POST mail step 3: %v", err)
 		}
@@ -99,28 +105,33 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 	t.Run("Step4_MalformedEnvelope", func(t *testing.T) {
 		// Bad magic.
 		garbage := []byte("BADM_not_an_envelope")
-		c.SubmitEnvelope(t, sender, garbage, c.PowBits).AssertError(t, http.StatusBadRequest, "malformed_object")
+		c.SubmitEnvelope(t, sender, garbage, c.PowBits).
+			AssertError(t, http.StatusBadRequest, "malformed_object")
 
 		// Validly signed envelope whose sealed_content length violates Padmé (§6.5).
 		badPadSealed := make([]byte, 1025+16)
-		badPadEnv, err := CraftEnvelope(sender.Identity, sender.Address, recip.Address, NowUnix(),
+		badPadEnv, err := CraftEnvelope(
+			sender.Identity, sender.Address, recip.Address, NowUnix(),
 			DummyKeySlot(), DummyKeySlot(), badPadSealed)
 		if err != nil {
 			t.Fatalf("CraftEnvelope bad pad: %v", err)
 		}
-		c.SubmitEnvelope(t, sender, badPadEnv, c.PowBits).AssertError(t, http.StatusBadRequest, "malformed_object")
+		c.SubmitEnvelope(t, sender, badPadEnv, c.PowBits).
+			AssertError(t, http.StatusBadRequest, "malformed_object")
 	})
 
 	// SPEC.md §10.1 step 5: envelope sender != authenticated account -> 400 malformed_object.
 	t.Run("Step5_SenderMismatch", func(t *testing.T) {
 		other := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, other, "")
-		rawEnv, err := CraftEnvelope(sender.Identity, other.Address, recip.Address, NowUnix(),
+		rawEnv, err := CraftEnvelope(
+			sender.Identity, other.Address, recip.Address, NowUnix(),
 			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
 		if err != nil {
 			t.Fatalf("CraftEnvelope sender mismatch: %v", err)
 		}
-		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertError(t, http.StatusBadRequest, "malformed_object")
+		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+			AssertError(t, http.StatusBadRequest, "malformed_object")
 	})
 
 	// SPEC.md §10.1 step 6, §13.2: created_at outside ±300s -> 401 time_out_of_window;
@@ -128,37 +139,44 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 	t.Run("Step6_CreatedAtWindow", func(t *testing.T) {
 		now := NowUnix()
 
-		tooOld, err := CraftEnvelope(sender.Identity, sender.Address, recip.Address, now-305,
+		tooOld, err := CraftEnvelope(
+			sender.Identity, sender.Address, recip.Address, now-305,
 			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
 		if err != nil {
 			t.Fatalf("CraftEnvelope too old: %v", err)
 		}
-		c.SubmitEnvelope(t, sender, tooOld, c.PowBits).AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		c.SubmitEnvelope(t, sender, tooOld, c.PowBits).
+			AssertError(t, http.StatusUnauthorized, "time_out_of_window")
 
-		tooNew, err := CraftEnvelope(sender.Identity, sender.Address, recip.Address, now+305,
+		tooNew, err := CraftEnvelope(
+			sender.Identity, sender.Address, recip.Address, now+305,
 			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
 		if err != nil {
 			t.Fatalf("CraftEnvelope too new: %v", err)
 		}
-		c.SubmitEnvelope(t, sender, tooNew, c.PowBits).AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		c.SubmitEnvelope(t, sender, tooNew, c.PowBits).
+			AssertError(t, http.StatusUnauthorized, "time_out_of_window")
 
 		edgePast, _ := SealMail(t, sender, recip, now-295, "edge past", "ok")
 		c.SubmitEnvelope(t, sender, edgePast, c.PowBits).AssertStatus(t, http.StatusCreated)
 
 		edgeFuture, _ := SealMail(t, sender, recip, now+295, "edge future", "ok")
-		c.SubmitEnvelope(t, sender, edgeFuture, c.PowBits).AssertStatus(t, http.StatusCreated)
+		c.SubmitEnvelope(t, sender, edgeFuture, c.PowBits).
+			AssertStatus(t, http.StatusCreated)
 	})
 
 	// SPEC.md §10.1 step 7: envelope signature invalid for account's identity
 	// key -> 400 malformed_object.
 	t.Run("Step7_BadEnvelopeSignature", func(t *testing.T) {
 		other := mustNewAccount(t, env.open.Host, "")
-		badSigEnv, err := CraftEnvelope(other.Identity, sender.Address, recip.Address, NowUnix(),
+		badSigEnv, err := CraftEnvelope(
+			other.Identity, sender.Address, recip.Address, NowUnix(),
 			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
 		if err != nil {
 			t.Fatalf("CraftEnvelope bad sig: %v", err)
 		}
-		c.SubmitEnvelope(t, sender, badSigEnv, c.PowBits).AssertError(t, http.StatusBadRequest, "malformed_object")
+		c.SubmitEnvelope(t, sender, badSigEnv, c.PowBits).
+			AssertError(t, http.StatusBadRequest, "malformed_object")
 	})
 
 	// SPEC.md §10.1 step 8, §11.3: burned Mail ID cannot be stored again -> 410 burned.
@@ -169,7 +187,9 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			t.Fatalf("SignBurn: %v", err)
 		}
 		stmtRaw, _ := stmt.Marshal()
-		burnBody, _ := json.Marshal(map[string]string{"statement": shyake.EncodeBase64(stmtRaw)})
+		burnBody, _ := json.Marshal(map[string]string{
+			"statement": shyake.EncodeBase64(stmtRaw),
+		})
 		respBurn, err := c.DoSigned(context.Background(), http.MethodPost, "burn",
 			sender, shyake.KeyIdentity, 0, "", burnBody)
 		if err != nil {
@@ -177,7 +197,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		}
 		respBurn.AssertStatus(t, http.StatusOK)
 
-		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertError(t, http.StatusGone, "burned")
+		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+			AssertError(t, http.StatusGone, "burned")
 	})
 }
 
@@ -291,7 +312,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Step 1: non-existent recipient -> 404 account_not_found.
 		ghost := mustNewAccount(t, env.open.Host, "")
 		rawGhost, _ := SealMail(t, sender, ghost, 0, "hi", "ghost")
-		c.SubmitEnvelope(t, sender, rawGhost, c.PowBits).AssertError(t, http.StatusNotFound, "account_not_found")
+		c.SubmitEnvelope(t, sender, rawGhost, c.PowBits).
+			AssertError(t, http.StatusNotFound, "account_not_found")
 
 		// Step 1: destroyed recipient -> 410 account_destroyed.
 		doomed := mustNewAccount(t, env.open.Host, "")
@@ -303,7 +325,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 		respDel.AssertStatus(t, http.StatusOK)
 		rawDoomed, _ := SealMail(t, sender, doomed, 0, "hi", "gone")
-		c.SubmitEnvelope(t, sender, rawDoomed, c.PowBits).AssertError(t, http.StatusGone, "account_destroyed")
+		c.SubmitEnvelope(t, sender, rawDoomed, c.PowBits).
+			AssertError(t, http.StatusGone, "account_destroyed")
 
 		// Step 2: recipient blocks sender address -> 403 blocked.
 		recip := mustNewAccount(t, env.open.Host, "")
@@ -315,7 +338,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 		respBlk.AssertStatus(t, http.StatusOK)
 		rawBlocked, _ := SealMail(t, sender, recip, 0, "blocked", "addr")
-		c.SubmitEnvelope(t, sender, rawBlocked, c.PowBits).AssertError(t, http.StatusForbidden, "blocked")
+		c.SubmitEnvelope(t, sender, rawBlocked, c.PowBits).
+			AssertError(t, http.StatusForbidden, "blocked")
 
 		// Step 2: recipient blocks sender's host -> 403 blocked.
 		recipHost := mustNewAccount(t, env.open.Host, "")
@@ -327,7 +351,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 		respBlkHost.AssertStatus(t, http.StatusOK)
 		rawBlockedHost, _ := SealMail(t, sender, recipHost, 0, "blocked", "host")
-		c.SubmitEnvelope(t, sender, rawBlockedHost, c.PowBits).AssertError(t, http.StatusForbidden, "blocked")
+		c.SubmitEnvelope(t, sender, rawBlockedHost, c.PowBits).
+			AssertError(t, http.StatusForbidden, "blocked")
 
 		// Step 3: recipient mailbox full -> 507 mailbox_full (using quotaInst
 		// with max_mailbox_bytes=16384 and two distinct senders so only the
@@ -342,7 +367,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 
 		qc.MustSubmitMail(t, qSender1, qRecip, "first", "fits in 16384")
 		rawSecond, _ := SealMail(t, qSender2, qRecip, 0, "second", "exceeds 16384")
-		qc.SubmitEnvelope(t, qSender2, rawSecond, qc.PowBits).AssertError(t, http.StatusInsufficientStorage, "mailbox_full")
+		qc.SubmitEnvelope(t, qSender2, rawSecond, qc.PowBits).
+			AssertError(t, http.StatusInsufficientStorage, "mailbox_full")
 	})
 
 	// SPEC.md §9.5.8: pagination, cursor stability after burn, long-polling
@@ -410,7 +436,9 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		respP1.AssertStatus(t, http.StatusOK)
 		var p1 MailboxListResponse
 		respP1.DecodeJSON(t, &p1)
-		if len(p1.Entries) != 2 || p1.Entries[0].MailID != id1.String() || p1.Entries[1].MailID != id2.String() {
+		if len(p1.Entries) != 2 ||
+			p1.Entries[0].MailID != id1.String() ||
+			p1.Entries[1].MailID != id2.String() {
 			t.Fatalf("page 1 entries mismatch: %+v", p1.Entries)
 		}
 
@@ -420,7 +448,9 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 			t.Fatalf("SignBurn id2: %v", err)
 		}
 		stmt2Raw, _ := stmt2.Marshal()
-		burn2Body, _ := json.Marshal(map[string]string{"statement": shyake.EncodeBase64(stmt2Raw)})
+		burn2Body, _ := json.Marshal(map[string]string{
+			"statement": shyake.EncodeBase64(stmt2Raw),
+		})
 		respB2, err := c.DoSigned(context.Background(), http.MethodPost, "burn",
 			recip, shyake.KeyIdentity, 0, "", burn2Body)
 		if err != nil {
@@ -456,7 +486,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Long-poll wait=2 with no new mail returns empty after ~2s.
 		startWait := time.Now()
 		respWaitEmpty, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox&after="+p2.Cursor+"&wait=2", recip, shyake.KeyIdentity, 0, "", nil)
+			"mail?folder=inbox&after="+p2.Cursor+"&wait=2",
+			recip, shyake.KeyIdentity, 0, "", nil)
 		if err != nil {
 			t.Fatalf("GET long-poll empty: %v", err)
 		}
@@ -469,7 +500,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		waitDone := make(chan *Resp, 1)
 		go func() {
 			r, err := c.DoSigned(context.Background(), http.MethodGet,
-				"mail?folder=inbox&after="+p2.Cursor+"&wait=5", recip, shyake.KeyIdentity, 0, "", nil)
+				"mail?folder=inbox&after="+p2.Cursor+"&wait=5",
+				recip, shyake.KeyIdentity, 0, "", nil)
 			if err != nil {
 				return
 			}
@@ -483,7 +515,8 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 			var woke MailboxListResponse
 			r.DecodeJSON(t, &woke)
 			if len(woke.Entries) != 1 || woke.Entries[0].MailID != id4.String() {
-				t.Fatalf("long-poll wakeup entries = %+v, want [%s]", woke.Entries, id4)
+				t.Fatalf("long-poll wakeup entries = %+v, want [%s]",
+					woke.Entries, id4)
 			}
 		case <-time.After(6 * time.Second):
 			t.Fatal("long-poll did not return after mail arrived")
@@ -535,8 +568,8 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	}
 
 	for range 2 {
-		resp, err := c.DoSigned(context.Background(), http.MethodDelete, "blocks/"+addrTarget,
-			acct, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(context.Background(), http.MethodDelete,
+			"blocks/"+addrTarget, acct, shyake.KeyIdentity, 0, "", nil)
 		if err != nil {
 			t.Fatalf("DELETE blocks/%s: %v", addrTarget, err)
 		}
@@ -547,8 +580,8 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	}
 
 	// Non-canonical target -> 400 address_invalid.
-	respBad, err := c.DoSigned(context.Background(), http.MethodPut, "blocks/NotCanonical@eee.coffee",
-		acct, shyake.KeyIdentity, 0, "", nil)
+	respBad, err := c.DoSigned(context.Background(), http.MethodPut,
+		"blocks/NotCanonical@eee.coffee", acct, shyake.KeyIdentity, 0, "", nil)
 	if err != nil {
 		t.Fatalf("PUT bad block target: %v", err)
 	}

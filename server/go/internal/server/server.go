@@ -40,7 +40,10 @@ type Server struct {
 
 // New returns a Server. implementation is the descriptor's free text that
 // names the software and its version (SPEC.md §4.1.10).
-func New(cfg *config.Config, st *store.Store, fc *fed.Client, log *slog.Logger, implementation string) *Server {
+func New(
+	cfg *config.Config, st *store.Store, fc *fed.Client,
+	log *slog.Logger, implementation string,
+) *Server {
 	s := &Server{
 		cfg:      cfg,
 		host:     cfg.Host,
@@ -63,7 +66,11 @@ func New(cfg *config.Config, st *store.Store, fc *fed.Client, log *slog.Logger, 
 		},
 	}
 	for _, inv := range cfg.Invites {
-		s.invites[inv.Code] = store.Invite{Code: inv.Code, MaxUses: inv.MaxUses, ExpiresAt: inv.ExpiresAt}
+		s.invites[inv.Code] = store.Invite{
+			Code:      inv.Code,
+			MaxUses:   inv.MaxUses,
+			ExpiresAt: inv.ExpiresAt,
+		}
 	}
 	for _, l := range cfg.ReservedLocals {
 		s.reserved[l] = true
@@ -118,7 +125,8 @@ func malformed(message string) *apiError {
 }
 
 func authFailed() *apiError {
-	return fail(http.StatusUnauthorized, "auth_failed", "The request signature, account, or key is wrong.")
+	return fail(http.StatusUnauthorized, "auth_failed",
+		"The request signature, account, or key is wrong.")
 }
 
 func timeOutOfWindow(message string) *apiError {
@@ -132,24 +140,31 @@ var storeErrors = []struct {
 	err error
 	api *apiError
 }{
-	{store.ErrAccountNotFound, fail(http.StatusNotFound, "account_not_found", "No account has this address.")},
-	{store.ErrAccountDestroyed, fail(http.StatusGone, "account_destroyed", "The account was destroyed.")},
-	{store.ErrAddressTaken, fail(http.StatusConflict, "address_taken", "The address is registered or reserved.")},
+	{store.ErrAccountNotFound, fail(http.StatusNotFound, "account_not_found",
+		"No account has this address.")},
+	{store.ErrAccountDestroyed, fail(http.StatusGone, "account_destroyed",
+		"The account was destroyed.")},
+	{store.ErrAddressTaken, fail(http.StatusConflict, "address_taken",
+		"The address is registered or reserved.")},
 	{store.ErrRegistrationClosed, fail(http.StatusForbidden, "registration_closed",
 		"The instance does not accept new accounts.")},
-	{store.ErrInviteRequired, fail(http.StatusForbidden, "invite_required", "Registration needs an invite code.")},
+	{store.ErrInviteRequired, fail(http.StatusForbidden, "invite_required",
+		"Registration needs an invite code.")},
 	{store.ErrInviteInvalid, fail(http.StatusForbidden, "invite_invalid",
 		"The invite code is unknown, used up, or expired.")},
 	{store.ErrKeyChanged, authFailed()},
 	{store.ErrTooManyStatements, badRequest("The account has 64 replacement statements.")},
 	{store.ErrKeyReused, malformed("The new identity key was used by this account before.")},
-	{store.ErrBlocked, fail(http.StatusForbidden, "blocked", "The recipient has blocked this sender.")},
+	{store.ErrBlocked, fail(http.StatusForbidden, "blocked",
+		"The recipient has blocked this sender.")},
 	{store.ErrMailboxFull, fail(http.StatusInsufficientStorage, "mailbox_full",
 		"The recipient's mailbox has no space left.")},
-	{store.ErrBurned, fail(http.StatusGone, "burned", "The mail was burned and cannot be stored again.")},
+	{store.ErrBurned, fail(http.StatusGone, "burned",
+		"The mail was burned and cannot be stored again.")},
 	{store.ErrNotAParty, fail(http.StatusForbidden, "not_a_party",
 		"The burn actor is neither the sender nor the recipient.")},
-	{store.ErrMailNotFound, fail(http.StatusNotFound, "mail_not_found", "The account has no mail with this ID.")},
+	{store.ErrMailNotFound, fail(http.StatusNotFound, "mail_not_found",
+		"The account has no mail with this ID.")},
 }
 
 // storeError gives a store error its answer. Other errors stay internal.
@@ -209,7 +224,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"ms", s.clock().Sub(start).Milliseconds())
 }
 
-var errInternal = fail(http.StatusInternalServerError, "internal_error", "The instance failed to answer.")
+var errInternal = fail(http.StatusInternalServerError, "internal_error",
+	"The instance failed to answer.")
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) int {
 	if h, err := shyake.CanonicalizeHost(r.Host); err != nil || h != s.host {
@@ -244,8 +260,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 	}
 	if int64(len(body)) > limit {
 		if rt.envelope {
-			return s.writeError(w, fail(http.StatusRequestEntityTooLarge, "envelope_too_large",
-				"The envelope is larger than max_envelope_size."))
+			return s.writeError(w, fail(
+				http.StatusRequestEntityTooLarge, "envelope_too_large",
+				"The envelope is larger than max_envelope_size.",
+			))
 		}
 		return s.writeError(w, badRequest("The request body is too large."))
 	}

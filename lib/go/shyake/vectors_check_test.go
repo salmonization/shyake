@@ -71,7 +71,9 @@ func loadKeys(t *testing.T) *vkeys {
 		s := kemKeyFromSeed(v.Seed)
 		pub := s.PublicKey()
 		kid := s.KeyID()
-		if !bytes.Equal(pub[:], v.PublicKey) || !bytes.Equal(s.SecretBytes(), v.SecretKey) || !bytes.Equal(kid[:], v.KeyID) {
+		if !bytes.Equal(pub[:], v.PublicKey) ||
+			!bytes.Equal(s.SecretBytes(), v.SecretKey) ||
+			!bytes.Equal(kid[:], v.KeyID) {
 			t.Errorf("%s: key generation from seed differs", v.Name)
 		}
 		parsed, err := ParseKEMKey(v.SecretKey)
@@ -164,13 +166,19 @@ func checkPrimitives(t *testing.T) {
 	}
 	for _, v := range f.MLKEMDKCheck {
 		if _, err := ParseKEMKey(v.DK); (err == nil) != v.Valid {
-			t.Errorf("%s: decapsulation key check: %v, want valid %v", v.Name, err, v.Valid)
+			t.Errorf(
+				"%s: decapsulation key check: %v, want valid %v",
+				v.Name, err, v.Valid,
+			)
 		}
 	}
 	for _, v := range f.MLKEMEKCheck {
 		_, _, err := encapsulate((*KEMPublicKey)(v.EK), make([]byte, 32))
 		if (err == nil) != v.Valid {
-			t.Errorf("%s: encapsulation key check: %v, want valid %v", v.Name, err, v.Valid)
+			t.Errorf(
+				"%s: encapsulation key check: %v, want valid %v",
+				v.Name, err, v.Valid,
+			)
 		}
 	}
 	for _, v := range f.MLDSAKeyGen {
@@ -187,7 +195,8 @@ func checkPrimitives(t *testing.T) {
 			continue
 		}
 		var sig [DSASignatureSize]byte
-		if err := mldsa87.SignTo(&k.priv, v.Message, v.Context, false, sig[:]); err != nil || !bytes.Equal(sig[:], v.Signature) {
+		err = mldsa87.SignTo(&k.priv, v.Message, v.Context, false, sig[:])
+		if err != nil || !bytes.Equal(sig[:], v.Signature) {
 			t.Errorf("%s: deterministic ML-DSA signature differs", v.Name)
 		}
 		var pk mldsa87.PublicKey
@@ -206,7 +215,10 @@ func checkAddress(t *testing.T) {
 		for _, v := range list {
 			a, err := CanonicalizeAddress(v.Input)
 			if err != nil || a.String() != v.Canonical {
-				t.Errorf("%s: canonicalize %q = %q, %v; want %q", v.Name, v.Input, a, err, v.Canonical)
+				t.Errorf(
+					"%s: canonicalize %q = %q, %v; want %q",
+					v.Name, v.Input, a, err, v.Canonical,
+				)
 			}
 			_, err = ParseAddress(v.Input)
 			if (err == nil) != (v.Input == v.Canonical) {
@@ -275,7 +287,10 @@ func checkPadme(t *testing.T) {
 	}
 	for _, v := range f.PaddedLen {
 		if got := PaddedLen(v.Length); got != v.Padded {
-			t.Errorf("%s: padded length of %d = %d, want %d", v.Name, v.Length, got, v.Padded)
+			t.Errorf(
+				"%s: padded length of %d = %d, want %d",
+				v.Name, v.Length, got, v.Padded,
+			)
 		}
 	}
 	for _, v := range f.ValidRule {
@@ -333,7 +348,8 @@ func checkSlot(t *testing.T, keys *vkeys) {
 	for _, v := range f.Valid {
 		pub := keys.kemKey(t, v.KEMKey).PublicKey()
 		slot, err := sealSlot(Role(v.Role), &pub, v.Header, v.ContentKey, v.EncapsM)
-		if err != nil || !bytes.Equal(slot.KeyID[:], v.KeyID) || !bytes.Equal(slot.Ciphertext[:], v.Ciphertext) ||
+		if err != nil || !bytes.Equal(slot.KeyID[:], v.KeyID) ||
+			!bytes.Equal(slot.Ciphertext[:], v.Ciphertext) ||
 			!bytes.Equal(slot.WrappedKey[:], v.WrappedKey) {
 			t.Errorf("%s: slot differs: %v", v.Name, err)
 		}
@@ -348,7 +364,11 @@ func checkSlot(t *testing.T, keys *vkeys) {
 		}
 	}
 	for _, v := range f.Invalid {
-		slot := KeySlot{KeyID: KeyID(v.KeyID), Ciphertext: [KEMCiphertextSize]byte(v.Ciphertext), WrappedKey: [wrappedKeySize]byte(v.WrappedKey)}
+		slot := KeySlot{
+			KeyID:      KeyID(v.KeyID),
+			Ciphertext: [KEMCiphertextSize]byte(v.Ciphertext),
+			WrappedKey: [wrappedKeySize]byte(v.WrappedKey),
+		}
 		_, err := openSlot(Role(v.Role), &slot, keys.kemKey(t, v.KEMKey), v.Header)
 		if codeOf(err) != v.Reason {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
@@ -360,7 +380,9 @@ func checkSeal(t *testing.T) {
 	var f sealFile
 	load(t, "content_encryption.json", &f)
 	for _, v := range f.Valid {
-		if got := sealContent(v.ContentKey, v.Header, v.Plaintext); !bytes.Equal(got, v.SealedContent) {
+		if got := sealContent(v.ContentKey, v.Header, v.Plaintext); !bytes.Equal(
+			got, v.SealedContent,
+		) {
 			t.Errorf("%s: sealed content differs", v.Name)
 		}
 		pt, err := openContent(v.ContentKey, v.Header, v.SealedContent)
@@ -388,7 +410,10 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 		h := Header{Sender: sender, Recipient: recipient, CreatedAt: v.CreatedAt}
 		rk := keys.kemKey(t, v.RecipientKEMKey).PublicKey()
 		sk := keys.kemKey(t, v.SenderKEMKey).PublicKey()
-		e, err := sealEnvelope(detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c, v.ContentKey, v.RecipientEncapsM, v.SenderEncapsM)
+		e, err := sealEnvelope(
+			detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c,
+			v.ContentKey, v.RecipientEncapsM, v.SenderEncapsM,
+		)
 		if err != nil {
 			t.Errorf("%s: %v", v.Name, err)
 			continue
@@ -396,7 +421,8 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 		b, _ := e.Marshal()
 		hb, _ := h.Marshal()
 		pt, _ := c.Marshal()
-		if !bytes.Equal(b, v.Envelope) || !bytes.Equal(hb, v.Header) || !bytes.Equal(pt, v.Plaintext) {
+		if !bytes.Equal(b, v.Envelope) || !bytes.Equal(hb, v.Header) ||
+			!bytes.Equal(pt, v.Plaintext) {
 			t.Errorf("%s: envelope differs", v.Name)
 		}
 		if id := MailIDOf(v.Envelope); id.String() != v.MailID {
@@ -466,7 +492,9 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 	load(t, "endorsement.json", &f)
 	for _, v := range f.Valid {
 		pub := keys.kemKey(t, v.KEMKey).PublicKey()
-		e, err := signEndorsement(detSigner{keys.dsa[v.Identity]}, pub, v.NotBefore, v.NotAfter)
+		e, err := signEndorsement(
+			detSigner{keys.dsa[v.Identity]}, pub, v.NotBefore, v.NotAfter,
+		)
 		if err != nil || !bytes.Equal(e.Marshal(), v.Encoded) {
 			t.Errorf("%s: encoding differs: %v", v.Name, err)
 		}
@@ -475,11 +503,13 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: decode: %v", v.Name, err)
 			continue
 		}
-		if d.KEMKey != pub || d.NotBefore != v.NotBefore || d.NotAfter != v.NotAfter || d.KeyID().String() != v.KeyID {
+		if d.KEMKey != pub || d.NotBefore != v.NotBefore ||
+			d.NotAfter != v.NotAfter || d.KeyID().String() != v.KeyID {
 			t.Errorf("%s: decoded fields differ", v.Name)
 		}
 		ve, err := d.Verify(keys.pub(t, v.Identity))
-		if err != nil || ve.KeyID().String() != v.KeyID || ve.NotAfter() != v.NotAfter || !bytes.Equal(ve.Marshal(), v.Encoded) {
+		if err != nil || ve.KeyID().String() != v.KeyID ||
+			ve.NotAfter() != v.NotAfter || !bytes.Equal(ve.Marshal(), v.Encoded) {
 			t.Errorf("%s: verify: %v", v.Name, err)
 		}
 	}
@@ -498,7 +528,9 @@ func checkEndorsement(t *testing.T, keys *vkeys) {
 		}
 	}
 	for _, v := range f.ValidityWindow {
-		e := &VerifiedEndorsement{e: Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter}}
+		e := &VerifiedEndorsement{
+			e: Endorsement{NotBefore: v.NotBefore, NotAfter: v.NotAfter},
+		}
 		if e.ValidAt(v.Now) != v.Valid {
 			t.Errorf("%s: ValidAt(%d) = %v", v.Name, v.Now, !v.Valid)
 		}
@@ -549,10 +581,15 @@ func checkReplacement(t *testing.T, keys *vkeys) {
 	for _, v := range f.Valid {
 		a, _ := ParseAddress(v.Address)
 		old, _ := ParseFingerprint(v.OldFingerprint)
-		if old != FingerprintOf(keys.pub(t, "salmon_identity"), keys.pub(t, v.OldRecovery)) {
+		if old != FingerprintOf(
+			keys.pub(t, "salmon_identity"), keys.pub(t, v.OldRecovery),
+		) {
 			t.Errorf("%s: old fingerprint differs", v.Name)
 		}
-		st, err := signReplacement(detSigner{keys.dsa[v.OldRecovery]}, a, old, keys.pub(t, v.NewIdentity), keys.pub(t, v.NewRecovery), v.IssuedAt)
+		st, err := signReplacement(
+			detSigner{keys.dsa[v.OldRecovery]}, a, old,
+			keys.pub(t, v.NewIdentity), keys.pub(t, v.NewRecovery), v.IssuedAt,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -560,7 +597,8 @@ func checkReplacement(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: encoding differs", v.Name)
 		}
 		d, err := ParseReplacementStatement(v.Encoded)
-		if err != nil || d.Address != a || d.OldFingerprint != old || d.IssuedAt != v.IssuedAt {
+		if err != nil || d.Address != a || d.OldFingerprint != old ||
+			d.IssuedAt != v.IssuedAt {
 			t.Errorf("%s: decode: %v", v.Name, err)
 			continue
 		}
@@ -592,7 +630,12 @@ func payloadFrom(t *testing.T, keys *vkeys, f exportFields) *ExportPayload {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &ExportPayload{Address: a, IdentityKey: keys.pub(t, f.IdentityKey), RecoveryKey: keys.pub(t, f.RecoveryKey), ExportedAt: f.ExportedAt}
+	p := &ExportPayload{
+		Address:     a,
+		IdentityKey: keys.pub(t, f.IdentityKey),
+		RecoveryKey: keys.pub(t, f.RecoveryKey),
+		ExportedAt:  f.ExportedAt,
+	}
 	copy(p.IdentitySecret[:], keys.dsa[f.IdentityKey].SecretBytes())
 	for _, k := range f.KEMKeys {
 		var e KEMEntry
@@ -607,7 +650,13 @@ func payloadFrom(t *testing.T, keys *vkeys, f exportFields) *ExportPayload {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pc := Contact{Address: ca, IdentityKey: keys.pub(t, c.IdentityKey), RecoveryKey: keys.pub(t, c.RecoveryKey), State: ContactState(c.State), FirstSeen: c.FirstSeen}
+		pc := Contact{
+			Address:     ca,
+			IdentityKey: keys.pub(t, c.IdentityKey),
+			RecoveryKey: keys.pub(t, c.RecoveryKey),
+			State:       ContactState(c.State),
+			FirstSeen:   c.FirstSeen,
+		}
 		for _, r := range c.ReplacedKeys {
 			pc.ReplacedKeys = append(pc.ReplacedKeys, keys.pub(t, r))
 		}
@@ -708,7 +757,8 @@ func checkFingerprint(t *testing.T, keys *vkeys) {
 	for _, v := range f.Valid {
 		fp := FingerprintOf(keys.pub(t, v.IdentityKey), keys.pub(t, v.RecoveryKey))
 		a, _ := ParseAddress(v.Address)
-		if fp.String() != v.Fingerprint || fp.Display() != v.Display || VerificationURI(a, fp) != v.VerificationURI {
+		if fp.String() != v.Fingerprint || fp.Display() != v.Display ||
+			VerificationURI(a, fp) != v.VerificationURI {
 			t.Errorf("%s: fingerprint differs", v.Name)
 		}
 		ga, gfp, err := ParseVerificationURI(v.VerificationURI)
@@ -755,7 +805,8 @@ func checkPhrase(t *testing.T, keys *vkeys) {
 	}
 	for _, v := range f.Valid {
 		if v.Name == "salmon_recovery" {
-			if SigningKeyFromSeed([32]byte(v.Seed)).PublicKey() != keys.pub(t, "salmon_recovery") {
+			if SigningKeyFromSeed([32]byte(v.Seed)).PublicKey() !=
+				keys.pub(t, "salmon_recovery") {
 				t.Errorf("salmon_recovery: phrase does not give the recovery key")
 			}
 		}
@@ -800,7 +851,8 @@ func checkRequest(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: signing bytes differ: %v", v.Name, err)
 		}
 		sig, err := signRequest(detSigner{keys.dsa[v.Signer]}, q)
-		if err != nil || !bytes.Equal(sig[:], v.Signature) || EncodeBase64(sig[:]) != v.SignatureHeader {
+		if err != nil || !bytes.Equal(sig[:], v.Signature) ||
+			EncodeBase64(sig[:]) != v.SignatureHeader {
 			t.Errorf("%s: signature differs: %v", v.Name, err)
 		}
 		hdr, err := DecodeBase64(v.SignatureHeader)
@@ -827,7 +879,8 @@ func checkRequest(t *testing.T, keys *vkeys) {
 		if !ok {
 			t.Fatalf("%s: fields", v.Name)
 		}
-		if err := VerifyRequest(keys.pub(t, v.Signer), q, v.Signature); codeOf(err) != v.Reason {
+		err := VerifyRequest(keys.pub(t, v.Signer), q, v.Signature)
+		if codeOf(err) != v.Reason {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
 		}
 	}

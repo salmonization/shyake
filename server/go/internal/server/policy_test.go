@@ -49,7 +49,9 @@ func newPeer(t *testing.T) *peer {
 			p.mu.Unlock()
 			if body == nil {
 				w.WriteHeader(http.StatusNotFound)
-				_, _ = w.Write([]byte(`{"error":"account_not_found","message":"no"}`))
+				_, _ = w.Write([]byte(
+					`{"error":"account_not_found","message":"no"}`,
+				))
 				return
 			}
 			_, _ = w.Write(body)
@@ -79,8 +81,11 @@ func (p *peer) addAccount(t *testing.T, a *account) {
 		"recovery_key": shyake.EncodeBase64(rec[:]),
 		"endorsement":  shyake.EncodeBase64(a.end.Marshal()),
 		"replacements": []string{},
-		"instance": map[string]any{"protocol": 1, "host": p.host, "registration": "open",
-			"federation": "open", "max_envelope_size": shyake.MinEnvelopeSize, "pow_bits": shyake.MinPowBits},
+		"instance": map[string]any{
+			"protocol": 1, "host": p.host, "registration": "open",
+			"federation": "open", "max_envelope_size": shyake.MinEnvelopeSize,
+			"pow_bits": shyake.MinPowBits,
+		},
 	})
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -105,8 +110,10 @@ func TestAccountLimitCountsOnlyVerifiedRequests(t *testing.T) {
 
 	get := func(a *account, ip string) *answer {
 		now := unixNow()
-		sig, err := shyake.SignRequest(a.identity, &shyake.Request{Method: http.MethodGet, Host: in.host,
-			Path: "blocks", Address: a.addr, Key: shyake.KeyIdentity, Time: now})
+		sig, err := shyake.SignRequest(a.identity, &shyake.Request{
+			Method: http.MethodGet, Host: in.host,
+			Path: "blocks", Address: a.addr, Key: shyake.KeyIdentity, Time: now,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +132,8 @@ func TestAccountLimitCountsOnlyVerifiedRequests(t *testing.T) {
 	}
 	for i := range perMinute - 1 {
 		if ans := get(victim, "198.51.100."+strconv.Itoa(i)); ans.status != http.StatusOK {
-			t.Fatalf("victim request %d after forgeries: %d %s", i, ans.status, ans.body)
+			t.Fatalf("victim request %d after forgeries: %d %s",
+				i, ans.status, ans.body)
 		}
 	}
 	ans := get(victim, "198.51.100.200")
@@ -162,13 +170,34 @@ func TestRegistrationCheckOrder(t *testing.T) {
 		code    string
 	}{
 		{"body before address", nil, []byte(`{"identity_key":1}`), "bad_request"},
-		{"missing address", map[string]string{"Shyake-Pow": "AAAAAAAAAAAAAAAAAAAAAA"}, body, "address_invalid"},
-		{"non-canonical address", map[string]string{"Shyake-Address": "Salmon@" + in.host}, body, "address_invalid"},
-		{"other host", map[string]string{"Shyake-Address": "salmon@eee.coffee"}, body, "address_invalid"},
-		{"pow before signature", map[string]string{"Shyake-Address": a.addr.String(), "Shyake-Key": "identity",
-			"Shyake-Time": strconv.FormatUint(unixNow(), 10), "Shyake-Signature": zeros}, body, "pow_invalid"},
+		{
+			"missing address",
+			map[string]string{"Shyake-Pow": "AAAAAAAAAAAAAAAAAAAAAA"},
+			body, "address_invalid",
+		},
+		{
+			"non-canonical address",
+			map[string]string{"Shyake-Address": "Salmon@" + in.host},
+			body, "address_invalid",
+		},
+		{
+			"other host",
+			map[string]string{"Shyake-Address": "salmon@eee.coffee"},
+			body, "address_invalid",
+		},
+		{
+			"pow before signature",
+			map[string]string{
+				"Shyake-Address":   a.addr.String(),
+				"Shyake-Key":       "identity",
+				"Shyake-Time":      strconv.FormatUint(unixNow(), 10),
+				"Shyake-Signature": zeros,
+			},
+			body, "pow_invalid",
+		},
 	} {
-		if ans := in.do(t, http.MethodPost, "accounts", tc.headers, tc.body); ans.code() != tc.code {
+		ans := in.do(t, http.MethodPost, "accounts", tc.headers, tc.body)
+		if ans.code() != tc.code {
 			t.Errorf("%s: %d %s, want %s", tc.name, ans.status, ans.body, tc.code)
 		}
 	}
@@ -177,7 +206,8 @@ func TestRegistrationCheckOrder(t *testing.T) {
 		c.Registration = shyake.RegistrationClosed
 		c.ReservedLocals = []string{"admin"}
 	})
-	if ans := closed.register(t, newAccount(t, closed.host, "admin"), ""); ans.code() != "registration_closed" {
+	ans := closed.register(t, newAccount(t, closed.host, "admin"), "")
+	if ans.code() != "registration_closed" {
 		t.Fatalf("closed policy before reserved address: %d %s", ans.status, ans.body)
 	}
 }
@@ -204,12 +234,17 @@ func TestReplacementEndorsementTimes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		end, err := shyake.SignEndorsement(newID, kem.PublicKey(), tc.notBefore, tc.notAfter)
+		end, err := shyake.SignEndorsement(
+			newID, kem.PublicKey(), tc.notBefore, tc.notAfter,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		st, err := shyake.SignReplacement(a.recovery, a.addr, shyake.FingerprintOf(a.identity.PublicKey(),
-			a.recovery.PublicKey()), newID.PublicKey(), a.recovery.PublicKey(), now)
+		st, err := shyake.SignReplacement(
+			a.recovery, a.addr,
+			shyake.FingerprintOf(a.identity.PublicKey(), a.recovery.PublicKey()),
+			newID.PublicKey(), a.recovery.PublicKey(), now,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -219,7 +254,10 @@ func TestReplacementEndorsementTimes(t *testing.T) {
 		}
 		body := jsonBody(t, map[string]string{"statement": shyake.EncodeBase64(raw),
 			"endorsement": shyake.EncodeBase64(end.Marshal())})
-		ans := in.signed(t, http.MethodPost, "accounts/"+a.addr.String()+"/replacement", a, shyake.KeyRecovery, "", body)
+		ans := in.signed(
+			t, http.MethodPost, "accounts/"+a.addr.String()+"/replacement",
+			a, shyake.KeyRecovery, "", body,
+		)
 		if ans.status != http.StatusUnauthorized || ans.code() != "time_out_of_window" {
 			t.Errorf("%s: %d %s", tc.name, ans.status, ans.body)
 		}
@@ -240,10 +278,22 @@ func TestRelayRefusalNeedsKnownCode(t *testing.T) {
 		want   int
 		code   string
 	}{
-		{http.StatusForbidden, `{"error":"blocked","message":"no"}`, http.StatusForbidden, "blocked"},
-		{http.StatusInsufficientStorage, `{"error":"mailbox_full","message":"no"}`, http.StatusInsufficientStorage, "mailbox_full"},
-		{http.StatusForbidden, `{"error":"not_a_code","message":"no"}`, http.StatusBadGateway, "relay_unreachable"},
-		{http.StatusNotFound, `{"message":"no"}`, http.StatusBadGateway, "relay_unreachable"},
+		{
+			http.StatusForbidden, `{"error":"blocked","message":"no"}`,
+			http.StatusForbidden, "blocked",
+		},
+		{
+			http.StatusInsufficientStorage, `{"error":"mailbox_full","message":"no"}`,
+			http.StatusInsufficientStorage, "mailbox_full",
+		},
+		{
+			http.StatusForbidden, `{"error":"not_a_code","message":"no"}`,
+			http.StatusBadGateway, "relay_unreachable",
+		},
+		{
+			http.StatusNotFound, `{"message":"no"}`,
+			http.StatusBadGateway, "relay_unreachable",
+		},
 		{http.StatusNotFound, `not json`, http.StatusBadGateway, "relay_unreachable"},
 	} {
 		p.setRelay(func(w http.ResponseWriter, _ *http.Request) {
@@ -251,8 +301,10 @@ func TestRelayRefusalNeedsKnownCode(t *testing.T) {
 			_, _ = w.Write([]byte(tc.body))
 		})
 		raw, _ := seal(t, salmon, remote, "refused")
-		if ans := in.submit(t, salmon, raw); ans.status != tc.want || ans.code() != tc.code {
-			t.Errorf("peer %d %s: answered %d %s", tc.status, tc.body, ans.status, ans.body)
+		ans := in.submit(t, salmon, raw)
+		if ans.status != tc.want || ans.code() != tc.code {
+			t.Errorf("peer %d %s: answered %d %s",
+				tc.status, tc.body, ans.status, ans.body)
 		}
 	}
 }
@@ -282,24 +334,36 @@ func TestCheckTwoScope(t *testing.T) {
 	remote := newAccount(t, p.host, "")
 	p.addAccount(t, remote)
 
-	ans := in.signed(t, http.MethodGet, "accounts/"+remote.addr.String(), salmon, shyake.KeyIdentity, "", nil)
+	ans := in.signed(
+		t, http.MethodGet, "accounts/"+remote.addr.String(),
+		salmon, shyake.KeyIdentity, "", nil,
+	)
 	if ans.status != http.StatusOK {
 		t.Fatalf("proxied lookup: %d %s", ans.status, ans.body)
 	}
 	if _, err := shyake.ParseIdentity(ans.body, remote.addr); err != nil {
 		t.Fatalf("proxied answer: %v", err)
 	}
-	body := jsonBody(t, map[string]string{"endorsement": shyake.EncodeBase64(salmon.end.Marshal())})
+	body := jsonBody(t, map[string]string{
+		"endorsement": shyake.EncodeBase64(salmon.end.Marshal()),
+	})
 	for _, tc := range []struct {
 		method, target string
 		key            shyake.KeyKind
 		body           []byte
 	}{
-		{http.MethodPut, "accounts/" + other.addr.String() + "/endorsement", shyake.KeyIdentity, body},
-		{http.MethodPost, "accounts/" + other.addr.String() + "/replacement", shyake.KeyRecovery, body},
+		{
+			http.MethodPut, "accounts/" + other.addr.String() + "/endorsement",
+			shyake.KeyIdentity, body,
+		},
+		{
+			http.MethodPost, "accounts/" + other.addr.String() + "/replacement",
+			shyake.KeyRecovery, body,
+		},
 		{http.MethodDelete, "accounts/" + other.addr.String(), shyake.KeyRecovery, nil},
 	} {
-		if ans := in.signed(t, tc.method, tc.target, salmon, tc.key, "", tc.body); ans.code() != "auth_failed" {
+		ans := in.signed(t, tc.method, tc.target, salmon, tc.key, "", tc.body)
+		if ans.code() != "auth_failed" {
 			t.Errorf("%s %s: %d %s", tc.method, tc.target, ans.status, ans.body)
 		}
 	}
@@ -322,8 +386,8 @@ func TestRefusedHosts(t *testing.T) {
 	sender := newAccount(t, unlisted.host, "")
 	unlisted.addAccount(t, sender)
 	raw, id := seal(t, sender, salmon, "from a loopback host")
-	if ans := in.relay(t, raw, mint(t, shyake.MailChallenge(id))); ans.status != http.StatusForbidden ||
-		ans.code() != "federation_refused" {
+	ans := in.relay(t, raw, mint(t, shyake.MailChallenge(id)))
+	if ans.status != http.StatusForbidden || ans.code() != "federation_refused" {
 		t.Fatalf("relay from a reserved host: %d %s", ans.status, ans.body)
 	}
 	if n := unlisted.requests.Load(); n != 0 {
@@ -336,7 +400,7 @@ func TestRefusedHosts(t *testing.T) {
 		t.Fatalf("submit: %d %s", ans.status, ans.body)
 	}
 	delete(in.srv.allowed, listed.host)
-	ans := in.burn(t, salmon, id)
+	ans = in.burn(t, salmon, id)
 	var out burnAnswer
 	if err := json.Unmarshal(ans.body, &out); err != nil || out.Relay != "failed" {
 		t.Fatalf("burn to a refused host: %d %s", ans.status, ans.body)
@@ -360,8 +424,9 @@ func TestRelayPowMember(t *testing.T) {
 			t.Errorf("pow %q: %d %s, want %s", tc.pow, ans.status, ans.body, tc.code)
 		}
 	}
-	if ans := in.do(t, http.MethodPost, "relay", nil,
-		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)})); ans.code() != "pow_invalid" {
+	ans := in.do(t, http.MethodPost, "relay", nil,
+		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}))
+	if ans.code() != "pow_invalid" {
 		t.Errorf("missing pow: %d %s", ans.status, ans.body)
 	}
 }

@@ -223,7 +223,8 @@ func (i *Instance) waitReady(ctx context.Context) error {
 		case <-i.done:
 			return fmt.Errorf("process exited before ready: %w", i.exitErr)
 		case <-ctx.Done():
-			return fmt.Errorf("timed out (%w): last probe error: %v", ctx.Err(), lastErr)
+			return fmt.Errorf("timed out (%w): last probe error: %v",
+				ctx.Err(), lastErr)
 		case <-ticker.C:
 		}
 	}

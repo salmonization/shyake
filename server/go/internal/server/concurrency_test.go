@@ -86,17 +86,22 @@ func TestConcurrentEndorsementsKeepGreatestNotBefore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, err := shyake.SignEndorsement(a.identity, k.PublicKey(), now-uint64(racers)+uint64(i), now+3600)
+		e, err := shyake.SignEndorsement(
+			a.identity, k.PublicKey(), now-uint64(racers)+uint64(i), now+3600,
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		bodies[i] = jsonBody(t, map[string]string{"endorsement": shyake.EncodeBase64(e.Marshal())})
+		bodies[i] = jsonBody(t, map[string]string{
+			"endorsement": shyake.EncodeBase64(e.Marshal()),
+		})
 		newest = e.Marshal()
 	}
 	target := "accounts/" + a.addr.String() + "/endorsement"
 	parallel(racers, func(i int) {
 		j := racers - 1 - i
-		if ans := in.signed(t, http.MethodPut, target, a, shyake.KeyIdentity, "", bodies[j]); ans.status != http.StatusOK {
+		ans := in.signed(t, http.MethodPut, target, a, shyake.KeyIdentity, "", bodies[j])
+		if ans.status != http.StatusOK {
 			t.Errorf("PUT endorsement: %d %s", ans.status, ans.body)
 		}
 	})
@@ -123,23 +128,31 @@ func TestConcurrentDeliveryAndBurn(t *testing.T) {
 		var sub, brn *answer
 		parallel(2, func(i int) {
 			if i == 0 {
-				sub = in.signed(t, http.MethodPost, "mail", salmon, shyake.KeyIdentity, pow, body)
+				sub = in.signed(
+					t, http.MethodPost, "mail",
+					salmon, shyake.KeyIdentity, pow, body,
+				)
 			} else {
 				brn = in.burn(t, latte, id)
 			}
 		})
-		got := in.signed(t, http.MethodGet, "mail/"+id.String(), latte, shyake.KeyIdentity, "", nil)
+		got := in.signed(
+			t, http.MethodGet, "mail/"+id.String(), latte, shyake.KeyIdentity, "", nil,
+		)
 		switch {
 		case brn.status == http.StatusOK:
 			if sub.status != http.StatusCreated || got.status != http.StatusNotFound {
-				t.Fatalf("round %d: burn succeeded, submit %d, fetch %d", round, sub.status, got.status)
+				t.Fatalf("round %d: burn succeeded, submit %d, fetch %d",
+					round, sub.status, got.status)
 			}
 			if again := in.submit(t, salmon, raw); again.code() != "burned" {
-				t.Fatalf("round %d: resubmission after burn answered %d %s", round, again.status, again.body)
+				t.Fatalf("round %d: resubmission after burn answered %d %s",
+					round, again.status, again.body)
 			}
 		case brn.code() == "mail_not_found":
 			if sub.status != http.StatusCreated || got.status != http.StatusOK {
-				t.Fatalf("round %d: burn missed, submit %d, fetch %d", round, sub.status, got.status)
+				t.Fatalf("round %d: burn missed, submit %d, fetch %d",
+					round, sub.status, got.status)
 			}
 		default:
 			t.Fatalf("round %d: burn answered %d %s", round, brn.status, brn.body)
@@ -167,7 +180,10 @@ func TestConcurrentDeliveriesRespectQuota(t *testing.T) {
 	if want := 3 * 9500 / len(raws[0]); stored != want {
 		t.Fatalf("%d mails stored, want %d", stored, want)
 	}
-	ans := in.signed(t, http.MethodGet, "mail?folder=inbox&limit=500", latte, shyake.KeyIdentity, "", nil)
+	ans := in.signed(
+		t, http.MethodGet, "mail?folder=inbox&limit=500",
+		latte, shyake.KeyIdentity, "", nil,
+	)
 	var list listAnswer
 	if err := json.Unmarshal(ans.body, &list); err != nil {
 		t.Fatal(err)
@@ -190,20 +206,25 @@ func TestLongPollReturnsWhenMailArrives(t *testing.T) {
 	polled := make(chan *answer, 1)
 	var returned time.Time
 	go func() {
-		a := in.signed(t, http.MethodGet, "mail?folder=inbox&wait=20", latte, shyake.KeyIdentity, "", nil)
+		a := in.signed(
+			t, http.MethodGet, "mail?folder=inbox&wait=20",
+			latte, shyake.KeyIdentity, "", nil,
+		)
 		returned = time.Now()
 		polled <- a
 	}()
 	timer := time.NewTimer(300 * time.Millisecond)
 	<-timer.C
-	if ans := in.signed(t, http.MethodPost, "mail", salmon, shyake.KeyIdentity, pow, body); ans.status != http.StatusCreated {
+	ans := in.signed(t, http.MethodPost, "mail", salmon, shyake.KeyIdentity, pow, body)
+	if ans.status != http.StatusCreated {
 		t.Fatalf("submit: %d %s", ans.status, ans.body)
 	}
 	delivered := time.Now()
 	select {
 	case a := <-polled:
 		var list listAnswer
-		if err := json.Unmarshal(a.body, &list); err != nil || len(list.Entries) != 1 || list.Entries[0].MailID != id.String() {
+		if err := json.Unmarshal(a.body, &list); err != nil ||
+			len(list.Entries) != 1 || list.Entries[0].MailID != id.String() {
 			t.Fatalf("long poll answered %d %s", a.status, a.body)
 		}
 		if d := returned.Sub(delivered); d > 500*time.Millisecond {

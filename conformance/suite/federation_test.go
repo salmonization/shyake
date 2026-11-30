@@ -130,9 +130,14 @@ func TestFederation(t *testing.T) {
 		cA.MustRegister(t, alice, "")
 		cB.MustRegister(t, bob, "")
 
-		checkRelay := func(fromClient, toClient *Client, sender, recip *Account, subj, bodyText string) {
+		checkRelay := func(
+			fromClient, toClient *Client,
+			sender, recip *Account,
+			subj, bodyText string,
+		) {
 			t.Helper()
-			rawEnv, mailID := fromClient.MustSubmitMail(t, sender, recip, subj, bodyText)
+			rawEnv, mailID := fromClient.MustSubmitMail(
+				t, sender, recip, subj, bodyText)
 
 			// Idempotent repeat answers 200 with the same mail_id (§9.4, §10.1).
 			dup := fromClient.SubmitEnvelope(t, sender, rawEnv, fromClient.PowBits)
@@ -188,7 +193,8 @@ func TestFederation(t *testing.T) {
 		// Unknown recipient on B -> 404 account_not_found.
 		ghostB := mustNewAccount(t, instB.Host, "")
 		rawGhost, ghostID := SealMail(t, alice, ghostB, 0, "ghost", "b")
-		cA.SubmitEnvelope(t, alice, rawGhost, cA.PowBits).AssertError(t, http.StatusNotFound, "account_not_found")
+		cA.SubmitEnvelope(t, alice, rawGhost, cA.PowBits).
+			AssertError(t, http.StatusNotFound, "account_not_found")
 		respUnsent, err := cA.DoSigned(context.Background(), http.MethodGet,
 			"mail/"+ghostID.String(), alice, shyake.KeyIdentity, 0, "", nil)
 		if err != nil {
@@ -200,13 +206,15 @@ func TestFederation(t *testing.T) {
 		doomedB := mustNewAccount(t, instB.Host, "")
 		cB.MustRegister(t, doomedB, "")
 		respDel, err := cB.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+doomedB.Address.String(), doomedB, shyake.KeyRecovery, 0, "", nil)
+			"accounts/"+doomedB.Address.String(),
+			doomedB, shyake.KeyRecovery, 0, "", nil)
 		if err != nil {
 			t.Fatalf("DELETE doomedB: %v", err)
 		}
 		respDel.AssertStatus(t, http.StatusOK)
 		rawDoomed, _ := SealMail(t, alice, doomedB, 0, "doomed", "b")
-		cA.SubmitEnvelope(t, alice, rawDoomed, cA.PowBits).AssertError(t, http.StatusGone, "account_destroyed")
+		cA.SubmitEnvelope(t, alice, rawDoomed, cA.PowBits).
+			AssertError(t, http.StatusGone, "account_destroyed")
 
 		// Recipient on B blocks alice's address -> 403 blocked.
 		respBlk, err := cB.DoSigned(context.Background(), http.MethodPut,
@@ -216,7 +224,8 @@ func TestFederation(t *testing.T) {
 		}
 		respBlk.AssertStatus(t, http.StatusOK)
 		rawBlk, _ := SealMail(t, alice, bob, 0, "blocked", "addr")
-		cA.SubmitEnvelope(t, alice, rawBlk, cA.PowBits).AssertError(t, http.StatusForbidden, "blocked")
+		cA.SubmitEnvelope(t, alice, rawBlk, cA.PowBits).
+			AssertError(t, http.StatusForbidden, "blocked")
 
 		// Recipient on A blocks B's host -> 403 blocked.
 		respBlkHost, err := cA.DoSigned(context.Background(), http.MethodPut,
@@ -226,15 +235,18 @@ func TestFederation(t *testing.T) {
 		}
 		respBlkHost.AssertStatus(t, http.StatusOK)
 		rawBlkHost, _ := SealMail(t, bob, alice, 0, "blocked", "host")
-		cB.SubmitEnvelope(t, bob, rawBlkHost, cB.PowBits).AssertError(t, http.StatusForbidden, "blocked")
+		cB.SubmitEnvelope(t, bob, rawBlkHost, cB.PowBits).
+			AssertError(t, http.StatusForbidden, "blocked")
 
 		// Timeouts from both A and B to slowPeer -> 502 relay_unreachable.
 		slowRecip := mustNewAccount(t, slowPeer.Host, "")
 		rawSlowA, _ := SealMail(t, alice, slowRecip, 0, "timeout A", "wait")
-		cA.SubmitEnvelope(t, alice, rawSlowA, cA.PowBits).AssertError(t, http.StatusBadGateway, "relay_unreachable")
+		cA.SubmitEnvelope(t, alice, rawSlowA, cA.PowBits).
+			AssertError(t, http.StatusBadGateway, "relay_unreachable")
 
 		rawSlowB, _ := SealMail(t, bob, slowRecip, 0, "timeout B", "wait")
-		cB.SubmitEnvelope(t, bob, rawSlowB, cB.PowBits).AssertError(t, http.StatusBadGateway, "relay_unreachable")
+		cB.SubmitEnvelope(t, bob, rawSlowB, cB.PowBits).
+			AssertError(t, http.StatusBadGateway, "relay_unreachable")
 	})
 
 	// SPEC.md §19.4, §11.1, §11.2: burn relayed both ways (sender burns and
@@ -247,12 +259,15 @@ func TestFederation(t *testing.T) {
 
 		burn := func(cl *Client, actor *Account, mailID shyake.MailID) {
 			t.Helper()
-			stmt, err := shyake.SignBurn(actor.Identity, mailID, actor.Address, NowUnix())
+			stmt, err := shyake.SignBurn(
+				actor.Identity, mailID, actor.Address, NowUnix())
 			if err != nil {
 				t.Fatalf("SignBurn: %v", err)
 			}
 			stmtRaw, _ := stmt.Marshal()
-			body, _ := json.Marshal(map[string]string{"statement": shyake.EncodeBase64(stmtRaw)})
+			body, _ := json.Marshal(map[string]string{
+				"statement": shyake.EncodeBase64(stmtRaw),
+			})
 			resp, err := cl.DoSigned(context.Background(), http.MethodPost, "burn",
 				actor, shyake.KeyIdentity, 0, "", body)
 			if err != nil {
@@ -269,18 +284,23 @@ func TestFederation(t *testing.T) {
 		// Case 1: A sends to B, sender (A) burns -> removed on A and B.
 		raw1, id1 := cA.MustSubmitMail(t, alice, bob, "burn by sender", "1")
 		burn(cA, alice, id1)
-		respA1, _ := cA.DoSigned(context.Background(), http.MethodGet, "mail/"+id1.String(), alice, shyake.KeyIdentity, 0, "", nil)
+		respA1, _ := cA.DoSigned(context.Background(), http.MethodGet,
+			"mail/"+id1.String(), alice, shyake.KeyIdentity, 0, "", nil)
 		respA1.AssertError(t, http.StatusNotFound, "mail_not_found")
-		respB1, _ := cB.DoSigned(context.Background(), http.MethodGet, "mail/"+id1.String(), bob, shyake.KeyIdentity, 0, "", nil)
+		respB1, _ := cB.DoSigned(context.Background(), http.MethodGet,
+			"mail/"+id1.String(), bob, shyake.KeyIdentity, 0, "", nil)
 		respB1.AssertError(t, http.StatusNotFound, "mail_not_found")
-		cA.SubmitEnvelope(t, alice, raw1, cA.PowBits).AssertError(t, http.StatusGone, "burned")
+		cA.SubmitEnvelope(t, alice, raw1, cA.PowBits).
+			AssertError(t, http.StatusGone, "burned")
 
 		// Case 2: A sends to B, recipient (B) burns -> removed on B and A.
 		_, id2 := cA.MustSubmitMail(t, alice, bob, "burn by recip", "2")
 		burn(cB, bob, id2)
-		respA2, _ := cA.DoSigned(context.Background(), http.MethodGet, "mail/"+id2.String(), alice, shyake.KeyIdentity, 0, "", nil)
+		respA2, _ := cA.DoSigned(context.Background(), http.MethodGet,
+			"mail/"+id2.String(), alice, shyake.KeyIdentity, 0, "", nil)
 		respA2.AssertError(t, http.StatusNotFound, "mail_not_found")
-		respB2, _ := cB.DoSigned(context.Background(), http.MethodGet, "mail/"+id2.String(), bob, shyake.KeyIdentity, 0, "", nil)
+		respB2, _ := cB.DoSigned(context.Background(), http.MethodGet,
+			"mail/"+id2.String(), bob, shyake.KeyIdentity, 0, "", nil)
 		respB2.AssertError(t, http.StatusNotFound, "mail_not_found")
 
 		// Case 3: Relayed burn for an unknown mail ignored (200 {}) on both A and B.
@@ -288,8 +308,12 @@ func TestFederation(t *testing.T) {
 		unknownID[0] = 0x99
 		stmtFromA, _ := shyake.SignBurn(alice.Identity, unknownID, alice.Address, NowUnix())
 		rawFromA, _ := stmtFromA.Marshal()
-		bodyFromA, _ := json.Marshal(map[string]string{"statement": shyake.EncodeBase64(rawFromA)})
-		respIgnB, err := cB.DoRaw(context.Background(), http.MethodPost, "relay/burn", cB.Host, nil, bodyFromA)
+		bodyFromA, _ := json.Marshal(map[string]string{
+			"statement": shyake.EncodeBase64(rawFromA),
+		})
+		respIgnB, err := cB.DoRaw(
+			context.Background(), http.MethodPost,
+			"relay/burn", cB.Host, nil, bodyFromA)
 		if err != nil {
 			t.Fatalf("POST relay/burn unknown on B: %v", err)
 		}
@@ -297,8 +321,12 @@ func TestFederation(t *testing.T) {
 
 		stmtFromB, _ := shyake.SignBurn(bob.Identity, unknownID, bob.Address, NowUnix())
 		rawFromB, _ := stmtFromB.Marshal()
-		bodyFromB, _ := json.Marshal(map[string]string{"statement": shyake.EncodeBase64(rawFromB)})
-		respIgnA, err := cA.DoRaw(context.Background(), http.MethodPost, "relay/burn", cA.Host, nil, bodyFromB)
+		bodyFromB, _ := json.Marshal(map[string]string{
+			"statement": shyake.EncodeBase64(rawFromB),
+		})
+		respIgnA, err := cA.DoRaw(
+			context.Background(), http.MethodPost,
+			"relay/burn", cA.Host, nil, bodyFromB)
 		if err != nil {
 			t.Fatalf("POST relay/burn unknown on A: %v", err)
 		}
@@ -318,7 +346,8 @@ func TestFederation(t *testing.T) {
 		newID, _ := shyake.NewSigningKey()
 		newRec, _ := shyake.NewSigningKey()
 		newKEM, _ := shyake.NewKEMKey()
-		newEnd, err := shyake.SignEndorsement(newID, newKEM.PublicKey(), now-60, now+30*24*3600)
+		newEnd, err := shyake.SignEndorsement(
+			newID, newKEM.PublicKey(), now-60, now+30*24*3600)
 		if err != nil {
 			t.Fatalf("SignEndorsement: %v", err)
 		}
@@ -333,7 +362,8 @@ func TestFederation(t *testing.T) {
 			"endorsement": shyake.EncodeBase64(newEnd.Marshal()),
 		})
 		respRep, err := cB.DoSigned(context.Background(), http.MethodPost,
-			"accounts/"+bob.Address.String()+"/replacement", bob, shyake.KeyRecovery, 0, "", repBody)
+			"accounts/"+bob.Address.String()+"/replacement",
+			bob, shyake.KeyRecovery, 0, "", repBody)
 		if err != nil {
 			t.Fatalf("POST replacement on B: %v", err)
 		}
@@ -348,7 +378,8 @@ func TestFederation(t *testing.T) {
 		respDirect.AssertStatus(t, http.StatusOK)
 		directID, err := shyake.ParseIdentity(respDirect.Body, bob.Address)
 		if err != nil {
-			t.Fatalf("ParseIdentity (direct): %v; body: %s", err, string(respDirect.Body))
+			t.Fatalf("ParseIdentity (direct): %v; body: %s",
+				err, string(respDirect.Body))
 		}
 
 		respProxy, err := cA.DoSigned(context.Background(), http.MethodGet,
@@ -358,19 +389,26 @@ func TestFederation(t *testing.T) {
 		}
 		respProxy.AssertStatus(t, http.StatusOK)
 		if !bytes.Equal(respProxy.Body, respDirect.Body) {
-			t.Fatalf("proxied identity body differs from direct:\nproxy:  %q\ndirect: %q", respProxy.Body, respDirect.Body)
+			t.Fatalf("proxied identity body differs from direct:\n"+
+				"proxy:  %q\ndirect: %q",
+				respProxy.Body, respDirect.Body)
 		}
 		proxyID, err := shyake.ParseIdentity(respProxy.Body, bob.Address)
 		if err != nil {
-			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respProxy.Body))
+			t.Fatalf("ParseIdentity (proxied): %v; body: %s",
+				err, string(respProxy.Body))
 		}
 		if proxyID.Address != directID.Address ||
 			proxyID.IdentityKey != directID.IdentityKey ||
 			proxyID.RecoveryKey != directID.RecoveryKey ||
-			!bytes.Equal(proxyID.Endorsement.Marshal(), directID.Endorsement.Marshal()) ||
+			!bytes.Equal(
+				proxyID.Endorsement.Marshal(),
+				directID.Endorsement.Marshal(),
+			) ||
 			len(proxyID.Replacements) != len(directID.Replacements) ||
 			*proxyID.Instance != *directID.Instance {
-			t.Fatalf("proxied identity differs from direct:\nproxy:  %+v\ndirect: %+v", proxyID, directID)
+			t.Fatalf("proxied identity differs from direct:\nproxy:  %+v\ndirect: %+v",
+				proxyID, directID)
 		}
 		for i := range directID.Replacements {
 			pRaw, pErr := proxyID.Replacements[i].Marshal()
@@ -402,10 +440,12 @@ func TestFederation(t *testing.T) {
 		}
 		respLookOK.AssertStatus(t, http.StatusOK)
 		if _, err := shyake.ParseIdentity(respLookOK.Body, bOpen.Address); err != nil {
-			t.Fatalf("ParseIdentity (allowlist): %v; body: %s", err, string(respLookOK.Body))
+			t.Fatalf("ParseIdentity (allowlist): %v; body: %s",
+				err, string(respLookOK.Body))
 		}
 
-		// Allowlist: A_allow <-> C_open refused in both directions (403 federation_refused).
+		// Allowlist: A_allow <-> C_open refused in both directions
+		// (403 federation_refused).
 		rawOutRefused, _ := SealMail(t, aAllow, cOpen, 0, "allow out denied", "no")
 		cAllow.SubmitEnvelope(t, aAllow, rawOutRefused, cAllow.PowBits).
 			AssertError(t, http.StatusForbidden, "federation_refused")

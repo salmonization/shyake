@@ -47,7 +47,9 @@ func (s *Server) submit(q *request) (*reply, error) {
 		return nil, malformed("The envelope's sender is not the account.")
 	}
 	if !inWindow(h.CreatedAt, q.now) {
-		return nil, timeOutOfWindow("created_at is more than 300 seconds from the instance's clock.")
+		return nil, timeOutOfWindow(
+			"created_at is more than 300 seconds from the instance's clock.",
+		)
 	}
 	if _, err := env.Verify(p.identity); err != nil {
 		return nil, malformed("The envelope signature does not verify.")
@@ -94,7 +96,9 @@ type listEntry struct {
 }
 
 // listParams reads the query of GET mail (SPEC.md §9.5.8).
-func listParams(query map[string]string) (folder string, after uint64, hasAfter bool, limit, wait int, err error) {
+func listParams(
+	query map[string]string,
+) (folder string, after uint64, hasAfter bool, limit, wait int, err error) {
 	folder = query["folder"]
 	if folder != store.FolderInbox && folder != store.FolderSent {
 		return "", 0, false, 0, 0, badRequest("folder is inbox or sent.")
@@ -116,7 +120,8 @@ func listParams(query map[string]string) (folder string, after uint64, hasAfter 
 	}
 	if v, found := query["after"]; found {
 		if after, hasAfter = parseDecimal(v); !hasAfter {
-			return "", 0, false, 0, 0, badRequest("after is not a cursor of this instance.")
+			return "", 0, false, 0, 0,
+				badRequest("after is not a cursor of this instance.")
 		}
 	}
 	return folder, after, hasAfter, limit, wait, nil
@@ -156,7 +161,10 @@ func (s *Server) list(q *request) (*reply, error) {
 }
 
 func makeList(entries []store.Entry, cursor uint64) listAnswer {
-	ans := listAnswer{Entries: make([]listEntry, 0, len(entries)), Cursor: strconv.FormatUint(cursor, 10)}
+	ans := listAnswer{
+		Entries: make([]listEntry, 0, len(entries)),
+		Cursor:  strconv.FormatUint(cursor, 10),
+	}
 	for _, e := range entries {
 		ans.Entries = append(ans.Entries, listEntry{
 			MailID:     shyake.EncodeHex(e.MailID),
@@ -219,7 +227,9 @@ func (s *Server) burn(q *request) (*reply, error) {
 		return nil, malformed("The statement's actor is not the account.")
 	}
 	if st.Verify(p.identity) != nil {
-		return nil, malformed("The statement does not verify with the actor's identity key.")
+		return nil, malformed(
+			"The statement does not verify with the actor's identity key.",
+		)
 	}
 	rec, err := s.st.Burn(st.MailID[:], p.addr.String(), p.keys, raw, q.now)
 	if err != nil {
@@ -277,7 +287,8 @@ func blockTarget(seg string) (string, error) {
 	if h, err := shyake.ParseHost(seg); err == nil {
 		return h, nil
 	}
-	return "", fail(http.StatusBadRequest, "address_invalid", "The target is neither a canonical address nor a canonical host.")
+	return "", fail(http.StatusBadRequest, "address_invalid",
+		"The target is neither a canonical address nor a canonical host.")
 }
 
 func (s *Server) block(q *request) (*reply, error)   { return s.changeBlock(q, s.st.Block) }

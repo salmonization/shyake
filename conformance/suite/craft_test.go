@@ -26,7 +26,8 @@ func TestCraftEndorsementMatchesLib(t *testing.T) {
 		t.Fatalf("Verify valid crafted endorsement: %v", err)
 	}
 
-	tooLong, err := CraftEndorsement(acct.Identity, acct.KEM.PublicKey(), now, now+shyake.MaxValidity+1)
+	tooLong, err := CraftEndorsement(
+		acct.Identity, acct.KEM.PublicKey(), now, now+shyake.MaxValidity+1)
 	if err != nil {
 		t.Fatalf("CraftEndorsement too long: %v", err)
 	}
@@ -34,7 +35,8 @@ func TestCraftEndorsementMatchesLib(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseEndorsement too long: %v", err)
 	}
-	if _, err := parsedLong.Verify(acct.Identity.PublicKey()); !errors.Is(err, shyake.ErrValidity) {
+	if _, err := parsedLong.Verify(acct.Identity.PublicKey()); !errors.Is(
+		err, shyake.ErrValidity) {
 		t.Fatalf("Verify too long: got %v, want ErrValidity", err)
 	}
 }
@@ -70,8 +72,10 @@ func TestCraftEnvelopeMatchesLib(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CraftEnvelope bad pad: %v", err)
 	}
-	if _, err := shyake.ParseEnvelope(rawBad); shyake.ReasonOf(err) != shyake.ReasonSealedLength {
-		t.Fatalf("ParseEnvelope bad pad: got %v, want reason %s", err, shyake.ReasonSealedLength)
+	if _, err := shyake.ParseEnvelope(rawBad); shyake.ReasonOf(
+		err) != shyake.ReasonSealedLength {
+		t.Fatalf("ParseEnvelope bad pad: got %v, want reason %s",
+			err, shyake.ReasonSealedLength)
 	}
 }
 

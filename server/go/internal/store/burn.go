@@ -62,14 +62,21 @@ func burnHeld(tx *bolt.Tx, id []byte, m *mail, now uint64) (*BurnRecord, error) 
 	if err := dropMail(tx, id); err != nil {
 		return nil, err
 	}
-	return &BurnRecord{Sender: m.Sender, Recipient: m.Recipient, CreatedAt: m.CreatedAt, BurnedAt: now}, nil
+	return &BurnRecord{
+		Sender:    m.Sender,
+		Recipient: m.Recipient,
+		CreatedAt: m.CreatedAt,
+		BurnedAt:  now,
+	}, nil
 }
 
 // Burn burns a mail for a local actor whose keys k verified the statement
 // (SPEC.md §11.1 steps 4 and 5). It deletes every entry of the mail and keeps
 // a burn record, with the statement when the other party is on another host.
 // Burn returns the record.
-func (s *Store) Burn(id []byte, actor string, k Keys, statement []byte, now uint64) (*BurnRecord, error) {
+func (s *Store) Burn(
+	id []byte, actor string, k Keys, statement []byte, now uint64,
+) (*BurnRecord, error) {
 	var rec *BurnRecord
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := authorized(tx, actor, k); err != nil {
@@ -153,7 +160,8 @@ func (s *Store) Prune(now uint64) error {
 				return err
 			}
 			pending := rec.Statement != nil && !rec.Relayed
-			if now > rec.CreatedAt+burnWindow && (!pending || now > rec.BurnedAt+burnRelayKeepFor) {
+			if now > rec.CreatedAt+burnWindow &&
+				(!pending || now > rec.BurnedAt+burnRelayKeepFor) {
 				drop = append(drop, bytes.Clone(k))
 			}
 			return nil

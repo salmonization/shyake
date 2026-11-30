@@ -105,7 +105,8 @@ func validPchars(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		if !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') && strings.IndexByte("-._~@:", c) < 0 {
+		if !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') &&
+			strings.IndexByte("-._~@:", c) < 0 {
 			return false
 		}
 	}
