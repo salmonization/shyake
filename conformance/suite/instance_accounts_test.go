@@ -19,7 +19,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 	// Descriptor, decoded strictly by ParseInstanceDescriptor.
 	t.Run("GetInstanceDescriptor", func(t *testing.T) {
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodGet, "instance", c.Host, nil, nil)
+			context.Background(), http.MethodGet, "instance", c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET instance: %v", err)
 		}
@@ -41,8 +42,10 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			t.Fatalf("federation = %q, want open", desc.Federation)
 		}
 		if desc.MaxEnvelopeSize != defaultMaxEnvelopeSize {
-			t.Fatalf("max_envelope_size = %d, want %d",
-				desc.MaxEnvelopeSize, defaultMaxEnvelopeSize)
+			t.Fatalf(
+				"max_envelope_size = %d, want %d",
+				desc.MaxEnvelopeSize, defaultMaxEnvelopeSize,
+			)
 		}
 		if desc.PowBits != defaultPowBits {
 			t.Fatalf("pow_bits = %d, want %d", desc.PowBits, defaultPowBits)
@@ -57,7 +60,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			"localhost:" + strconv.Itoa(env.open.Config.Port),
 		} {
 			resp, err := c.DoRaw(
-				context.Background(), http.MethodGet, "instance", badHost, nil, nil)
+				context.Background(), http.MethodGet, "instance", badHost, nil, nil,
+			)
 			if err != nil {
 				t.Fatalf("GET instance with Host %q: %v", badHost, err)
 			}
@@ -89,7 +93,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			t.Run(tc.name, func(t *testing.T) {
 				resp, err := c.DoRaw(
 					context.Background(), tc.method,
-					tc.target, c.Host, nil, nil)
+					tc.target, c.Host, nil, nil,
+				)
 				if err != nil {
 					t.Fatalf("%s %s: %v", tc.method, tc.target, err)
 				}
@@ -100,8 +105,10 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		// SPEC.md §9.1: repeated query parameter answers 400 bad_request.
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
-		resp, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox&folder=inbox", acct, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox&folder=inbox", acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET mail repeated param: %v", err)
 		}
@@ -123,7 +130,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			t.Fatalf("NewKEMKey: %v", err)
 		}
 		newEnd, err := shyake.SignEndorsement(
-			acct.Identity, newKEM.PublicKey(), now, now+30*24*3600)
+			acct.Identity, newKEM.PublicKey(), now, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement: %v", err)
 		}
@@ -131,7 +139,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 
 		rawInvalidUTF8 := append(
 			append([]byte(`{"endorsement":"`+endB64+`","note":"`), 0xff),
-			[]byte(`"}`)...)
+			[]byte(`"}`)...,
+		)
 
 		badBodies := []struct {
 			name string
@@ -171,7 +180,8 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			t.Run(tc.name, func(t *testing.T) {
 				resp, err := c.DoSigned(
 					context.Background(), http.MethodPut, target,
-					acct, shyake.KeyIdentity, 0, "", tc.body)
+					acct, shyake.KeyIdentity, 0, "", tc.body,
+				)
 				if err != nil {
 					t.Fatalf("PUT endorsement (%s): %v", tc.name, err)
 				}
@@ -182,8 +192,10 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		// SPEC.md §9.1: MUST ignore members it does not know.
 		t.Run("unknown_member_ignored", func(t *testing.T) {
 			body := []byte(`{"endorsement":"` + endB64 + `","unknown_future_field":42}`)
-			resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
-				acct, shyake.KeyIdentity, 0, "", body)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodPut, target,
+				acct, shyake.KeyIdentity, 0, "", body,
+			)
 			if err != nil {
 				t.Fatalf("PUT endorsement with unknown field: %v", err)
 			}
@@ -198,21 +210,26 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 				t.Fatalf("NewKEMKey: %v", err)
 			}
 			end2, err := shyake.SignEndorsement(
-				acct.Identity, kem2.PublicKey(), now+1, now+30*24*3600)
+				acct.Identity, kem2.PublicKey(), now+1, now+30*24*3600,
+			)
 			if err != nil {
 				t.Fatalf("SignEndorsement: %v", err)
 			}
 			end2B64 := shyake.EncodeBase64(end2.Marshal())
 			body := []byte(`{"endorsement":"` + end2B64 + `","x":1E+400,"y":-1E-400}`)
-			resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
-				acct, shyake.KeyIdentity, 0, "", body)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodPut, target,
+				acct, shyake.KeyIdentity, 0, "", body,
+			)
 			if err != nil {
 				t.Fatalf("PUT endorsement with large unknown numbers: %v", err)
 			}
 			resp.AssertStatus(t, http.StatusOK)
 
-			respGet, err := c.DoRaw(context.Background(), http.MethodGet,
-				"accounts/"+acct.Address.String(), c.Host, nil, nil)
+			respGet, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				"accounts/"+acct.Address.String(), c.Host, nil, nil,
+			)
 			if err != nil {
 				t.Fatalf("GET account after unknown_large_numbers_ignored: %v", err)
 			}
@@ -234,15 +251,19 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		c.MustRegister(t, acct, "")
 		bigBody := []byte(`{"endorsement":"` + strings.Repeat("A", 70000) + `"}`)
 		target := "accounts/" + acct.Address.String() + "/endorsement"
-		resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
-			acct, shyake.KeyIdentity, 0, "", bigBody)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodPut, target,
+			acct, shyake.KeyIdentity, 0, "", bigBody,
+		)
 		if err != nil {
 			t.Fatalf("PUT oversized body: %v", err)
 		}
 		if resp.Status != http.StatusBadRequest &&
 			resp.Status != http.StatusRequestEntityTooLarge {
-			t.Fatalf("status = %d, want 400 or 413; body: %s",
-				resp.Status, string(resp.Body))
+			t.Fatalf(
+				"status = %d, want 400 or 413; body: %s",
+				resp.Status, string(resp.Body),
+			)
 		}
 	})
 }
@@ -255,7 +276,8 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.3, §9.2: missing auth headers on signed endpoint -> 401 auth_failed.
 	t.Run("MissingHeaders", func(t *testing.T) {
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodGet, "blocks", c.Host, nil, nil)
+			context.Background(), http.MethodGet, "blocks", c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks unsigned: %v", err)
 		}
@@ -267,29 +289,37 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 	t.Run("TimeWindowEdges", func(t *testing.T) {
 		now := NowUnix()
 
-		respPastOK, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyIdentity, now-295, "", nil)
+		respPastOK, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyIdentity, now-295, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks now-295: %v", err)
 		}
 		respPastOK.AssertStatus(t, http.StatusOK)
 
-		respFutureOK, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyIdentity, now+295, "", nil)
+		respFutureOK, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyIdentity, now+295, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks now+295: %v", err)
 		}
 		respFutureOK.AssertStatus(t, http.StatusOK)
 
-		respTooOld, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyIdentity, now-305, "", nil)
+		respTooOld, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyIdentity, now-305, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks now-305: %v", err)
 		}
 		respTooOld.AssertError(t, http.StatusUnauthorized, "time_out_of_window")
 
-		respTooNew, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyIdentity, now+305, "", nil)
+		respTooNew, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyIdentity, now+305, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks now+305: %v", err)
 		}
@@ -299,8 +329,10 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.3 check 2: unknown account -> 401 auth_failed.
 	t.Run("UnknownAccount", func(t *testing.T) {
 		ghost := mustNewAccount(t, env.open.Host, "")
-		resp, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			ghost, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			ghost, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks unknown account: %v", err)
 		}
@@ -330,7 +362,8 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 			"Shyake-Signature": shyake.EncodeBase64(badSig[:]),
 		}
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodGet, "blocks", c.Host, headers, nil)
+			context.Background(), http.MethodGet, "blocks", c.Host, headers, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks bad sig: %v", err)
 		}
@@ -340,15 +373,19 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.3 check 4: recovery key rejected on identity endpoints;
 	// identity key rejected on recovery endpoints.
 	t.Run("WrongKeyKind", func(t *testing.T) {
-		respRecOnMail, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyRecovery, 0, "", nil)
+		respRecOnMail, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyRecovery, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks with recovery key: %v", err)
 		}
 		respRecOnMail.AssertError(t, http.StatusUnauthorized, "auth_failed")
 
-		respIDOnDelete, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+acct.Address.String(), acct, shyake.KeyIdentity, 0, "", nil)
+		respIDOnDelete, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"accounts/"+acct.Address.String(), acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE account with identity key: %v", err)
 		}
@@ -364,16 +401,20 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 		body, _ := json.Marshal(map[string]string{
 			"endorsement": shyake.EncodeBase64(acct.Endorsement.Marshal()),
 		})
-		resp, err := c.DoSigned(context.Background(), http.MethodPut,
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodPut,
 			"accounts/"+victim.Address.String()+"/endorsement",
-			acct, shyake.KeyIdentity, 0, "", body)
+			acct, shyake.KeyIdentity, 0, "", body,
+		)
 		if err != nil {
 			t.Fatalf("PUT other endorsement: %v", err)
 		}
 		resp.AssertError(t, http.StatusUnauthorized, "auth_failed")
 
-		respDel, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+victim.Address.String(), acct, shyake.KeyRecovery, 0, "", nil)
+		respDel, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"accounts/"+victim.Address.String(), acct, shyake.KeyRecovery, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE other account: %v", err)
 		}
@@ -426,12 +467,14 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 			"Shyake-Key":     shyake.KeyIdentity.String(),
 			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
 			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize)),
+				make([]byte, shyake.DSASignatureSize),
+			),
 			"Shyake-Pow": shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
 		}
 		respPow, err := c.DoRaw(
 			context.Background(), http.MethodPost, "accounts",
-			c.Host, badSigHeaders, regBody)
+			c.Host, badSigHeaders, regBody,
+		)
 		if err != nil {
 			t.Fatalf("POST accounts bad pow+sig: %v", err)
 		}
@@ -442,7 +485,8 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 		otherSigner := mustNewAccount(t, env.open.Host, "")
 		now := NowUnix()
 		badEnd, err := shyake.SignEndorsement(
-			otherSigner.Identity, wrongEndAcct.KEM.PublicKey(), now-60, now+3600)
+			otherSigner.Identity, wrongEndAcct.KEM.PublicKey(), now-60, now+3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement: %v", err)
 		}
@@ -469,9 +513,11 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 				"Shyake-Key":  shyake.KeyIdentity.String(),
 				"Shyake-Time": strconv.FormatUint(NowUnix(), 10),
 				"Shyake-Signature": shyake.EncodeBase64(
-					make([]byte, shyake.DSASignatureSize)),
+					make([]byte, shyake.DSASignatureSize),
+				),
 				"Shyake-Pow": shyake.EncodeBase64(
-					make([]byte, shyake.PowNonceSize)),
+					make([]byte, shyake.PowNonceSize),
+				),
 			}
 			if addr != "" {
 				h["Shyake-Address"] = addr
@@ -481,8 +527,10 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 
 		// Step 2: missing Shyake-Address -> 400 address_invalid.
 		t.Run("missing_address", func(t *testing.T) {
-			resp, err := c.DoRaw(context.Background(), http.MethodPost,
-				"accounts", c.Host, baseHeaders(""), validBody)
+			resp, err := c.DoRaw(
+				context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders(""), validBody,
+			)
 			if err != nil {
 				t.Fatalf("POST accounts missing address: %v", err)
 			}
@@ -497,8 +545,10 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 				"recovery_key": shyake.EncodeBase64(recPub[:]),
 				"endorsement":  shyake.EncodeBase64(acct.Endorsement.Marshal()),
 			})
-			resp, err := c.DoRaw(context.Background(), http.MethodPost,
-				"accounts", c.Host, baseHeaders("Bad@other.example"), badB64Body)
+			resp, err := c.DoRaw(
+				context.Background(), http.MethodPost,
+				"accounts", c.Host, baseHeaders("Bad@other.example"), badB64Body,
+			)
 			if err != nil {
 				t.Fatalf("POST accounts bad base64 + bad addr: %v", err)
 			}
@@ -512,9 +562,11 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 				"recovery_key": shyake.EncodeBase64(recPub[:]),
 				"endorsement":  shyake.EncodeBase64(acct.Endorsement.Marshal()),
 			})
-			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+			resp, err := c.DoRaw(
+				context.Background(), http.MethodPost,
 				"accounts", c.Host,
-				baseHeaders(acct.Address.String()), shortKeyBody)
+				baseHeaders(acct.Address.String()), shortKeyBody,
+			)
 			if err != nil {
 				t.Fatalf("POST accounts short identity_key: %v", err)
 			}
@@ -524,9 +576,11 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 		// Step 2 before step 3: non-canonical address AND invalid PoW ->
 		// 400 address_invalid.
 		t.Run("bad_address_before_pow", func(t *testing.T) {
-			resp, err := c.DoRaw(context.Background(), http.MethodPost,
+			resp, err := c.DoRaw(
+				context.Background(), http.MethodPost,
 				"accounts", c.Host,
-				baseHeaders("NotCanonical@"+env.open.Host), validBody)
+				baseHeaders("NotCanonical@"+env.open.Host), validBody,
+			)
 			if err != nil {
 				t.Fatalf("POST accounts bad addr + bad pow: %v", err)
 			}
@@ -580,8 +634,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
 
-		resp, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/"+acct.Address.String(), c.Host, nil, nil)
+		resp, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+acct.Address.String(), c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET account: %v", err)
 		}
@@ -607,21 +663,27 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("replacements = %d, want 0", len(idResp.Replacements))
 		}
 		if idResp.Instance.Host != env.open.Host {
-			t.Fatalf("embedded instance.host = %q, want %q",
-				idResp.Instance.Host, env.open.Host)
+			t.Fatalf(
+				"embedded instance.host = %q, want %q",
+				idResp.Instance.Host, env.open.Host,
+			)
 		}
 
 		// Unknown local address -> 404 account_not_found.
-		respMissing, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/nobody_here@"+env.open.Host, c.Host, nil, nil)
+		respMissing, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/nobody_here@"+env.open.Host, c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET unknown account: %v", err)
 		}
 		respMissing.AssertError(t, http.StatusNotFound, "account_not_found")
 
 		// SPEC.md §9.2: non-canonical address path segment -> 400 address_invalid.
-		respBadAddr, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/NotCanonical@"+env.open.Host, c.Host, nil, nil)
+		respBadAddr, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/NotCanonical@"+env.open.Host, c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET non-canonical account: %v", err)
 		}
@@ -640,8 +702,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			body, _ := json.Marshal(map[string]string{
 				"endorsement": shyake.EncodeBase64(raw),
 			})
-			resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
-				acct, shyake.KeyIdentity, 0, "", body)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodPut, target,
+				acct, shyake.KeyIdentity, 0, "", body,
+			)
 			if err != nil {
 				t.Fatalf("PUT endorsement: %v", err)
 			}
@@ -651,7 +715,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// Newer not_before replaces stored endorsement.
 		kem2, _ := shyake.NewKEMKey()
 		end2, err := shyake.SignEndorsement(
-			acct.Identity, kem2.PublicKey(), now, now+30*24*3600)
+			acct.Identity, kem2.PublicKey(), now, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement: %v", err)
 		}
@@ -663,22 +728,27 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// Smaller not_before answers 200 and does NOT overwrite end2 (§7.2).
 		kemOlder, _ := shyake.NewKEMKey()
 		endOlder, err := shyake.SignEndorsement(
-			acct.Identity, kemOlder.PublicKey(), now-30, now+30*24*3600)
+			acct.Identity, kemOlder.PublicKey(), now-30, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement older: %v", err)
 		}
 		putEnd(endOlder.Marshal()).AssertStatus(t, http.StatusOK)
 
-		respGet, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/"+acct.Address.String(), c.Host, nil, nil)
+		respGet, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+acct.Address.String(), c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET account after rotation: %v", err)
 		}
 		respGet.AssertStatus(t, http.StatusOK)
 		idResp, err := shyake.ParseIdentity(respGet.Body, acct.Address)
 		if err != nil {
-			t.Fatalf("ParseIdentity after rotation: %v; body: %s",
-				err, string(respGet.Body))
+			t.Fatalf(
+				"ParseIdentity after rotation: %v; body: %s",
+				err, string(respGet.Body),
+			)
 		}
 		if !bytes.Equal(idResp.Endorsement.Marshal(), end2.Marshal()) {
 			t.Fatal("stored endorsement was overwritten by older not_before")
@@ -686,7 +756,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §9.5.4: not_after in the past -> 401 time_out_of_window.
 		rawExpired, err := CraftEndorsement(
-			acct.Identity, kem2.PublicKey(), now-1000, now-305)
+			acct.Identity, kem2.PublicKey(), now-1000, now-305,
+		)
 		if err != nil {
 			t.Fatalf("CraftEndorsement expired: %v", err)
 		}
@@ -694,7 +765,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §9.5.4: not_before > now + 300 -> 401 time_out_of_window.
 		rawFuture, err := CraftEndorsement(
-			acct.Identity, kem2.PublicKey(), now+305, now+3600)
+			acct.Identity, kem2.PublicKey(), now+305, now+3600,
+		)
 		if err != nil {
 			t.Fatalf("CraftEndorsement future: %v", err)
 		}
@@ -702,7 +774,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §7.2, §9.5.4: validity > max_validity -> 400 malformed_object.
 		rawTooLong, err := CraftEndorsement(
-			acct.Identity, kem2.PublicKey(), now, now+shyake.MaxValidity+1)
+			acct.Identity, kem2.PublicKey(), now, now+shyake.MaxValidity+1,
+		)
 		if err != nil {
 			t.Fatalf("CraftEndorsement too long: %v", err)
 		}
@@ -711,7 +784,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// SPEC.md §9.5.4: endorsement signed by another key -> 400 malformed_object.
 		other := mustNewAccount(t, env.open.Host, "")
 		rawWrongSig, err := CraftEndorsement(
-			other.Identity, kem2.PublicKey(), now, now+3600)
+			other.Identity, kem2.PublicKey(), now, now+3600,
+		)
 		if err != nil {
 			t.Fatalf("CraftEndorsement wrong sig: %v", err)
 		}
@@ -730,7 +804,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		newRec, _ := shyake.NewSigningKey()
 		newKEM, _ := shyake.NewKEMKey()
 		newEnd, err := shyake.SignEndorsement(
-			newID, newKEM.PublicKey(), now-60, now+30*24*3600)
+			newID, newKEM.PublicKey(), now-60, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement: %v", err)
 		}
@@ -738,8 +813,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// Wrong old_fingerprint -> 400 malformed_object.
 		var badFP shyake.Fingerprint
 		badFP[0] = 0xff
-		badStmt, err := shyake.SignReplacement(acct.Recovery, acct.Address, badFP,
-			newID.PublicKey(), newRec.PublicKey(), now)
+		badStmt, err := shyake.SignReplacement(
+			acct.Recovery, acct.Address, badFP,
+			newID.PublicKey(), newRec.PublicKey(), now,
+		)
 		if err != nil {
 			t.Fatalf("SignReplacement bad fp: %v", err)
 		}
@@ -748,8 +825,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(badStmtRaw),
 			"endorsement": shyake.EncodeBase64(newEnd.Marshal()),
 		})
-		respBadFP, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", badBody)
+		respBadFP, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", badBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement bad fp: %v", err)
 		}
@@ -759,7 +838,8 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// 400 malformed_object.
 		goodStmt, err := shyake.SignReplacement(
 			acct.Recovery, acct.Address, acct.Fingerprint(),
-			newID.PublicKey(), newRec.PublicKey(), now)
+			newID.PublicKey(), newRec.PublicKey(), now,
+		)
 		if err != nil {
 			t.Fatalf("SignReplacement good: %v", err)
 		}
@@ -768,8 +848,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(goodStmtRaw),
 			"endorsement": shyake.EncodeBase64(acct.Endorsement.Marshal()),
 		})
-		respWrongEnd, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", wrongEndBody)
+		respWrongEnd, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", wrongEndBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement wrong end: %v", err)
 		}
@@ -784,8 +866,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(goodStmtRaw),
 			"endorsement": shyake.EncodeBase64(expiredEndRaw),
 		})
-		respExpiredEnd, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", expiredEndBody)
+		respExpiredEnd, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", expiredEndBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement expired end: %v", err)
 		}
@@ -795,13 +879,15 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		// (400 malformed_object).
 		reuseCurStmt, err := shyake.SignReplacement(
 			acct.Recovery, acct.Address, acct.Fingerprint(),
-			acct.Identity.PublicKey(), newRec.PublicKey(), now)
+			acct.Identity.PublicKey(), newRec.PublicKey(), now,
+		)
 		if err != nil {
 			t.Fatalf("SignReplacement reuse current key: %v", err)
 		}
 		reuseCurRaw, _ := reuseCurStmt.Marshal()
 		reuseCurEnd, err := shyake.SignEndorsement(
-			acct.Identity, newKEM.PublicKey(), now-60, now+30*24*3600)
+			acct.Identity, newKEM.PublicKey(), now-60, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement reuse current key: %v", err)
 		}
@@ -809,8 +895,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(reuseCurRaw),
 			"endorsement": shyake.EncodeBase64(reuseCurEnd.Marshal()),
 		})
-		respReuseCur, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", reuseCurBody)
+		respReuseCur, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", reuseCurBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement reuse current key: %v", err)
 		}
@@ -822,8 +910,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(goodStmtRaw),
 			"endorsement": shyake.EncodeBase64(newEnd.Marshal()),
 		})
-		respOK, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", goodBody)
+		respOK, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", goodBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement valid: %v", err)
 		}
@@ -831,24 +921,30 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §9.4: repeating the same replacement is signed by a recovery
 		// key that is no longer current -> 401 auth_failed.
-		respRepeat, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", goodBody)
+		respRepeat, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", goodBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement repeat: %v", err)
 		}
 		respRepeat.AssertError(t, http.StatusUnauthorized, "auth_failed")
 
 		// Published identity reflects new keys and 1 replacement statement.
-		respGet, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/"+acct.Address.String(), c.Host, nil, nil)
+		respGet, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+acct.Address.String(), c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET account after replacement: %v", err)
 		}
 		respGet.AssertStatus(t, http.StatusOK)
 		idResp, err := shyake.ParseIdentity(respGet.Body, acct.Address)
 		if err != nil {
-			t.Fatalf("ParseIdentity after replacement: %v; body: %s",
-				err, string(respGet.Body))
+			t.Fatalf(
+				"ParseIdentity after replacement: %v; body: %s",
+				err, string(respGet.Body),
+			)
 		}
 		if idResp.IdentityKey != newID.PublicKey() {
 			t.Fatal("published identity_key did not update")
@@ -857,8 +953,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatal("published recovery_key did not update")
 		}
 		if len(idResp.Replacements) != 1 {
-			t.Fatalf("unexpected replacements list: len=%d, want 1",
-				len(idResp.Replacements))
+			t.Fatalf(
+				"unexpected replacements list: len=%d, want 1",
+				len(idResp.Replacements),
+			)
 		}
 		gotStmtRaw, err := idResp.Replacements[0].Marshal()
 		if err != nil || !bytes.Equal(gotStmtRaw, goodStmtRaw) {
@@ -875,13 +973,15 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		reuseOldRec, _ := shyake.NewSigningKey()
 		reuseOldKEM, _ := shyake.NewKEMKey()
 		reuseOldEnd, err := shyake.SignEndorsement(
-			origID, reuseOldKEM.PublicKey(), now-60, now+30*24*3600)
+			origID, reuseOldKEM.PublicKey(), now-60, now+30*24*3600,
+		)
 		if err != nil {
 			t.Fatalf("SignEndorsement reuse old key: %v", err)
 		}
 		reuseOldStmt, err := shyake.SignReplacement(
 			acct.Recovery, acct.Address, acct.Fingerprint(),
-			origID.PublicKey(), reuseOldRec.PublicKey(), now+1)
+			origID.PublicKey(), reuseOldRec.PublicKey(), now+1,
+		)
 		if err != nil {
 			t.Fatalf("SignReplacement reuse old key: %v", err)
 		}
@@ -890,8 +990,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			"statement":   shyake.EncodeBase64(reuseOldRaw),
 			"endorsement": shyake.EncodeBase64(reuseOldEnd.Marshal()),
 		})
-		respReuseOld, err := c.DoSigned(context.Background(), http.MethodPost, target,
-			acct, shyake.KeyRecovery, 0, "", reuseOldBody)
+		respReuseOld, err := c.DoSigned(
+			context.Background(), http.MethodPost, target,
+			acct, shyake.KeyRecovery, 0, "", reuseOldBody,
+		)
 		if err != nil {
 			t.Fatalf("POST replacement reuse old key: %v", err)
 		}
@@ -903,13 +1005,15 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			nextRec, _ := shyake.NewSigningKey()
 			nextKEM, _ := shyake.NewKEMKey()
 			nextEnd, err := shyake.SignEndorsement(
-				nextID, nextKEM.PublicKey(), now-60, now+30*24*3600)
+				nextID, nextKEM.PublicKey(), now-60, now+30*24*3600,
+			)
 			if err != nil {
 				t.Fatalf("SignEndorsement #%d: %v", i, err)
 			}
 			stmt, err := shyake.SignReplacement(
 				acct.Recovery, acct.Address, acct.Fingerprint(),
-				nextID.PublicKey(), nextRec.PublicKey(), now+uint64(i))
+				nextID.PublicKey(), nextRec.PublicKey(), now+uint64(i),
+			)
 			if err != nil {
 				t.Fatalf("SignReplacement #%d: %v", i, err)
 			}
@@ -918,8 +1022,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 				"statement":   shyake.EncodeBase64(stmtRaw),
 				"endorsement": shyake.EncodeBase64(nextEnd.Marshal()),
 			})
-			resp, err := c.DoSigned(context.Background(), http.MethodPost, target,
-				acct, shyake.KeyRecovery, 0, "", body)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodPost, target,
+				acct, shyake.KeyRecovery, 0, "", body,
+			)
 			if err != nil {
 				t.Fatalf("POST replacement #%d: %v", i, err)
 			}
@@ -943,16 +1049,20 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 		c.MustRegister(t, acct, "")
 		c.MustSubmitMail(t, acct, acct, "before destroy", "body")
 
-		respDel, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+acct.Address.String(), acct, shyake.KeyRecovery, 0, "", nil)
+		respDel, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"accounts/"+acct.Address.String(), acct, shyake.KeyRecovery, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE account: %v", err)
 		}
 		respDel.AssertStatus(t, http.StatusOK)
 
 		// GET accounts/<addr> -> 410 account_destroyed.
-		respGet, err := c.DoRaw(context.Background(), http.MethodGet,
-			"accounts/"+acct.Address.String(), c.Host, nil, nil)
+		respGet, err := c.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+acct.Address.String(), c.Host, nil, nil,
+		)
 		if err != nil {
 			t.Fatalf("GET destroyed account: %v", err)
 		}
@@ -964,8 +1074,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §9.4, §9.2, §9.3 check 2: repeated destruction finds the
 		// account destroyed (410 account_destroyed).
-		respDel2, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+acct.Address.String(), acct, shyake.KeyRecovery, 0, "", nil)
+		respDel2, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"accounts/"+acct.Address.String(), acct, shyake.KeyRecovery, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE account repeat: %v", err)
 		}
@@ -973,8 +1085,10 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §9.2, §9.3 check 2: any signed request for a destroyed
 		// account answers 410 account_destroyed.
-		respBlocks, err := c.DoSigned(context.Background(), http.MethodGet,
-			"blocks", acct, shyake.KeyIdentity, 0, "", nil)
+		respBlocks, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"blocks", acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks for destroyed account: %v", err)
 		}

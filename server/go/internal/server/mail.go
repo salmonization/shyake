@@ -78,8 +78,10 @@ func (s *Server) submit(q *request) (*reply, error) {
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
-var errTooLarge = fail(http.StatusRequestEntityTooLarge, "envelope_too_large",
-	"The envelope is larger than max_envelope_size.")
+var errTooLarge = fail(
+	http.StatusRequestEntityTooLarge, "envelope_too_large",
+	"The envelope is larger than max_envelope_size.",
+)
 
 type listAnswer struct {
 	Entries []listEntry `json:"entries"`
@@ -287,8 +289,10 @@ func blockTarget(seg string) (string, error) {
 	if h, err := shyake.ParseHost(seg); err == nil {
 		return h, nil
 	}
-	return "", fail(http.StatusBadRequest, "address_invalid",
-		"The target is neither a canonical address nor a canonical host.")
+	return "", fail(
+		http.StatusBadRequest, "address_invalid",
+		"The target is neither a canonical address nor a canonical host.",
+	)
 }
 
 func (s *Server) block(q *request) (*reply, error)   { return s.changeBlock(q, s.st.Block) }

@@ -57,15 +57,19 @@ func FuzzServe(f *testing.F) {
 		in.srv.ServeHTTP(w, r)
 		var obj map[string]any
 		if err := json.Unmarshal(w.Body.Bytes(), &obj); err != nil {
-			t.Fatalf("%s %q: answer is not a JSON object: %q",
-				method, target, w.Body.String())
+			t.Fatalf(
+				"%s %q: answer is not a JSON object: %q",
+				method, target, w.Body.String(),
+			)
 		}
 		if w.Code >= 200 && w.Code < 300 {
 			return
 		}
 		if _, ok := obj["error"].(string); !ok {
-			t.Fatalf("%s %q: error answer %d without a code: %q",
-				method, target, w.Code, w.Body.String())
+			t.Fatalf(
+				"%s %q: error answer %d without a code: %q",
+				method, target, w.Code, w.Body.String(),
+			)
 		}
 		if w.Code == http.StatusInternalServerError {
 			t.Fatalf("%s %q: internal error: %q", method, target, w.Body.String())

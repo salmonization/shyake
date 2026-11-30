@@ -200,8 +200,10 @@ func StartInstance(ctx context.Context, command string, cfg InstanceConfig) (*In
 
 	if err := inst.waitReady(readyCtx); err != nil {
 		_ = inst.Stop()
-		return nil, fmt.Errorf("instance %s not ready: %w\nserver output:\n%s",
-			cfg.Host, err, logs.String())
+		return nil, fmt.Errorf(
+			"instance %s not ready: %w\nserver output:\n%s",
+			cfg.Host, err, logs.String(),
+		)
 	}
 	return inst, nil
 }
@@ -223,8 +225,9 @@ func (i *Instance) waitReady(ctx context.Context) error {
 		case <-i.done:
 			return fmt.Errorf("process exited before ready: %w", i.exitErr)
 		case <-ctx.Done():
-			return fmt.Errorf("timed out (%w): last probe error: %v",
-				ctx.Err(), lastErr)
+			return fmt.Errorf(
+				"timed out (%w): last probe error: %v", ctx.Err(), lastErr,
+			)
 		case <-ticker.C:
 		}
 	}

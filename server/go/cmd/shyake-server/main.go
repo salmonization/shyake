@@ -74,8 +74,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	log.Info("shyake-server started", "version", version, "host", cfg.Host,
-		"listen", cfg.Listen, "tls", cfg.TLSCert != "")
+	log.Info(
+		"shyake-server started", "version", version, "host", cfg.Host,
+		"listen", cfg.Listen, "tls", cfg.TLSCert != "",
+	)
 
 	go housekeeping(ctx, srv, log)
 	errc := make(chan error, 1)

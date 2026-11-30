@@ -41,8 +41,10 @@ func TestInstance(t *testing.T) {
 		}
 		t.Cleanup(func() {
 			if t.Failed() {
-				t.Logf("=== %s instance (%s) logs ===\n%s",
-					name, inst.Host, inst.Logs())
+				t.Logf(
+					"=== %s instance (%s) logs ===\n%s",
+					name, inst.Host, inst.Logs(),
+				)
 			}
 			if err := inst.Stop(); err != nil {
 				t.Errorf("stop %s instance: %v", name, err)

@@ -151,8 +151,9 @@ func (s *Server) checkPow(challenge, nonce []byte) (shyake.PowNonce, error) {
 			return n, nil
 		}
 	}
-	return n, fail(http.StatusForbidden, "pow_invalid",
-		"The proof of work is missing or too weak.")
+	return n, fail(
+		http.StatusForbidden, "pow_invalid", "The proof of work is missing or too weak.",
+	)
 }
 
 // powHeader decodes the Shyake-Pow header. A missing or undecodable header

@@ -101,8 +101,10 @@ func (c *Client) Do(ctx context.Context, method, host, path string, body []byte)
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(context.WithValue(ctx, dialKey{}, addrs), method,
-		scheme+"://"+host+"/_shyake/v1/"+path, rd)
+	req, err := http.NewRequestWithContext(
+		context.WithValue(ctx, dialKey{}, addrs), method,
+		scheme+"://"+host+"/_shyake/v1/"+path, rd,
+	)
 	if err != nil {
 		return nil, err
 	}

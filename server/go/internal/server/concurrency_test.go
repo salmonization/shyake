@@ -142,17 +142,23 @@ func TestConcurrentDeliveryAndBurn(t *testing.T) {
 		switch {
 		case brn.status == http.StatusOK:
 			if sub.status != http.StatusCreated || got.status != http.StatusNotFound {
-				t.Fatalf("round %d: burn succeeded, submit %d, fetch %d",
-					round, sub.status, got.status)
+				t.Fatalf(
+					"round %d: burn succeeded, submit %d, fetch %d",
+					round, sub.status, got.status,
+				)
 			}
 			if again := in.submit(t, salmon, raw); again.code() != "burned" {
-				t.Fatalf("round %d: resubmission after burn answered %d %s",
-					round, again.status, again.body)
+				t.Fatalf(
+					"round %d: resubmission after burn answered %d %s",
+					round, again.status, again.body,
+				)
 			}
 		case brn.code() == "mail_not_found":
 			if sub.status != http.StatusCreated || got.status != http.StatusOK {
-				t.Fatalf("round %d: burn missed, submit %d, fetch %d",
-					round, sub.status, got.status)
+				t.Fatalf(
+					"round %d: burn missed, submit %d, fetch %d",
+					round, sub.status, got.status,
+				)
 			}
 		default:
 			t.Fatalf("round %d: burn answered %d %s", round, brn.status, brn.body)

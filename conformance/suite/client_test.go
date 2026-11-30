@@ -21,8 +21,10 @@ func TestClientDoRawPreservesUnnormalizedTarget(t *testing.T) {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	c := NewClient(host, 16)
 
-	resp, err := c.DoRaw(context.Background(), http.MethodGet,
-		"accounts/../instance?a=1&a=2", "other.example", nil, nil)
+	resp, err := c.DoRaw(
+		context.Background(), http.MethodGet,
+		"accounts/../instance?a=1&a=2", "other.example", nil, nil,
+	)
 	if err != nil {
 		t.Fatalf("DoRaw: %v", err)
 	}

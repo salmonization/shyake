@@ -125,46 +125,64 @@ func malformed(message string) *apiError {
 }
 
 func authFailed() *apiError {
-	return fail(http.StatusUnauthorized, "auth_failed",
-		"The request signature, account, or key is wrong.")
+	return fail(
+		http.StatusUnauthorized, "auth_failed",
+		"The request signature, account, or key is wrong.",
+	)
 }
 
 func timeOutOfWindow(message string) *apiError {
 	return fail(http.StatusUnauthorized, "time_out_of_window", message)
 }
 
-var errFederationRefused = fail(http.StatusForbidden, "federation_refused",
-	"The instance policy does not allow this host.")
+var errFederationRefused = fail(
+	http.StatusForbidden, "federation_refused", "The instance policy does not allow this host.",
+)
 
 var storeErrors = []struct {
 	err error
 	api *apiError
 }{
-	{store.ErrAccountNotFound, fail(http.StatusNotFound, "account_not_found",
-		"No account has this address.")},
-	{store.ErrAccountDestroyed, fail(http.StatusGone, "account_destroyed",
-		"The account was destroyed.")},
-	{store.ErrAddressTaken, fail(http.StatusConflict, "address_taken",
-		"The address is registered or reserved.")},
-	{store.ErrRegistrationClosed, fail(http.StatusForbidden, "registration_closed",
-		"The instance does not accept new accounts.")},
-	{store.ErrInviteRequired, fail(http.StatusForbidden, "invite_required",
-		"Registration needs an invite code.")},
-	{store.ErrInviteInvalid, fail(http.StatusForbidden, "invite_invalid",
-		"The invite code is unknown, used up, or expired.")},
+	{store.ErrAccountNotFound, fail(
+		http.StatusNotFound, "account_not_found", "No account has this address.",
+	)},
+	{store.ErrAccountDestroyed, fail(
+		http.StatusGone, "account_destroyed", "The account was destroyed.",
+	)},
+	{store.ErrAddressTaken, fail(
+		http.StatusConflict, "address_taken", "The address is registered or reserved.",
+	)},
+	{store.ErrRegistrationClosed, fail(
+		http.StatusForbidden, "registration_closed",
+		"The instance does not accept new accounts.",
+	)},
+	{store.ErrInviteRequired, fail(
+		http.StatusForbidden, "invite_required", "Registration needs an invite code.",
+	)},
+	{store.ErrInviteInvalid, fail(
+		http.StatusForbidden, "invite_invalid",
+		"The invite code is unknown, used up, or expired.",
+	)},
 	{store.ErrKeyChanged, authFailed()},
 	{store.ErrTooManyStatements, badRequest("The account has 64 replacement statements.")},
 	{store.ErrKeyReused, malformed("The new identity key was used by this account before.")},
-	{store.ErrBlocked, fail(http.StatusForbidden, "blocked",
-		"The recipient has blocked this sender.")},
-	{store.ErrMailboxFull, fail(http.StatusInsufficientStorage, "mailbox_full",
-		"The recipient's mailbox has no space left.")},
-	{store.ErrBurned, fail(http.StatusGone, "burned",
-		"The mail was burned and cannot be stored again.")},
-	{store.ErrNotAParty, fail(http.StatusForbidden, "not_a_party",
-		"The burn actor is neither the sender nor the recipient.")},
-	{store.ErrMailNotFound, fail(http.StatusNotFound, "mail_not_found",
-		"The account has no mail with this ID.")},
+	{store.ErrBlocked, fail(
+		http.StatusForbidden, "blocked", "The recipient has blocked this sender.",
+	)},
+	{store.ErrMailboxFull, fail(
+		http.StatusInsufficientStorage, "mailbox_full",
+		"The recipient's mailbox has no space left.",
+	)},
+	{store.ErrBurned, fail(
+		http.StatusGone, "burned", "The mail was burned and cannot be stored again.",
+	)},
+	{store.ErrNotAParty, fail(
+		http.StatusForbidden, "not_a_party",
+		"The burn actor is neither the sender nor the recipient.",
+	)},
+	{store.ErrMailNotFound, fail(
+		http.StatusNotFound, "mail_not_found", "The account has no mail with this ID.",
+	)},
 }
 
 // storeError gives a store error its answer. Other errors stay internal.
@@ -220,17 +238,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	status := s.serve(w, r, &pattern)
-	s.log.Info("request", "route", pattern, "status", status,
-		"ms", s.clock().Sub(start).Milliseconds())
+	s.log.Info(
+		"request", "route", pattern, "status", status,
+		"ms", s.clock().Sub(start).Milliseconds(),
+	)
 }
 
-var errInternal = fail(http.StatusInternalServerError, "internal_error",
-	"The instance failed to answer.")
+var errInternal = fail(
+	http.StatusInternalServerError, "internal_error", "The instance failed to answer.",
+)
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) int {
 	if h, err := shyake.CanonicalizeHost(r.Host); err != nil || h != s.host {
-		return s.writeError(w, fail(http.StatusMisdirectedRequest, "wrong_host",
-			"The request reached a host that this instance does not serve."))
+		return s.writeError(w, fail(
+			http.StatusMisdirectedRequest, "wrong_host",
+			"The request reached a host that this instance does not serve.",
+		))
 	}
 	target, found := strings.CutPrefix(r.RequestURI, basePath)
 	if !found || !shyake.ValidTarget(target) {

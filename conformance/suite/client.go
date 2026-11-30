@@ -59,8 +59,10 @@ func (r *Resp) AssertStatus(t *testing.T, want int) {
 func (r *Resp) AssertError(t *testing.T, wantStatus int, wantCode string) {
 	t.Helper()
 	if r.Status != wantStatus {
-		t.Fatalf("status = %d, want %d (error %q); body: %s",
-			r.Status, wantStatus, wantCode, string(r.Body))
+		t.Fatalf(
+			"status = %d, want %d (error %q); body: %s",
+			r.Status, wantStatus, wantCode, string(r.Body),
+		)
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(r.Body, &obj); err != nil {
@@ -216,10 +218,12 @@ func (c *Client) Register(t *testing.T, acct *Account, invite string) *Resp {
 		t.Fatalf("marshal register: %v", err)
 	}
 	pow := MintPowB64(
-		t, shyake.RegistrationChallenge(acct.Fingerprint(), acct.Address), c.PowBits)
+		t, shyake.RegistrationChallenge(acct.Fingerprint(), acct.Address), c.PowBits,
+	)
 	resp, err := c.DoSigned(
 		context.Background(), http.MethodPost, "accounts",
-		acct, shyake.KeyIdentity, 0, pow, body)
+		acct, shyake.KeyIdentity, 0, pow, body,
+	)
 	if err != nil {
 		t.Fatalf("POST accounts: %v", err)
 	}
@@ -249,7 +253,8 @@ func SealMail(
 		Body:        bodyText,
 	}
 	env, err := shyake.SealEnvelope(
-		sender.Identity, h, recip.Endorsement, sender.Endorsement, content)
+		sender.Identity, h, recip.Endorsement, sender.Endorsement, content,
+	)
 	if err != nil {
 		t.Fatalf("SealEnvelope: %v", err)
 	}
@@ -276,7 +281,8 @@ func (c *Client) SubmitEnvelope(t *testing.T, sender *Account, rawEnv []byte, po
 	}
 	resp, err := c.DoSigned(
 		context.Background(), http.MethodPost, "mail",
-		sender, shyake.KeyIdentity, 0, pow, body)
+		sender, shyake.KeyIdentity, 0, pow, body,
+	)
 	if err != nil {
 		t.Fatalf("POST mail: %v", err)
 	}

@@ -40,8 +40,10 @@ func binary(o *shyake.JSONObject, name string) ([]byte, error) {
 func pathAddress(seg string) (shyake.Address, error) {
 	a, err := shyake.ParseAddress(seg)
 	if err != nil {
-		return a, fail(http.StatusBadRequest, "address_invalid",
-			"The address is not valid or not canonical.")
+		return a, fail(
+			http.StatusBadRequest, "address_invalid",
+			"The address is not valid or not canonical.",
+		)
 	}
 	return a, nil
 }
@@ -115,8 +117,10 @@ func (s *Server) proxyIdentity(q *request, addr shyake.Address) (*reply, error) 
 	return &reply{status: ans.Status, raw: ans.Body}, nil
 }
 
-var errIdentityUnavailable = fail(http.StatusBadGateway, "identity_unavailable",
-	"The instance could not fetch an identity it needs from another instance.")
+var errIdentityUnavailable = fail(
+	http.StatusBadGateway, "identity_unavailable",
+	"The instance could not fetch an identity it needs from another instance.",
+)
 
 // passOn reports whether an identity answer is returned unchanged: 2xx, or
 // 4xx other than 408 and 429 (SPEC.md §9.5.2).
@@ -175,8 +179,10 @@ func (s *Server) register(q *request) (*reply, error) {
 		return nil, err
 	}
 	if addr.Host() != s.host {
-		return nil, fail(http.StatusBadRequest, "address_invalid",
-			"The address's host is not this instance.")
+		return nil, fail(
+			http.StatusBadRequest, "address_invalid",
+			"The address's host is not this instance.",
+		)
 	}
 	fp := shyake.FingerprintOf(idKey, recKey)
 	if _, err := s.checkPow(shyake.RegistrationChallenge(fp, addr), powHeader(q)); err != nil {

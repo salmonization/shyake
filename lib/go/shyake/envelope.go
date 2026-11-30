@@ -95,8 +95,10 @@ func SealEnvelope(
 	return sealEnvelope(sender, h, &rk, &sk, c, r[:32], r[32:64], r[64:])
 }
 
-func sealEnvelope(s signer, h Header, recipientKey, senderKey *KEMPublicKey, c *Content,
-	contentKey, mRecipient, mSender []byte) (*Envelope, error) {
+func sealEnvelope(
+	s signer, h Header, recipientKey, senderKey *KEMPublicKey, c *Content,
+	contentKey, mRecipient, mSender []byte,
+) (*Envelope, error) {
 	header, err := h.Marshal()
 	if err != nil {
 		return nil, err

@@ -94,8 +94,10 @@ func (p *peer) addAccount(t *testing.T, a *account) {
 
 func (in *testInstance) relay(t *testing.T, raw []byte, pow string) *answer {
 	t.Helper()
-	return in.do(t, http.MethodPost, "relay", nil,
-		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw), "pow": pow}))
+	return in.do(
+		t, http.MethodPost, "relay", nil,
+		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw), "pow": pow}),
+	)
 }
 
 // SPEC.md §13.4: the account limit counts only requests whose signature
@@ -132,8 +134,9 @@ func TestAccountLimitCountsOnlyVerifiedRequests(t *testing.T) {
 	}
 	for i := range perMinute - 1 {
 		if ans := get(victim, "198.51.100."+strconv.Itoa(i)); ans.status != http.StatusOK {
-			t.Fatalf("victim request %d after forgeries: %d %s",
-				i, ans.status, ans.body)
+			t.Fatalf(
+				"victim request %d after forgeries: %d %s", i, ans.status, ans.body,
+			)
 		}
 	}
 	ans := get(victim, "198.51.100.200")
@@ -252,8 +255,10 @@ func TestReplacementEndorsementTimes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body := jsonBody(t, map[string]string{"statement": shyake.EncodeBase64(raw),
-			"endorsement": shyake.EncodeBase64(end.Marshal())})
+		body := jsonBody(t, map[string]string{
+			"statement":   shyake.EncodeBase64(raw),
+			"endorsement": shyake.EncodeBase64(end.Marshal()),
+		})
 		ans := in.signed(
 			t, http.MethodPost, "accounts/"+a.addr.String()+"/replacement",
 			a, shyake.KeyRecovery, "", body,
@@ -303,8 +308,10 @@ func TestRelayRefusalNeedsKnownCode(t *testing.T) {
 		raw, _ := seal(t, salmon, remote, "refused")
 		ans := in.submit(t, salmon, raw)
 		if ans.status != tc.want || ans.code() != tc.code {
-			t.Errorf("peer %d %s: answered %d %s",
-				tc.status, tc.body, ans.status, ans.body)
+			t.Errorf(
+				"peer %d %s: answered %d %s",
+				tc.status, tc.body, ans.status, ans.body,
+			)
 		}
 	}
 }
@@ -424,8 +431,10 @@ func TestRelayPowMember(t *testing.T) {
 			t.Errorf("pow %q: %d %s, want %s", tc.pow, ans.status, ans.body, tc.code)
 		}
 	}
-	ans := in.do(t, http.MethodPost, "relay", nil,
-		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}))
+	ans := in.do(
+		t, http.MethodPost, "relay", nil,
+		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}),
+	)
 	if ans.code() != "pow_invalid" {
 		t.Errorf("missing pow: %d %s", ans.status, ans.body)
 	}

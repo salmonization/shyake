@@ -60,8 +60,10 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 		t.Fatalf("identity address = %q, want %q", idResp.Address, acct.Address)
 	}
 
-	envBytes, err := CraftEnvelope(acct.Identity, acct.Address, acct.Address, NowUnix(),
-		DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
+	envBytes, err := CraftEnvelope(
+		acct.Identity, acct.Address, acct.Address, NowUnix(),
+		DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+	)
 	if err != nil {
 		t.Fatalf("CraftEnvelope: %v", err)
 	}
@@ -69,8 +71,9 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 		"envelope": shyake.EncodeBase64(envBytes),
 		"pow":      shyake.EncodeBase64(make([]byte, 16)),
 	})
-	relayResp, err := http.Post(mp.BaseURL+"relay", "application/json",
-		bytes.NewReader(relayBody))
+	relayResp, err := http.Post(
+		mp.BaseURL+"relay", "application/json", bytes.NewReader(relayBody),
+	)
 	if err != nil {
 		t.Fatalf("POST relay: %v", err)
 	}
@@ -83,15 +86,17 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	}
 
 	stmtBytes, err := CraftBurnStatement(
-		acct.Identity, shyake.MailIDOf(envBytes), acct.Address, NowUnix())
+		acct.Identity, shyake.MailIDOf(envBytes), acct.Address, NowUnix(),
+	)
 	if err != nil {
 		t.Fatalf("CraftBurnStatement: %v", err)
 	}
 	burnBody, _ := json.Marshal(map[string]string{
 		"statement": shyake.EncodeBase64(stmtBytes),
 	})
-	burnResp, err := http.Post(mp.BaseURL+"relay/burn", "application/json",
-		bytes.NewReader(burnBody))
+	burnResp, err := http.Post(
+		mp.BaseURL+"relay/burn", "application/json", bytes.NewReader(burnBody),
+	)
 	if err != nil {
 		t.Fatalf("POST relay/burn: %v", err)
 	}
@@ -106,8 +111,9 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	mp.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "blocked", "blocked by recipient")
 	})
-	refusedResp, err := http.Post(mp.BaseURL+"relay", "application/json",
-		bytes.NewReader(relayBody))
+	refusedResp, err := http.Post(
+		mp.BaseURL+"relay", "application/json", bytes.NewReader(relayBody),
+	)
 	if err != nil {
 		t.Fatalf("POST relay refused: %v", err)
 	}

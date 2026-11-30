@@ -84,8 +84,10 @@ func putMail(tx *bolt.Tx, e *Envelope) error {
 	if err := tx.Bucket(bucketEnvelopes).Put(e.ID, e.Raw); err != nil {
 		return err
 	}
-	return putJSON(tx.Bucket(bucketMail), e.ID,
-		&mail{e.Sender, e.Recipient, e.CreatedAt, int64(len(e.Raw))})
+	return putJSON(
+		tx.Bucket(bucketMail), e.ID,
+		&mail{e.Sender, e.Recipient, e.CreatedAt, int64(len(e.Raw))},
+	)
 }
 
 func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
@@ -105,8 +107,10 @@ func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
 	} else {
 		h.Sent = a.Seq
 	}
-	if err := putJSON(tx.Bucket(bucketEntries), key(addr, folderByte(folder), u64(a.Seq)),
-		&entry{e.ID, h.ReceivedAt}); err != nil {
+	if err := putJSON(
+		tx.Bucket(bucketEntries), key(addr, folderByte(folder), u64(a.Seq)),
+		&entry{e.ID, h.ReceivedAt},
+	); err != nil {
 		return err
 	}
 	if err := putJSON(hb, key(addr, e.ID), h); err != nil {

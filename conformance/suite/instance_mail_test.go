@@ -36,11 +36,13 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			"Shyake-Key":     shyake.KeyIdentity.String(),
 			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
 			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize)),
+				make([]byte, shyake.DSASignatureSize),
+			),
 			"Shyake-Pow": shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
 		}
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body,
+		)
 		if err != nil {
 			t.Fatalf("POST mail step 1: %v", err)
 		}
@@ -65,11 +67,13 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			"Shyake-Key":     shyake.KeyIdentity.String(),
 			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
 			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize)),
+				make([]byte, shyake.DSASignatureSize),
+			),
 			"Shyake-Pow": shyake.EncodeBase64(badNonce[:]),
 		}
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body,
+		)
 		if err != nil {
 			t.Fatalf("POST mail step 2: %v", err)
 		}
@@ -89,11 +93,13 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			"Shyake-Key":     shyake.KeyIdentity.String(),
 			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
 			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize)),
+				make([]byte, shyake.DSASignatureSize),
+			),
 			"Shyake-Pow": pow,
 		}
 		resp, err := c.DoRaw(
-			context.Background(), http.MethodPost, "mail", c.Host, headers, body)
+			context.Background(), http.MethodPost, "mail", c.Host, headers, body,
+		)
 		if err != nil {
 			t.Fatalf("POST mail step 3: %v", err)
 		}
@@ -112,7 +118,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		badPadSealed := make([]byte, 1025+16)
 		badPadEnv, err := CraftEnvelope(
 			sender.Identity, sender.Address, recip.Address, NowUnix(),
-			DummyKeySlot(), DummyKeySlot(), badPadSealed)
+			DummyKeySlot(), DummyKeySlot(), badPadSealed,
+		)
 		if err != nil {
 			t.Fatalf("CraftEnvelope bad pad: %v", err)
 		}
@@ -126,7 +133,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		c.MustRegister(t, other, "")
 		rawEnv, err := CraftEnvelope(
 			sender.Identity, other.Address, recip.Address, NowUnix(),
-			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
+			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+		)
 		if err != nil {
 			t.Fatalf("CraftEnvelope sender mismatch: %v", err)
 		}
@@ -141,7 +149,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 
 		tooOld, err := CraftEnvelope(
 			sender.Identity, sender.Address, recip.Address, now-305,
-			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
+			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+		)
 		if err != nil {
 			t.Fatalf("CraftEnvelope too old: %v", err)
 		}
@@ -150,7 +159,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 
 		tooNew, err := CraftEnvelope(
 			sender.Identity, sender.Address, recip.Address, now+305,
-			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
+			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+		)
 		if err != nil {
 			t.Fatalf("CraftEnvelope too new: %v", err)
 		}
@@ -171,7 +181,8 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		other := mustNewAccount(t, env.open.Host, "")
 		badSigEnv, err := CraftEnvelope(
 			other.Identity, sender.Address, recip.Address, NowUnix(),
-			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024))
+			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+		)
 		if err != nil {
 			t.Fatalf("CraftEnvelope bad sig: %v", err)
 		}
@@ -190,8 +201,10 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		burnBody, _ := json.Marshal(map[string]string{
 			"statement": shyake.EncodeBase64(stmtRaw),
 		})
-		respBurn, err := c.DoSigned(context.Background(), http.MethodPost, "burn",
-			sender, shyake.KeyIdentity, 0, "", burnBody)
+		respBurn, err := c.DoSigned(
+			context.Background(), http.MethodPost, "burn",
+			sender, shyake.KeyIdentity, 0, "", burnBody,
+		)
 		if err != nil {
 			t.Fatalf("POST burn: %v", err)
 		}
@@ -231,8 +244,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 
 		// Check recipient inbox list has exactly 1 entry with expected metadata.
-		respList, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox", recip, shyake.KeyIdentity, 0, "", nil)
+		respList, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox", recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET mail inbox: %v", err)
 		}
@@ -252,8 +267,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 
 		// Check GET mail/<mail_id> returns exact envelope bytes and folders.
-		respGet, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail/"+mailID.String(), recip, shyake.KeyIdentity, 0, "", nil)
+		respGet, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail/"+mailID.String(), recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET mail/<id>: %v", err)
 		}
@@ -272,16 +289,20 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 
 		// Bystander cannot fetch the mail -> 404 mail_not_found.
-		respOther, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail/"+mailID.String(), bystander, shyake.KeyIdentity, 0, "", nil)
+		respOther, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail/"+mailID.String(), bystander, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET mail/<id> bystander: %v", err)
 		}
 		respOther.AssertError(t, http.StatusNotFound, "mail_not_found")
 
 		// Invalid mail_id format (short/non-hex) -> 400 bad_request.
-		respBadID, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail/not-a-hex-id", recip, shyake.KeyIdentity, 0, "", nil)
+		respBadID, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail/not-a-hex-id", recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET mail/bad-id: %v", err)
 		}
@@ -289,8 +310,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 
 		// SPEC.md §4.1.8, §10.2 step 4: mail to oneself appears in both inbox and sent.
 		_, selfID := c.MustSubmitMail(t, sender, sender, "note to self", "remember")
-		respSelf, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail/"+selfID.String(), sender, shyake.KeyIdentity, 0, "", nil)
+		respSelf, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail/"+selfID.String(), sender, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET self mail: %v", err)
 		}
@@ -318,8 +341,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Step 1: destroyed recipient -> 410 account_destroyed.
 		doomed := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, doomed, "")
-		respDel, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"accounts/"+doomed.Address.String(), doomed, shyake.KeyRecovery, 0, "", nil)
+		respDel, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"accounts/"+doomed.Address.String(), doomed, shyake.KeyRecovery, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE doomed: %v", err)
 		}
@@ -331,8 +356,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Step 2: recipient blocks sender address -> 403 blocked.
 		recip := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, recip, "")
-		respBlk, err := c.DoSigned(context.Background(), http.MethodPut,
-			"blocks/"+sender.Address.String(), recip, shyake.KeyIdentity, 0, "", nil)
+		respBlk, err := c.DoSigned(
+			context.Background(), http.MethodPut,
+			"blocks/"+sender.Address.String(), recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("PUT block address: %v", err)
 		}
@@ -344,8 +371,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Step 2: recipient blocks sender's host -> 403 blocked.
 		recipHost := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, recipHost, "")
-		respBlkHost, err := c.DoSigned(context.Background(), http.MethodPut,
-			"blocks/"+env.open.Host, recipHost, shyake.KeyIdentity, 0, "", nil)
+		respBlkHost, err := c.DoSigned(
+			context.Background(), http.MethodPut,
+			"blocks/"+env.open.Host, recipHost, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("PUT block host: %v", err)
 		}
@@ -388,8 +417,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 			"mail?folder=inbox&limit=501",
 			"mail?folder=inbox&wait=31",
 		} {
-			resp, err := c.DoSigned(context.Background(), http.MethodGet,
-				badTarget, recip, shyake.KeyIdentity, 0, "", nil)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				badTarget, recip, shyake.KeyIdentity, 0, "", nil,
+			)
 			if err != nil {
 				t.Fatalf("GET %s: %v", badTarget, err)
 			}
@@ -402,8 +433,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 			"mail?folder=inbox&limit=500",
 			"mail?folder=inbox&wait=0",
 		} {
-			resp, err := c.DoSigned(context.Background(), http.MethodGet,
-				okTarget, recip, shyake.KeyIdentity, 0, "", nil)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				okTarget, recip, shyake.KeyIdentity, 0, "", nil,
+			)
 			if err != nil {
 				t.Fatalf("GET %s: %v", okTarget, err)
 			}
@@ -411,8 +444,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 
 		// Empty inbox still returns a non-empty valid cursor.
-		respEmpty, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox", recip, shyake.KeyIdentity, 0, "", nil)
+		respEmpty, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox", recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET empty inbox: %v", err)
 		}
@@ -428,8 +463,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		_, id2 := c.MustSubmitMail(t, sender, recip, "m2", "2")
 		_, id3 := c.MustSubmitMail(t, sender, recip, "m3", "3")
 
-		respP1, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox&limit=2", recip, shyake.KeyIdentity, 0, "", nil)
+		respP1, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox&limit=2", recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET page 1: %v", err)
 		}
@@ -451,15 +488,19 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		burn2Body, _ := json.Marshal(map[string]string{
 			"statement": shyake.EncodeBase64(stmt2Raw),
 		})
-		respB2, err := c.DoSigned(context.Background(), http.MethodPost, "burn",
-			recip, shyake.KeyIdentity, 0, "", burn2Body)
+		respB2, err := c.DoSigned(
+			context.Background(), http.MethodPost, "burn",
+			recip, shyake.KeyIdentity, 0, "", burn2Body,
+		)
 		if err != nil {
 			t.Fatalf("POST burn id2: %v", err)
 		}
 		respB2.AssertStatus(t, http.StatusOK)
 
-		respP2, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox&after="+p1.Cursor, recip, shyake.KeyIdentity, 0, "", nil)
+		respP2, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox&after="+p1.Cursor, recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET page 2: %v", err)
 		}
@@ -471,8 +512,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		}
 
 		// Empty page after p2.Cursor returns cursor == p2.Cursor (§9.5.8).
-		respP3, err := c.DoSigned(context.Background(), http.MethodGet,
-			"mail?folder=inbox&after="+p2.Cursor, recip, shyake.KeyIdentity, 0, "", nil)
+		respP3, err := c.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox&after="+p2.Cursor, recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET page 3: %v", err)
 		}
@@ -485,9 +528,11 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 
 		// Long-poll wait=2 with no new mail returns empty after ~2s.
 		startWait := time.Now()
-		respWaitEmpty, err := c.DoSigned(context.Background(), http.MethodGet,
+		respWaitEmpty, err := c.DoSigned(
+			context.Background(), http.MethodGet,
 			"mail?folder=inbox&after="+p2.Cursor+"&wait=2",
-			recip, shyake.KeyIdentity, 0, "", nil)
+			recip, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET long-poll empty: %v", err)
 		}
@@ -499,9 +544,11 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		// Long-poll wait=5 wakes up when a new mail arrives concurrently.
 		waitDone := make(chan *Resp, 1)
 		go func() {
-			r, err := c.DoSigned(context.Background(), http.MethodGet,
+			r, err := c.DoSigned(
+				context.Background(), http.MethodGet,
 				"mail?folder=inbox&after="+p2.Cursor+"&wait=5",
-				recip, shyake.KeyIdentity, 0, "", nil)
+				recip, shyake.KeyIdentity, 0, "", nil,
+			)
 			if err != nil {
 				return
 			}
@@ -515,8 +562,10 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 			var woke MailboxListResponse
 			r.DecodeJSON(t, &woke)
 			if len(woke.Entries) != 1 || woke.Entries[0].MailID != id4.String() {
-				t.Fatalf("long-poll wakeup entries = %+v, want [%s]",
-					woke.Entries, id4)
+				t.Fatalf(
+					"long-poll wakeup entries = %+v, want [%s]",
+					woke.Entries, id4,
+				)
 			}
 		case <-time.After(6 * time.Second):
 			t.Fatal("long-poll did not return after mail arrived")
@@ -532,8 +581,10 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.5.10, §9.4: GET/PUT/DELETE blocks for address and host,
 	// idempotency on repeated PUT/DELETE, and 400 address_invalid for bad target.
 	getBlocks := func() []string {
-		resp, err := c.DoSigned(context.Background(), http.MethodGet, "blocks",
-			acct, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodGet, "blocks",
+			acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("GET blocks: %v", err)
 		}
@@ -551,8 +602,10 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	hostTarget := "eee.coffee"
 
 	for _, target := range []string{addrTarget, addrTarget, hostTarget, hostTarget} {
-		resp, err := c.DoSigned(context.Background(), http.MethodPut, "blocks/"+target,
-			acct, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodPut, "blocks/"+target,
+			acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("PUT blocks/%s: %v", target, err)
 		}
@@ -568,8 +621,10 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	}
 
 	for range 2 {
-		resp, err := c.DoSigned(context.Background(), http.MethodDelete,
-			"blocks/"+addrTarget, acct, shyake.KeyIdentity, 0, "", nil)
+		resp, err := c.DoSigned(
+			context.Background(), http.MethodDelete,
+			"blocks/"+addrTarget, acct, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
 			t.Fatalf("DELETE blocks/%s: %v", addrTarget, err)
 		}
@@ -580,8 +635,10 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 	}
 
 	// Non-canonical target -> 400 address_invalid.
-	respBad, err := c.DoSigned(context.Background(), http.MethodPut,
-		"blocks/NotCanonical@eee.coffee", acct, shyake.KeyIdentity, 0, "", nil)
+	respBad, err := c.DoSigned(
+		context.Background(), http.MethodPut,
+		"blocks/NotCanonical@eee.coffee", acct, shyake.KeyIdentity, 0, "", nil,
+	)
 	if err != nil {
 		t.Fatalf("PUT bad block target: %v", err)
 	}

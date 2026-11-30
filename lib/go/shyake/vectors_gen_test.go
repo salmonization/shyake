@@ -2504,7 +2504,8 @@ func (g *gen) genPow() powFile {
 		h := PowHash(v.ch, n)
 		lz := LeadingZeroBits(h)
 		f.Hash = append(f.Hash, powHash{v.name, v.desc, v.ch, n[:], h[:], lz})
-		f.Check = append(f.Check,
+		f.Check = append(
+			f.Check,
 			powCheck{
 				v.name + "_at",
 				fmt.Sprintf("Exactly %d zero bits meet pow_bits %d.", lz, lz),

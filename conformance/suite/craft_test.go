@@ -27,7 +27,8 @@ func TestCraftEndorsementMatchesLib(t *testing.T) {
 	}
 
 	tooLong, err := CraftEndorsement(
-		acct.Identity, acct.KEM.PublicKey(), now, now+shyake.MaxValidity+1)
+		acct.Identity, acct.KEM.PublicKey(), now, now+shyake.MaxValidity+1,
+	)
 	if err != nil {
 		t.Fatalf("CraftEndorsement too long: %v", err)
 	}
@@ -36,7 +37,8 @@ func TestCraftEndorsementMatchesLib(t *testing.T) {
 		t.Fatalf("ParseEndorsement too long: %v", err)
 	}
 	if _, err := parsedLong.Verify(acct.Identity.PublicKey()); !errors.Is(
-		err, shyake.ErrValidity) {
+		err, shyake.ErrValidity,
+	) {
 		t.Fatalf("Verify too long: got %v, want ErrValidity", err)
 	}
 }
@@ -53,8 +55,10 @@ func TestCraftEnvelopeMatchesLib(t *testing.T) {
 	now := NowUnix()
 
 	validSealed := CraftValidPaddedSealedContent(1024)
-	raw, err := CraftEnvelope(sender.Identity, sender.Address, recip.Address, now,
-		DummyKeySlot(), DummyKeySlot(), validSealed)
+	raw, err := CraftEnvelope(
+		sender.Identity, sender.Address, recip.Address, now,
+		DummyKeySlot(), DummyKeySlot(), validSealed,
+	)
 	if err != nil {
 		t.Fatalf("CraftEnvelope valid: %v", err)
 	}
@@ -67,15 +71,20 @@ func TestCraftEnvelopeMatchesLib(t *testing.T) {
 	}
 
 	badPad := make([]byte, 1025+16)
-	rawBad, err := CraftEnvelope(sender.Identity, sender.Address, recip.Address, now,
-		DummyKeySlot(), DummyKeySlot(), badPad)
+	rawBad, err := CraftEnvelope(
+		sender.Identity, sender.Address, recip.Address, now,
+		DummyKeySlot(), DummyKeySlot(), badPad,
+	)
 	if err != nil {
 		t.Fatalf("CraftEnvelope bad pad: %v", err)
 	}
 	if _, err := shyake.ParseEnvelope(rawBad); shyake.ReasonOf(
-		err) != shyake.ReasonSealedLength {
-		t.Fatalf("ParseEnvelope bad pad: got %v, want reason %s",
-			err, shyake.ReasonSealedLength)
+		err,
+	) != shyake.ReasonSealedLength {
+		t.Fatalf(
+			"ParseEnvelope bad pad: got %v, want reason %s",
+			err, shyake.ReasonSealedLength,
+		)
 	}
 }
 
@@ -87,8 +96,10 @@ func TestCraftRequestSignatureMatchesLib(t *testing.T) {
 	now := NowUnix()
 	body := []byte(`{"test":true}`)
 
-	sig, err := CraftRequestSignature(acct.Identity, "POST", "127.0.0.1:18080", "mail",
-		acct.Address, shyake.KeyIdentity, now, body)
+	sig, err := CraftRequestSignature(
+		acct.Identity, "POST", "127.0.0.1:18080", "mail",
+		acct.Address, shyake.KeyIdentity, now, body,
+	)
 	if err != nil {
 		t.Fatalf("CraftRequestSignature: %v", err)
 	}

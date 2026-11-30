@@ -149,7 +149,8 @@ func (in *testInstance) do(
 	return &answer{resp.StatusCode, b}
 }
 
-func (in *testInstance) signed(t *testing.T, method, target string, a *account, key shyake.KeyKind,
+func (in *testInstance) signed(
+	t *testing.T, method, target string, a *account, key shyake.KeyKind,
 	pow string, body []byte,
 ) *answer {
 	t.Helper()
@@ -220,10 +221,12 @@ func (in *testInstance) mustRegister(t *testing.T, a *account) {
 
 func seal(t *testing.T, from, to *account, subject string) ([]byte, shyake.MailID) {
 	t.Helper()
-	env, err := shyake.SealEnvelope(from.identity,
+	env, err := shyake.SealEnvelope(
+		from.identity,
 		shyake.Header{Sender: from.addr, Recipient: to.addr, CreatedAt: unixNow()},
 		to.end, from.end,
-		&shyake.Content{ContentType: shyake.ContentTypeText, Subject: subject})
+		&shyake.Content{ContentType: shyake.ContentTypeText, Subject: subject},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +240,10 @@ func seal(t *testing.T, from, to *account, subject string) ([]byte, shyake.MailI
 func (in *testInstance) submit(t *testing.T, from *account, raw []byte) *answer {
 	t.Helper()
 	pow := mint(t, shyake.MailChallenge(shyake.MailIDOf(raw)))
-	return in.signed(t, http.MethodPost, "mail", from, shyake.KeyIdentity, pow,
-		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}))
+	return in.signed(
+		t, http.MethodPost, "mail", from, shyake.KeyIdentity, pow,
+		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}),
+	)
 }
 
 func (in *testInstance) burn(t *testing.T, actor *account, id shyake.MailID) *answer {
@@ -251,6 +256,8 @@ func (in *testInstance) burn(t *testing.T, actor *account, id shyake.MailID) *an
 	if err != nil {
 		t.Fatal(err)
 	}
-	return in.signed(t, http.MethodPost, "burn", actor, shyake.KeyIdentity, "",
-		jsonBody(t, map[string]string{"statement": shyake.EncodeBase64(raw)}))
+	return in.signed(
+		t, http.MethodPost, "burn", actor, shyake.KeyIdentity, "",
+		jsonBody(t, map[string]string{"statement": shyake.EncodeBase64(raw)}),
+	)
 }

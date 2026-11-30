@@ -11,13 +11,15 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-var errRelayUnreachable = fail(http.StatusBadGateway, "relay_unreachable",
-	"The other instance did not answer in time, or answered with an error.")
+var errRelayUnreachable = fail(
+	http.StatusBadGateway, "relay_unreachable",
+	"The other instance did not answer in time, or answered with an error.",
+)
 
 // relayOut relays a submitted mail to the recipient's host (SPEC.md §10.1
 // step 8, §10.3). k are the sender's keys that verified the envelope.
-func (s *Server) relayOut(q *request, e *store.Envelope, k store.Keys, nonce shyake.PowNonce,
-	answer mailIDAnswer,
+func (s *Server) relayOut(
+	q *request, e *store.Envelope, k store.Keys, nonce shyake.PowNonce, answer mailIDAnswer,
 ) (*reply, error) {
 	held, err := s.st.CheckOutbound(e.ID)
 	if err != nil {

@@ -88,13 +88,17 @@ type ReplacementStatement struct {
 
 // SignReplacement signs an Identity Replacement Statement with the old
 // recovery key (SPEC.md §7.5).
-func SignReplacement(oldRecovery *SigningKey, a Address, old Fingerprint,
-	newIdentity, newRecovery DSAPublicKey, issuedAt uint64) (*ReplacementStatement, error) {
+func SignReplacement(
+	oldRecovery *SigningKey, a Address, old Fingerprint,
+	newIdentity, newRecovery DSAPublicKey, issuedAt uint64,
+) (*ReplacementStatement, error) {
 	return signReplacement(oldRecovery, a, old, newIdentity, newRecovery, issuedAt)
 }
 
-func signReplacement(s signer, a Address, old Fingerprint,
-	newIdentity, newRecovery DSAPublicKey, issuedAt uint64) (*ReplacementStatement, error) {
+func signReplacement(
+	s signer, a Address, old Fingerprint,
+	newIdentity, newRecovery DSAPublicKey, issuedAt uint64,
+) (*ReplacementStatement, error) {
 	st := &ReplacementStatement{
 		Address:        a,
 		OldFingerprint: old,

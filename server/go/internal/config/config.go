@@ -132,13 +132,17 @@ func (c *Config) check() error {
 		return fmt.Errorf("unknown federation %q", c.Federation)
 	}
 	if c.PowBits < shyake.MinPowBits || c.PowBits > shyake.MaxPowBits {
-		return fmt.Errorf("pow_bits %d is outside %d to %d",
-			c.PowBits, shyake.MinPowBits, shyake.MaxPowBits)
+		return fmt.Errorf(
+			"pow_bits %d is outside %d to %d",
+			c.PowBits, shyake.MinPowBits, shyake.MaxPowBits,
+		)
 	}
 	if c.MaxEnvelopeSize < shyake.MinEnvelopeSize ||
 		c.MaxEnvelopeSize > shyake.MaxEnvelopeSize {
-		return fmt.Errorf("max_envelope_size %d is outside %d to %d",
-			c.MaxEnvelopeSize, shyake.MinEnvelopeSize, shyake.MaxEnvelopeSize)
+		return fmt.Errorf(
+			"max_envelope_size %d is outside %d to %d",
+			c.MaxEnvelopeSize, shyake.MinEnvelopeSize, shyake.MaxEnvelopeSize,
+		)
 	}
 	if c.MaxMailboxBytes < 0 {
 		return errors.New("max_mailbox_bytes is negative")
