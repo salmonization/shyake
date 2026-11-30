@@ -3,11 +3,6 @@
 .claude
 
 stargazers/
-legacy/docs/archives/
-legacy/client/obj/
-legacy/client/bin/
-legacy/client/lib/
-legacy/client/tests/accounts/
 
 node_modules/
 dist/
@@ -17,16 +12,3 @@ dist/
 *.bin
 *.pem
 *.key
-
-# rendered by server/cf/deploy.sh from wrangler.template.toml
-legacy/server/cf/wrangler.toml
-
-# Go server: local build and default database
-legacy/server/go/shyake-server
-legacy/server/go/*.db
-legacy/server/go/*.db-shm
-legacy/server/go/*.db-wal
-# a local server started from the repository root
-/shyake.db
-/shyake.db-shm
-/shyake.db-wal

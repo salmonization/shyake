@@ -31,9 +31,9 @@ Rules:
   separately and land in their own commits.
 - Do not reintroduce a design that docs/DECISIONS.md rejects. If you think a rejection is wrong,
   write it in docs/SPEC-ISSUES.md.
-- `legacy/` holds the pre-refactor implementation (v0.4.1). It is read-only reference. Do not
-  modify it, do not build on it, and do not copy its protocol behavior: the new protocol is
-  incompatible by design.
+- The pre-refactor implementation (v0.4.1) is not in this tree. It stays in git history and its
+  tag. Do not restore it, build on it, or copy its behavior: the new protocol is incompatible by
+  design.
 
 ## Repository Layout
 
@@ -57,14 +57,14 @@ shyake/
 │   ├── gtk/            # GTKShyake
 │   ├── webui/          # HShyake
 │   └── gpui/           # GPShyake
-├── server/
-│   ├── cf/             # shyake-server-cf (Cloudflare Workers)
-│   └── go/             # shyake-server-go
-└── legacy/             # pre-refactor code, read-only
+└── server/
+    ├── cf/             # shyake-server-cf (Cloudflare Workers)
+    └── go/             # shyake-server-go
 ```
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
-`server/go`, then `server/cf`, `lib/c`, and `client/posix`.
+`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `conformance/`, `lib/go`, and
+`server/go` exist now.
 
 ## Architecture Rules
 
