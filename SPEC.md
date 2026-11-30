@@ -1125,7 +1125,8 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
 - Every endpoint is under the base URL `https://<host>/_shyake/v1/` (Section 4.1.1). Paths in this
   section are relative to it.
 - Request and response bodies are JSON (RFC 8259), sent as `application/json`. Binary values use
-  the text forms of Section 6.2.
+  the text forms of Section 6.2. A member whose text form does not decode, or a key of the wrong
+  length, is a member of the wrong type.
 - A body, where there is one, is a JSON object in UTF-8. Member names are case-sensitive. A
   receiver MUST reject a body that is not valid UTF-8, that has a string with an escaped unpaired
   surrogate, that repeats a member name in one object, or that has a member of the wrong type.
@@ -1196,6 +1197,7 @@ An error response has a non-2xx status and this body:
 | `envelope_too_large` | 413 | The envelope is larger than `max_envelope_size` |
 | `wrong_host` | 421 | The request reached a host that this instance does not serve |
 | `rate_limited` | 429 | Too many requests (Section 13.4) |
+| `internal_error` | 500 | The instance failed on its own side, for example in its storage |
 | `relay_unreachable` | 502 | The other instance did not answer in time, or answered with an error |
 | `identity_unavailable` | 502 | The instance could not fetch an identity it needs from another instance |
 | `mailbox_full` | 507 | The recipient's mailbox has no space left |
@@ -1248,8 +1250,8 @@ that first (Section 13.1).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
-   body (Section 9.5). When the path holds an address after `accounts/`, it is the account's
-   address.
+   body (Section 9.5). For the endpoints that act on the account in their path (Sections 9.5.4
+   to 9.5.6), the address in the path is the account's address.
 3. The signature is valid for the account's key named by `Shyake-Key`.
 4. The endpoint accepts that key. Only the endpoints marked "recovery" in Section 9.5 accept the
    recovery key, and they accept no other.
@@ -1358,13 +1360,20 @@ Registers an account. `Shyake-Address` is the new address. The signature is chec
 ```
 
 - `invite` is present only when the instance's registration policy is `invite`.
-- The address's host MUST be the instance's host (`400 address_invalid`).
-- The PoW challenge is the fingerprint of the new identity followed by the address (Section 13.1).
-- The instance MUST verify the endorsement with the identity key and check it as Section 9.5.4
-  says.
-- Answers `201` with `{}`. When the address is already registered with an identity of the same
-  fingerprint, the instance answers `201` again, changes nothing, and does not check the invite code
-  a second time.
+- The instance MUST check, in this order:
+  1. The body follows Section 9.1 (`400 bad_request`).
+  2. `Shyake-Address` is present, is a canonical address, and its host is the instance's host
+     (`400 address_invalid`).
+  3. The proof of work. Its challenge is the fingerprint of the new identity followed by the
+     address (Section 13.1, `403 pow_invalid`).
+  4. The checks of Section 9.3, with the `identity_key` of the body.
+  5. The endorsement verifies with the identity key and passes the checks of Section 9.5.4.
+  6. When the address is already registered with an identity of the same fingerprint, the
+     instance answers `201` again and changes nothing.
+  7. The registration policy is not `closed` (`403 registration_closed`).
+  8. The address is neither registered nor reserved (`409 address_taken`).
+  9. The invite code, when the policy is `invite` (`403 invite_required`, `403 invite_invalid`).
+- Answers `201` with `{}`.
 - Errors: `address_invalid`, `address_taken`, `registration_closed`, `invite_required`,
   `invite_invalid`, `pow_invalid`, `malformed_object`.
 
@@ -1390,11 +1399,12 @@ Signed with the account's current recovery key.
 
 - The instance MUST check that the statement's `address` is the account, its `old_fingerprint` is
   the current fingerprint, and its signature is valid for the current recovery key.
-- It MUST verify the endorsement with the statement's `new_identity_key`.
+- It MUST verify the endorsement with the statement's `new_identity_key`, and check its times as
+  Section 9.5.4 says (`401 time_out_of_window`).
 - It MUST refuse a 65th statement for the account (`400 bad_request`).
 - It MUST refuse a statement whose `new_identity_key` is the current identity key or one that an
   earlier statement of the account replaced. An identity key is never used again once replaced.
-- A statement or endorsement that fails these checks answers `400 malformed_object`.
+- A statement or endorsement that fails a check with no code here answers `400 malformed_object`.
 - It then applies Section 7.5. Answers `200` with `{}`.
 
 #### 9.5.6 `DELETE accounts/<address>`
@@ -1516,10 +1526,12 @@ When the recipient's host is another host:
 2. The instance sends `POST relay` to `https://<recipient host>/_shyake/v1/relay` with the envelope
    and the client's proof of work. It waits at most 15 seconds.
 3. If the other instance answers `2xx`, the instance stores the `sent` entry and answers `201`.
-4. If the other instance answers `4xx` other than `408` and `429`, or `507`, the instance stores
-   nothing and answers with the same status and `error` code.
-5. On any other outcome (no connection, a timeout, a redirect, `408`, `429`, or another `5xx`), the
-   instance stores nothing and answers `502 relay_unreachable`.
+4. If the other instance answers `4xx` other than `408` and `429`, or `507`, with an error body
+   whose `error` is a code of Section 9.2, the instance stores nothing and answers with the same
+   status and `error` code.
+5. On any other outcome (no connection, a timeout, a redirect, `408`, `429`, another `5xx`, or a
+   refusal without such a code), the instance stores nothing and answers
+   `502 relay_unreachable`.
 
 Rules:
 
@@ -1548,8 +1560,9 @@ When an instance receives `POST relay`, it MUST check, in this order:
 7. The recipient has not blocked the sender's address or host (`403 blocked`).
 8. The instance fetches the sender's identity from the sender's host (`GET accounts/<sender>`),
    and the envelope's signature is valid for that identity key. It MAY cache the identity for up to
-   300 seconds. An answer other than `2xx`, or none, is `502 identity_unavailable`. A signature that
-   does not verify is `400 malformed_object`.
+   300 seconds. A host that Section 10.5 refuses is `403 federation_refused`, and the instance does
+   not connect. An answer other than `2xx`, or none, is `502 identity_unavailable`. A signature
+   that does not verify is `400 malformed_object`.
 
 Then it stores the `inbox` entry, if it does not hold the mail yet, and answers `201` with the Mail
 ID. A full mailbox answers `507 mailbox_full`.
@@ -1595,7 +1608,8 @@ a mail, and burning removes it for both.
    Otherwise it answers `404 mail_not_found`.
 6. If the other party's host is another host, the instance sends `POST relay/burn` with the
    statement to that host and waits at most 15 seconds. It marks the record as relayed when that
-   host answers `2xx`.
+   host answers `2xx`. When its federation policy or Section 10.5 refuses the host, it does not
+   connect, and the relay has failed.
 7. It answers `200` with `{"relay": "done"}`, `{"relay": "failed"}`, or `{"relay": "none"}` when the
    other party is local.
 
@@ -1613,8 +1627,10 @@ When an instance receives `POST relay/burn`, it MUST:
    actor's host is not the instance's own host and the federation policy allows it
    (`403 federation_refused`).
 4. Fetch the actor's identity from the actor's host (Section 10.5), and check that the statement's
-   signature is valid for that identity key. An answer other than `2xx`, or none, is
-   `502 identity_unavailable`. A signature that does not verify is `400 malformed_object`.
+   signature is valid for that identity key. A host that Section 10.5 refuses is
+   `403 federation_refused`, and the instance does not connect. An answer other than `2xx`, or
+   none, is `502 identity_unavailable`. A signature that does not verify is
+   `400 malformed_object`.
 5. Delete every entry of the mail, keep a burn record, and answer `200` with `{}`.
 
 ### 11.3 Burn Records
@@ -1651,8 +1667,9 @@ register, so that they can ask for an invite code when one is needed.
 | `invite` | Registration needs a valid invite code, and a proof of work |
 | `closed` | The instance answers `403 registration_closed` |
 
-- An invite code is a string of 1 to 64 printable ASCII characters. How codes are created, how many
-  times each can be used, and when they expire are implementation-defined.
+- An invite code is a string of 1 to 64 printable ASCII characters (0x21 to 0x7E, Section 6.1).
+  How codes are created, how many times each can be used, and when they expire are
+  implementation-defined.
 - The invite code is part of the signed request body, so it cannot be swapped in transit.
 - An instance MAY reserve addresses (for example, `admin`). Destroyed addresses stay reserved
   (Section 7.6). A reserved address answers `409 address_taken`.
@@ -1967,7 +1984,7 @@ result for mail on an instance after retirement, unless the client stored the ma
 
 | Kind | Codes | What the client does |
 |---|---|---|
-| Transient | `relay_unreachable`, `identity_unavailable`, `rate_limited`, any `5xx` | Keep the draft and retry later |
+| Transient | `relay_unreachable`, `identity_unavailable`, `rate_limited`, `internal_error`, any `5xx` | Keep the draft and retry later |
 | Clock | `time_out_of_window` | Tell the user to check the clock, then retry |
 | Policy | `blocked`, `federation_refused`, `registration_closed`, `invite_required`, `invite_invalid` | Tell the user. Do not retry |
 | Account | `account_not_found`, `account_destroyed`, `address_taken` | Tell the user. Do not retry |

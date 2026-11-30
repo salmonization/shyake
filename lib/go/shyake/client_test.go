@@ -63,8 +63,8 @@ func TestParseInstanceDescriptor(t *testing.T) {
 		{"pow_low", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 15`, 1), ReasonDescriptorValue},
 		{"pow_high", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 29`, 1), ReasonDescriptorValue},
 		{"missing", strings.Replace(descriptorJSON, `"federation": "open",`, ``, 1), ReasonJSONMissing},
-		{"invalid_utf8", strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1), ReasonJSONType},
-		{"lone_surrogate", strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1), ReasonJSONType},
+		{"invalid_utf8", strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1), ReasonJSONSyntax},
+		{"lone_surrogate", strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1), ReasonJSONSyntax},
 		{"control_character", strings.Replace(descriptorJSON, `v1.0.0`, "v1\n", 1), ReasonJSONSyntax},
 		{"deep", `{"x":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}`, ReasonJSONSyntax},
 	} {

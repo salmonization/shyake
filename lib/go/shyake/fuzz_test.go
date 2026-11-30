@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func seedBytes(f *testing.F, file string, keys ...string) {
@@ -276,12 +276,7 @@ func FuzzParseJSON(f *testing.F) {
 		if err := json.Unmarshal(b, &m); err != nil {
 			t.Fatalf("encoding/json refuses %q: %v", b, err)
 		}
-		for name := range v.members {
-			if strings.HasPrefix(name, "\xff") {
-				return
-			}
-		}
-		if len(m) != len(v.members) {
+		if !utf8.Valid(b) || len(m) != len(v.members) {
 			t.Fatalf("encoding/json reads %d members of %q, not %d", len(m), b, len(v.members))
 		}
 	})
