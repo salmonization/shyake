@@ -68,22 +68,29 @@ func forwardRefusal(status int) bool {
 		(status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests)
 }
 
-// errorCode reads the error code of another instance's error answer.
+// errorCode reads the error code of another instance's error answer. It
+// accepts only a code of SPEC.md §9.2 (SPEC.md §10.3 step 4).
 func errorCode(body []byte) (string, bool) {
 	o, err := shyake.ParseJSONObject(body)
 	if err != nil {
 		return "", false
 	}
 	code, err := o.String("error")
-	if err != nil || code == "" || len(code) > 64 {
+	if err != nil || !errorCodes[code] {
 		return "", false
 	}
-	for i := 0; i < len(code); i++ {
-		if c := code[i]; (c < 'a' || c > 'z') && c != '_' {
-			return "", false
-		}
-	}
 	return code, true
+}
+
+// errorCodes are the codes of SPEC.md §9.2.
+var errorCodes = map[string]bool{
+	"bad_request": true, "malformed_object": true, "address_invalid": true, "auth_failed": true,
+	"time_out_of_window": true, "pow_invalid": true, "registration_closed": true,
+	"invite_required": true, "invite_invalid": true, "federation_refused": true, "blocked": true,
+	"not_a_party": true, "account_not_found": true, "mail_not_found": true, "address_taken": true,
+	"account_destroyed": true, "burned": true, "envelope_too_large": true, "wrong_host": true,
+	"rate_limited": true, "internal_error": true, "relay_unreachable": true,
+	"identity_unavailable": true, "mailbox_full": true,
 }
 
 // relayIn is POST relay. It runs the checks of SPEC.md §10.4 in their order.
@@ -96,15 +103,15 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	nonce, present, err := o.OptionalString("pow")
+	nonce, _, err := o.OptionalBinary("pow")
 	if err != nil {
-		return nil, badRequest("The member pow is not a string.")
+		return nil, badRequest("The member pow is not base64url text.")
 	}
 	if len(raw) > s.cfg.MaxEnvelopeSize {
 		return nil, errTooLarge
 	}
 	id := shyake.MailIDOf(raw)
-	if _, err := s.checkPow(shyake.MailChallenge(id), nonce, present); err != nil {
+	if _, err := s.checkPow(shyake.MailChallenge(id), nonce); err != nil {
 		return nil, err
 	}
 	env, err := shyake.ParseEnvelope(raw)

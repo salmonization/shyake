@@ -75,7 +75,7 @@ federation `open`. All members:
 | `pow_bits` | `22` | 16 to 28 (SPEC.md §13.1) |
 | `max_envelope_size` | `262144` | 65536 to 786432 bytes (SPEC.md §12.4) |
 | `max_mailbox_bytes` | `268435456` | Inbox quota per account, in bytes |
-| `rate_limit` | `600` | Requests per minute per client network address and per account. `-1` turns it off |
+| `rate_limit` | `600` | Requests per minute per client network address, and per account once its signature verifies. `-1` turns it off |
 | `client_ip_header` | none | Header that a reverse proxy sets to the client's address, for example `X-Real-IP` |
 | `dev_allow_hosts` | none | Development only. Hosts that may be reached at reserved addresses and over plain HTTP (SPEC.md §10.5) |
 | `port` | none | Suite contract only. Listen on `127.0.0.1:<port>` |
@@ -135,10 +135,11 @@ files in a read transaction.
 - **Federation allowlist:** the `federation_allowlist` member, used when `federation` is
   `allowlist`. It is never published.
 - **Rate limits:** a token bucket of `rate_limit` requests per minute, with bursts of up to one
-  minute's worth. There is one bucket per client network address and one per `Shyake-Address`
-  value. Relays and relayed burns are limited by the address of the instance that sends them. A
-  request over a limit answers `429 rate_limited` with `Retry-After: 60`. The buckets live in
-  memory only.
+  minute's worth. Every request counts against its client network address, before routing. A
+  signed request also counts against its account, but only after its signature verifies
+  (SPEC.md §9.3), so nobody can spend the limit of an account they cannot sign for. Relays and
+  relayed burns are limited by the address of the instance that sends them. A request over a
+  limit answers `429 rate_limited` with `Retry-After: 60`. The buckets live in memory only.
 - **Mailbox quota:** `max_mailbox_bytes` per account, counted over the envelopes in the inbox. A
   mail to oneself counts once. Sent entries do not count, because only the account itself creates
   them, with a proof of work each. A delivery that does not fit answers `507 mailbox_full`.

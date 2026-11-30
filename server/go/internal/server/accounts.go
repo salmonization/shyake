@@ -148,9 +148,8 @@ func (s *Server) federates(host string) bool {
 	return false
 }
 
-// register is POST accounts (SPEC.md §9.5.3). The proof of work comes first
-// (SPEC.md §13.1), then the checks of SPEC.md §9.3 with the identity key in
-// the body.
+// register is POST accounts. It runs the checks of SPEC.md §9.5.3 in their
+// order. The store runs steps 6 to 9 in one transaction.
 func (s *Server) register(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -172,10 +171,7 @@ func (s *Server) register(q *request) (*reply, error) {
 	if err != nil {
 		return nil, badRequest("The member invite is not a string.")
 	}
-	addrText, present := q.header("Shyake-Address")
-	if !present {
-		return nil, authFailed()
-	}
+	addrText, _ := q.header("Shyake-Address")
 	addr, err := pathAddress(addrText)
 	if err != nil {
 		return nil, err
@@ -183,9 +179,8 @@ func (s *Server) register(q *request) (*reply, error) {
 	if addr.Host() != s.host {
 		return nil, fail(http.StatusBadRequest, "address_invalid", "The address's host is not this instance.")
 	}
-	nonce, present := q.header("Shyake-Pow")
 	fp := shyake.FingerprintOf(idKey, recKey)
-	if _, err := s.checkPow(shyake.RegistrationChallenge(fp, addr), nonce, present); err != nil {
+	if _, err := s.checkPow(shyake.RegistrationChallenge(fp, addr), powHeader(q)); err != nil {
 		return nil, err
 	}
 	h, err := s.signedHeaders(q)
@@ -196,6 +191,9 @@ func (s *Server) register(q *request) (*reply, error) {
 		return nil, authFailed()
 	}
 	if err := s.verifySignature(q, h, idKey); err != nil {
+		return nil, err
+	}
+	if err := s.limitAccount(addr); err != nil {
 		return nil, err
 	}
 	e, err := checkEndorsement(endRaw, idKey, q.now)
@@ -281,12 +279,9 @@ func (s *Server) replace(q *request) (*reply, error) {
 	if st.Verify(p.recovery) != nil {
 		return nil, malformed("The statement does not verify with the recovery key.")
 	}
-	e, err := shyake.ParseEndorsement(endRaw)
+	e, err := checkEndorsement(endRaw, st.NewIdentityKey, q.now)
 	if err != nil {
-		return nil, malformed("The endorsement does not decode.")
-	}
-	if _, err := e.Verify(st.NewIdentityKey); err != nil {
-		return nil, malformed("The endorsement does not verify with the new identity key.")
+		return nil, err
 	}
 	err = s.st.Replace(addr.String(), p.keys, store.Replacement{
 		Statement:      stRaw,

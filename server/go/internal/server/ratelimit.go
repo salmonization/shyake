@@ -22,28 +22,22 @@ func newLimiter(perMinute int) *limiter {
 	return &limiter{rate: float64(perMinute), buckets: map[string]*bucket{}}
 }
 
-// allow takes one token from each key's bucket, or from none when any of
-// them is empty.
-func (l *limiter) allow(keys []string, now time.Time) bool {
+// allow takes one token from the key's bucket, and reports false when the
+// bucket is empty.
+func (l *limiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	bs := make([]*bucket, 0, len(keys))
-	for _, k := range keys {
-		b := l.buckets[k]
-		if b == nil {
-			b = &bucket{tokens: l.rate, last: now}
-			l.buckets[k] = b
-		}
-		b.tokens = min(l.rate, b.tokens+now.Sub(b.last).Minutes()*l.rate)
-		b.last = now
-		if b.tokens < 1 {
-			return false
-		}
-		bs = append(bs, b)
+	b := l.buckets[key]
+	if b == nil {
+		b = &bucket{tokens: l.rate, last: now}
+		l.buckets[key] = b
 	}
-	for _, b := range bs {
-		b.tokens--
+	b.tokens = min(l.rate, b.tokens+now.Sub(b.last).Minutes()*l.rate)
+	b.last = now
+	if b.tokens < 1 {
+		return false
 	}
+	b.tokens--
 	return true
 }
 

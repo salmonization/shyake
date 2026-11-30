@@ -231,9 +231,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 	if qerr != nil {
 		return s.writeError(w, qerr)
 	}
-	if s.limit != nil && !s.limit.allow(s.clientKeys(r), s.clock()) {
-		w.Header().Set("Retry-After", "60")
-		return s.writeError(w, fail(http.StatusTooManyRequests, "rate_limited", "Too many requests."))
+	if s.limit != nil && !s.limit.allow("ip "+s.clientIP(r), s.clock()) {
+		return s.writeError(w, errRateLimited)
 	}
 	limit := int64(65536)
 	if rt.envelope {
@@ -280,13 +279,16 @@ func writeRaw(w http.ResponseWriter, status int, b []byte) int {
 }
 
 func (s *Server) writeError(w http.ResponseWriter, e *apiError) int {
+	if e == errRateLimited {
+		w.Header().Set("Retry-After", "60")
+	}
 	b, _ := json.Marshal(map[string]string{"error": e.code, "message": e.message})
 	return writeRaw(w, e.status, b)
 }
 
-// clientKeys are the rate limit keys of a request: the client's network
-// address and the account it names.
-func (s *Server) clientKeys(r *http.Request) []string {
+// clientIP is the client's network address: the peer of the connection, or
+// the last address in client_ip_header when a reverse proxy sets it.
+func (s *Server) clientIP(r *http.Request) string {
 	ip := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		ip = h
@@ -297,11 +299,19 @@ func (s *Server) clientKeys(r *http.Request) []string {
 			ip = strings.TrimSpace(parts[len(parts)-1])
 		}
 	}
-	keys := []string{"ip " + ip}
-	if a := r.Header.Get("Shyake-Address"); a != "" && len(a) <= shyake.MaxAddressLen {
-		keys = append(keys, "account "+a)
+	return ip
+}
+
+var errRateLimited = fail(http.StatusTooManyRequests, "rate_limited", "Too many requests.")
+
+// limitAccount counts a request against the account that signed it. It runs
+// only after the signature verified (SPEC.md §9.3), so that nobody spends
+// the limit of an account they cannot sign for.
+func (s *Server) limitAccount(addr shyake.Address) error {
+	if s.limit != nil && !s.limit.allow("account "+addr.String(), s.clock()) {
+		return errRateLimited
 	}
-	return keys
+	return nil
 }
 
 // BaseContext returns a function for http.Server.BaseContext that gives

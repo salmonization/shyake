@@ -72,7 +72,8 @@ func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey)
 }
 
 // authenticate runs SPEC.md §9.3 for an endpoint that accepts the key want.
-// pathAddr is the address after accounts/ in the path, when there is one.
+// pathAddr is the address in the path of the endpoints that act on that
+// account (SPEC.md §9.5.4 to §9.5.6), and nil for every other endpoint.
 func (s *Server) authenticate(q *request, want shyake.KeyKind, pathAddr *shyake.Address) (*principal, error) {
 	h, err := s.signedHeaders(q)
 	if err != nil {
@@ -106,6 +107,9 @@ func (s *Server) authenticate(q *request, want shyake.KeyKind, pathAddr *shyake.
 	if err := s.verifySignature(q, h, pub); err != nil {
 		return nil, err
 	}
+	if err := s.limitAccount(h.addr); err != nil {
+		return nil, err
+	}
 	return p, nil
 }
 
@@ -133,12 +137,28 @@ func parseDecimal(s string) (uint64, bool) {
 }
 
 // checkPow checks a proof of work against the instance's pow_bits (SPEC.md
-// §13.1). nonce is its text form, and present is false when it is missing.
-func (s *Server) checkPow(challenge []byte, nonce string, present bool) (shyake.PowNonce, error) {
-	if present {
-		if n, err := shyake.ParsePowNonce(nonce); err == nil && shyake.PowValid(challenge, n, s.cfg.PowBits) {
+// §13.1). nonce is the decoded nonce, nil when it is missing.
+func (s *Server) checkPow(challenge, nonce []byte) (shyake.PowNonce, error) {
+	var n shyake.PowNonce
+	if len(nonce) == len(n) {
+		copy(n[:], nonce)
+		if shyake.PowValid(challenge, n, s.cfg.PowBits) {
 			return n, nil
 		}
 	}
-	return shyake.PowNonce{}, fail(http.StatusForbidden, "pow_invalid", "The proof of work is missing or too weak.")
+	return n, fail(http.StatusForbidden, "pow_invalid", "The proof of work is missing or too weak.")
+}
+
+// powHeader decodes the Shyake-Pow header. A missing or undecodable header
+// gives nil, which checkPow refuses.
+func powHeader(q *request) []byte {
+	text, present := q.header("Shyake-Pow")
+	if !present {
+		return nil
+	}
+	b, err := shyake.DecodeBase64(text)
+	if err != nil {
+		return nil
+	}
+	return b
 }

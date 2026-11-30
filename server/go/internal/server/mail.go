@@ -30,8 +30,7 @@ func (s *Server) submit(q *request) (*reply, error) {
 		return nil, errTooLarge
 	}
 	id := shyake.MailIDOf(raw)
-	nonceText, present := q.header("Shyake-Pow")
-	nonce, err := s.checkPow(shyake.MailChallenge(id), nonceText, present)
+	nonce, err := s.checkPow(shyake.MailChallenge(id), powHeader(q))
 	if err != nil {
 		return nil, err
 	}

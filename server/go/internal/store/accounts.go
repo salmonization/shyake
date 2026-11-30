@@ -111,27 +111,27 @@ func (s *Store) Account(addr string) (*Account, error) {
 	return a, err
 }
 
-// Register creates an account (SPEC.md §9.5.3, §12.2). It returns created
-// false when the address already has an account with the same keys: the
-// request then changes nothing and the invite code is not checked again.
+// Register creates an account. It runs steps 6 to 9 of SPEC.md §9.5.3 in
+// their order. It returns created false when the address already has an
+// account with the same keys: the request then changes nothing and the
+// invite code is not checked again.
 func (s *Store) Register(r Registration, p Policy, now uint64) (created bool, err error) {
 	err = s.db.Update(func(tx *bolt.Tx) error {
 		a, err := getAccount(tx, r.Address)
-		switch {
-		case err == nil && !a.Destroyed && (Keys{r.IdentityKey, r.RecoveryKey}).same(a):
-			return nil
-		case err == nil:
-			return ErrAddressTaken
-		case err != ErrAccountNotFound:
+		if err != nil && err != ErrAccountNotFound {
 			return err
 		}
-		if p.Reserved {
+		exists := err == nil
+		if exists && !a.Destroyed && (Keys{r.IdentityKey, r.RecoveryKey}).same(a) {
+			return nil
+		}
+		if p.Mode == shyake.RegistrationClosed {
+			return ErrRegistrationClosed
+		}
+		if exists || p.Reserved {
 			return ErrAddressTaken
 		}
-		switch p.Mode {
-		case shyake.RegistrationClosed:
-			return ErrRegistrationClosed
-		case shyake.RegistrationInvite:
+		if p.Mode == shyake.RegistrationInvite {
 			if err := useInvite(tx, r.Invite, p.Invite, now); err != nil {
 				return err
 			}
