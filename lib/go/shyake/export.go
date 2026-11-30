@@ -3,6 +3,7 @@ package shyake
 import (
 	"bytes"
 	"crypto/subtle"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -281,23 +282,33 @@ func (p *ExportPayload) Check() error {
 	if _, err := p.KEMKeys[0].Endorsement.Verify(p.IdentityKey); err != nil {
 		return err
 	}
-	return p.checkStatements()
+	return CheckStatements(p.Address, p.Statements, p.IdentityKey, p.RecoveryKey)
 }
 
-// checkStatements is SPEC.md §14.3 step 4: the chain rules of §8.4 from the
-// first statement on, without the first statement's signature.
-func (p *ExportPayload) checkStatements() error {
-	if len(p.Statements) == 0 {
+// CheckStatements checks the Identity Replacement Statements of the account
+// at address a, oldest first, as SPEC.md §14.3 step 4 does: the chain rules of
+// §8.4 from the first statement on, without the first statement's signature,
+// ending at identity and recovery. An empty list passes.
+func CheckStatements(
+	a Address, statements []*ReplacementStatement, identity, recovery DSAPublicKey,
+) error {
+	if len(statements) > MaxStatements {
+		return malformed(ReasonListLength, "statements")
+	}
+	if len(statements) == 0 {
 		return nil
 	}
-	seen := map[Fingerprint]bool{p.Statements[0].OldFingerprint: true}
+	if slices.Contains(statements, nil) {
+		return ErrInvalid
+	}
+	seen := map[Fingerprint]bool{statements[0].OldFingerprint: true}
 	seenKey := map[DSAPublicKey]bool{}
-	for i, st := range p.Statements {
-		if st.Address != p.Address {
+	for i, st := range statements {
+		if st.Address != a {
 			return ErrChain
 		}
 		if i > 0 {
-			prev := p.Statements[i-1]
+			prev := statements[i-1]
 			if st.OldFingerprint != prev.NewFingerprint() {
 				return ErrChain
 			}
@@ -312,9 +323,9 @@ func (p *ExportPayload) checkStatements() error {
 		seen[fp] = true
 		seenKey[st.NewIdentityKey] = true
 	}
-	last := p.Statements[len(p.Statements)-1]
-	if subtle.ConstantTimeCompare(last.NewIdentityKey[:], p.IdentityKey[:]) != 1 ||
-		subtle.ConstantTimeCompare(last.NewRecoveryKey[:], p.RecoveryKey[:]) != 1 {
+	last := statements[len(statements)-1]
+	if subtle.ConstantTimeCompare(last.NewIdentityKey[:], identity[:]) != 1 ||
+		subtle.ConstantTimeCompare(last.NewRecoveryKey[:], recovery[:]) != 1 {
 		return ErrChain
 	}
 	return nil
