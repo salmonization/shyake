@@ -489,12 +489,14 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		t.Run("Step4_ActorHostRefusedBySection10_5", func(t *testing.T) {
 			burnPeer := NewMockPeer()
 			defer burnPeer.Close()
+			env.auditor.AllowHost(burnPeer.Host)
 
 			port, err := AllocPort()
 			if err != nil {
 				t.Fatalf("AllocPort: %v", err)
 			}
 			host := LoopbackHost(port)
+			env.auditor.AllowHost(host)
 			dataDir := t.TempDir()
 
 			inst1, err := StartInstance(
@@ -513,12 +515,14 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 				t.Fatalf("start phase 1 instance: %v", err)
 			}
 			c1 := NewClient(inst1.Host, defaultPowBits)
+			c1.Auditor = env.auditor
 			localSender := mustNewAccount(t, inst1.Host, "")
 			c1.MustRegister(t, localSender, "")
 			remoteRecip := mustNewAccount(t, burnPeer.Host, "")
 			_, burnMailID := c1.MustSubmitMail(
 				t, localSender, remoteRecip, "burn 10.5", "body",
 			)
+			env.auditor.AssertClean(t, "burn_phase1", inst1)
 			if err := inst1.Stop(); err != nil {
 				t.Fatalf("stop phase 1 instance: %v", err)
 			}
@@ -546,6 +550,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 
 			burnPeer.ResetRecords()
 			c2 := NewClient(inst2.Host, defaultPowBits)
+			c2.Auditor = env.auditor
 			stmt, _ := shyake.SignBurn(
 				remoteRecip.Identity, burnMailID, remoteRecip.Address, NowUnix(),
 			)
@@ -556,6 +561,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 				t.Fatalf("unlisted loopback peer received %d requests on "+
 					"inbound burn, want 0", got)
 			}
+			env.auditor.AssertClean(t, "burn_phase2", inst2)
 		})
 
 		// Step 4: actor identity unavailable -> 502 identity_unavailable.

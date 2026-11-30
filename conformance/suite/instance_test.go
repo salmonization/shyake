@@ -15,6 +15,7 @@ var (
 
 type instanceEnv struct {
 	serverCmd    string
+	auditor      *LogAuditor
 	open         *Instance
 	openClient   *Client
 	invite       *Instance
@@ -35,17 +36,22 @@ func TestInstance(t *testing.T) {
 		t.Skipf("%s is not set; skipping black-box instance conformance tests", EnvServer)
 	}
 
+	auditor := NewLogAuditor()
+
 	mockPeer := NewMockPeer()
 	t.Cleanup(mockPeer.Close)
+	auditor.AllowHost(mockPeer.Host)
 
 	unlistedPeer := NewMockPeer()
 	t.Cleanup(unlistedPeer.Close)
+	auditor.AllowHost(unlistedPeer.Host)
 
 	start := func(name string, cfg InstanceConfig) *Instance {
 		inst, err := StartInstance(context.Background(), serverCmd, cfg)
 		if err != nil {
 			t.Fatalf("start %s instance: %v", name, err)
 		}
+		auditor.AllowHost(inst.Host)
 		t.Cleanup(func() {
 			if t.Failed() {
 				t.Logf(
@@ -60,6 +66,15 @@ func TestInstance(t *testing.T) {
 		return inst
 	}
 
+	invites := []InviteConfig{
+		{Code: "once-code", MaxUses: 1},
+		{Code: "multi-code", MaxUses: 10},
+		{Code: "expired-code", MaxUses: 5, ExpiresAt: 1700000000},
+	}
+	for _, inv := range invites {
+		auditor.RecordInvite(inv.Code)
+	}
+
 	openInst := start("open", InstanceConfig{
 		Registration:    "open",
 		ReservedLocals:  []string{"admin"},
@@ -69,12 +84,8 @@ func TestInstance(t *testing.T) {
 		DevAllowHosts:   []string{mockPeer.Host},
 	})
 	inviteInst := start("invite", InstanceConfig{
-		Registration: "invite",
-		Invites: []InviteConfig{
-			{Code: "once-code", MaxUses: 1},
-			{Code: "multi-code", MaxUses: 10},
-			{Code: "expired-code", MaxUses: 5, ExpiresAt: 1700000000},
-		},
+		Registration:    "invite",
+		Invites:         invites,
 		Federation:      "open",
 		PowBits:         defaultPowBits,
 		MaxEnvelopeSize: defaultMaxEnvelopeSize,
@@ -94,16 +105,23 @@ func TestInstance(t *testing.T) {
 		MaxMailboxBytes: 16384,
 	})
 
+	newAuditedClient := func(host string) *Client {
+		cl := NewClient(host, defaultPowBits)
+		cl.Auditor = auditor
+		return cl
+	}
+
 	env := &instanceEnv{
 		serverCmd:    serverCmd,
+		auditor:      auditor,
 		open:         openInst,
-		openClient:   NewClient(openInst.Host, defaultPowBits),
+		openClient:   newAuditedClient(openInst.Host),
 		invite:       inviteInst,
-		inviteClient: NewClient(inviteInst.Host, defaultPowBits),
+		inviteClient: newAuditedClient(inviteInst.Host),
 		closed:       closedInst,
-		closedClient: NewClient(closedInst.Host, defaultPowBits),
+		closedClient: newAuditedClient(closedInst.Host),
 		quota:        quotaInst,
-		quotaClient:  NewClient(quotaInst.Host, defaultPowBits),
+		quotaClient:  newAuditedClient(quotaInst.Host),
 		mockPeer:     mockPeer,
 		unlistedPeer: unlistedPeer,
 	}
@@ -123,6 +141,13 @@ func TestInstance(t *testing.T) {
 	t.Run("RelayInbound", func(t *testing.T) { testInstanceRelayInbound(t, env) })
 	t.Run("OutboundGuardsAndRelay", func(t *testing.T) {
 		testInstanceOutboundGuardsAndRelay(t, env)
+	})
+	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
+	t.Run("LogAudit", func(t *testing.T) {
+		auditor.AssertClean(t, "open", openInst)
+		auditor.AssertClean(t, "invite", inviteInst)
+		auditor.AssertClean(t, "closed", closedInst)
+		auditor.AssertClean(t, "quota", quotaInst)
 	})
 }
 
