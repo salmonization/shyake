@@ -579,6 +579,10 @@ exactly one value.
 | Key ID (`kem_key_id`) | first 8 bytes of `SHA-256(kem_key)` |
 | Fingerprint | `SHA-256("shyake/v1/fingerprint" ‖ identity_key ‖ recovery_key)` |
 
+The Mail ID is derived, not assigned: anyone who holds the envelope computes the same ID, and no
+instance chooses it. It is the hash of the encrypted envelope, not of the content, so the same text
+sent twice has two Mail IDs.
+
 The envelope begins with its own magic number (Section 6.5), so the Mail ID needs no label. Both
 keys in the fingerprint have a fixed length, so their concatenation is unambiguous.
 
