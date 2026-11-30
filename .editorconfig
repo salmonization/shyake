@@ -11,8 +11,14 @@ indent_size = 4
 [Makefile]
 indent_style = tab
 
+# gofmt indents with tabs and counts them as 8 columns (see AGENTS.md, Go)
+[*.go]
+indent_style = tab
+indent_size = 8
+tab_width = 8
+
 # Linux kernel style: tabs, 8 columns wide (see .clang-format)
-[client/**.{c,h}]
+[{client,lib}/**.{c,h}]
 indent_style = tab
 indent_size = 8
 tab_width = 8

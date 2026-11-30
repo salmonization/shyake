@@ -123,6 +123,9 @@ Linux kernel coding style
 ### Go
 
 - Go 1.26+. No cgo. `gofmt` formatting, `go vet` clean.
+- Lines are at most 100 columns, with a tab counted as 8 columns, as `gofmt` counts it. The limit
+  holds for tests too, and `lll` in [.golangci.yml](.golangci.yml) checks it. Split a long string
+  literal with `+` rather than exceed the limit.
 - Comments follow the Comments rules below. Every exported identifier has a doc comment, as Go
   convention expects.
 - `golangci-lint run` is clean with the repository's [.golangci.yml](.golangci.yml).
