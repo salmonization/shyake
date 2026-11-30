@@ -357,11 +357,13 @@ func TestFederation(t *testing.T) {
 			t.Fatalf("GET bob via A proxy: %v", err)
 		}
 		respProxy.AssertStatus(t, http.StatusOK)
+		if !bytes.Equal(respProxy.Body, respDirect.Body) {
+			t.Fatalf("proxied identity body differs from direct:\nproxy:  %q\ndirect: %q", respProxy.Body, respDirect.Body)
+		}
 		proxyID, err := shyake.ParseIdentity(respProxy.Body, bob.Address)
 		if err != nil {
 			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respProxy.Body))
 		}
-
 		if proxyID.Address != directID.Address ||
 			proxyID.IdentityKey != directID.IdentityKey ||
 			proxyID.RecoveryKey != directID.RecoveryKey ||

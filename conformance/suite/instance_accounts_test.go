@@ -100,9 +100,10 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		resp.AssertError(t, http.StatusBadRequest, "bad_request")
 	})
 
-	// SPEC.md §9.1: A body is a JSON object, member names are case-sensitive,
-	// duplicate names and wrong types answer 400 bad_request, and unknown
-	// members MUST be ignored.
+	// SPEC.md §9.1: A body is a JSON object in UTF-8; invalid UTF-8, escaped
+	// unpaired surrogates, repeated member names in any object, and wrong types
+	// answer 400 bad_request across the whole body, unknown members included.
+	// Unknown members and the size of numbers in them MUST be ignored.
 	t.Run("StrictJSONBodies", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
@@ -119,23 +120,29 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		}
 		endB64 := shyake.EncodeBase64(newEnd.Marshal())
 
+		rawInvalidUTF8 := append(append([]byte(`{"endorsement":"`+endB64+`","note":"`), 0xff), []byte(`"}`)...)
+
 		badBodies := []struct {
 			name string
-			body string
+			body []byte
 		}{
-			{"invalid_json", `{not json`},
-			{"array_not_object", `[]`},
-			{"wrong_case_member", `{"Endorsement":"` + endB64 + `"}`},
-			{"duplicate_member", `{"endorsement":"` + endB64 + `","endorsement":"` + endB64 + `"}`},
-			{"escaped_duplicate_member", `{"endorsement":"` + endB64 + `","endorse\u006dent":"` + endB64 + `"}`},
-			{"unpaired_surrogate", `{"endorsement":"\ud800"}`},
-			{"wrong_type", `{"endorsement":123}`},
-			{"trailing_garbage", `{"endorsement":"` + endB64 + `"} {}`},
+			{"invalid_json", []byte(`{not json`)},
+			{"array_not_object", []byte(`[]`)},
+			{"wrong_case_member", []byte(`{"Endorsement":"` + endB64 + `"}`)},
+			{"duplicate_member", []byte(`{"endorsement":"` + endB64 + `","endorsement":"` + endB64 + `"}`)},
+			{"escaped_duplicate_member", []byte(`{"endorsement":"` + endB64 + `","endorse\u006dent":"` + endB64 + `"}`)},
+			{"unpaired_surrogate", []byte(`{"endorsement":"\ud800"}`)},
+			{"unknown_unpaired_surrogate", []byte(`{"endorsement":"` + endB64 + `","note":"\ud800"}`)},
+			{"member_name_unpaired_surrogate", []byte(`{"endorsement":"` + endB64 + `","\udc00":1}`)},
+			{"unknown_raw_invalid_utf8", rawInvalidUTF8},
+			{"unknown_nested_duplicate_member", []byte(`{"endorsement":"` + endB64 + `","x":{"a":1,"a":2}}`)},
+			{"wrong_type", []byte(`{"endorsement":123}`)},
+			{"trailing_garbage", []byte(`{"endorsement":"` + endB64 + `"} {}`)},
 		}
 		for _, tc := range badBodies {
 			t.Run(tc.name, func(t *testing.T) {
 				resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
-					acct, shyake.KeyIdentity, 0, "", []byte(tc.body))
+					acct, shyake.KeyIdentity, 0, "", tc.body)
 				if err != nil {
 					t.Fatalf("PUT endorsement (%s): %v", tc.name, err)
 				}
@@ -152,6 +159,41 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 				t.Fatalf("PUT endorsement with unknown field: %v", err)
 			}
 			resp.AssertStatus(t, http.StatusOK)
+		})
+
+		// SPEC.md §9.1: MUST NOT reject a body for the size of a number in an
+		// unknown member.
+		t.Run("unknown_large_numbers_ignored", func(t *testing.T) {
+			kem2, err := shyake.NewKEMKey()
+			if err != nil {
+				t.Fatalf("NewKEMKey: %v", err)
+			}
+			end2, err := shyake.SignEndorsement(acct.Identity, kem2.PublicKey(), now+1, now+30*24*3600)
+			if err != nil {
+				t.Fatalf("SignEndorsement: %v", err)
+			}
+			end2B64 := shyake.EncodeBase64(end2.Marshal())
+			body := []byte(`{"endorsement":"` + end2B64 + `","x":1E+400,"y":-1E-400}`)
+			resp, err := c.DoSigned(context.Background(), http.MethodPut, target,
+				acct, shyake.KeyIdentity, 0, "", body)
+			if err != nil {
+				t.Fatalf("PUT endorsement with large unknown numbers: %v", err)
+			}
+			resp.AssertStatus(t, http.StatusOK)
+
+			respGet, err := c.DoRaw(context.Background(), http.MethodGet,
+				"accounts/"+acct.Address.String(), c.Host, nil, nil)
+			if err != nil {
+				t.Fatalf("GET account after unknown_large_numbers_ignored: %v", err)
+			}
+			respGet.AssertStatus(t, http.StatusOK)
+			idResp, err := shyake.ParseIdentity(respGet.Body, acct.Address)
+			if err != nil {
+				t.Fatalf("ParseIdentity: %v; body: %s", err, string(respGet.Body))
+			}
+			if !bytes.Equal(idResp.Endorsement.Marshal(), end2.Marshal()) {
+				t.Fatal("stored endorsement did not update to new endorsement")
+			}
 		})
 	})
 
