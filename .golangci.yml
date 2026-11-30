@@ -33,6 +33,10 @@ linters:
           msg: "libraries and servers do not print. Return an error or log through slog."
         - pattern: ^time\.Sleep$
           msg: "do not wait out a race. Fix the ordering that needs the wait."
+        - pattern: ^(http\.(Get|Head|Post|PostForm|DefaultClient|DefaultTransport|Client\.(Do|Get|Head|Post|PostForm))|net\.(Dial|DialTimeout|Dialer\.(Dial|DialContext)))$
+          msg: "an instance reaches other hosts only through internal/fed, which guards every connection (SPEC.md §10.5)."
+        - pattern: ^http\.(NewServeMux|Handle|HandleFunc|DefaultServeMux)$
+          msg: "route on the raw request target after the checks of SPEC.md §9.1. ServeMux cleans paths and redirects first."
     godox:
       keywords:
         - TODO
@@ -48,6 +52,15 @@ linters:
         linters:
           - forbidigo
           - gosec
+      # The outbound and routing rules are for server/go. Only its internal/fed connects.
+      - path-except: server/go/
+        linters:
+          - forbidigo
+        text: "SPEC.md §10.5|SPEC.md §9.1"
+      - path: server/go/internal/fed/
+        linters:
+          - forbidigo
+        text: "SPEC.md §10.5"
 
 formatters:
   enable:
