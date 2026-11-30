@@ -277,3 +277,17 @@ so that they are not proposed again without a new reason.
   stole it would verify as current mail, and contacts would hold the key as both current and
   replaced.
 - **Gives up:** returning to an earlier identity key. The user makes a new one.
+
+## Implementations
+
+### D31. shyake-server-go keeps its state in one bbolt file
+
+- **Decision:** shyake-server-go stores all state in one bbolt file under its data directory. Each
+  request that changes state is one write transaction, and the checks a write depends on run again
+  inside it. Signatures, proofs of work, and outbound requests run outside transactions.
+- **Why:** bbolt is pure Go, small, and gives atomic multi-key writes and crash safety in one file.
+  Two independent implementations of shyake-server-go were compared, and the one on bbolt was kept.
+- **Gives up:** SQL queries, and access by more than one process at a time. Neither is needed by a
+  single self-hosted instance.
+- **Rejected alternatives:** SQLite (cgo, or a much larger dependency tree in pure Go). One state
+  file rewritten on every change (every write costs as much as the whole state, under one lock).

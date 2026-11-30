@@ -22,7 +22,7 @@
 | Server | Language | Notes |
 |---|---|---|
 | shyake-server-cf | TypeScript | Use Cloudflare Workers and D1. |
-| shyake-server-go | Go | For self-hosting. Use SQLite |
+| shyake-server-go | Go | For self-hosting. State in one bbolt file (D31) |
 
 **Codebase Structure**:
 

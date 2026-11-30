@@ -51,7 +51,9 @@ wrapper script is fine when a server uses flags, environment variables, or a pla
 
 1. The suite allocates a free TCP port on `127.0.0.1` and a fresh empty temporary directory
    (`data_dir`) for each instance it needs. Multiple instances run concurrently to cover different
-   policies; the suite never restarts an instance to change its configuration.
+   policies. One test stops an instance and starts it again on the same `data_dir` and port, with
+   a different `dev_allow_hosts` (SPEC.md §11.2 step 4). The instance MUST keep its state across
+   that restart. The suite restarts no other instance.
 2. The suite writes a JSON configuration file and sets `SHYAKE_SUITE_CONFIG` in the child
    environment to its absolute path.
 3. The suite executes the configured command via `/bin/sh -c <command>` in its own process group.
@@ -93,7 +95,7 @@ Field definitions:
 |---|---|---|---|
 | `host` | string | Yes | Canonical host the instance serves (SPEC.md §4.1.1), always `127.0.0.1:<port>`. Published in `GET instance` and enforced for `421 wrong_host` (§9.1). |
 | `port` | integer | Yes | TCP port on `127.0.0.1` to listen on with plain HTTP. Always matches the port in `host`. |
-| `data_dir` | string | Yes | Absolute path to a dedicated empty directory for this instance's persistent state. |
+| `data_dir` | string | Yes | Absolute path to a dedicated directory for this instance's persistent state. It is empty at the first start, and holds that state when the suite starts the instance again. |
 | `registration` | string | Yes | Registration policy (§12.2): `"open"`, `"invite"`, or `"closed"`. |
 | `invites` | array | No | Pre-seeded invite codes when `registration` is `"invite"`. Each entry is `{"code": string, "max_uses": int, "expires_at": int}`. `max_uses` is the total number of distinct accounts that may register with the code (idempotent retries for the same account do not consume a use, §9.5.3). `expires_at` is an optional Unix timestamp in seconds; `0` or omitted means no expiry. |
 | `reserved_locals` | array of strings | No | Canonical local parts reserved by the operator (§12.2). Attempting to register `<local>@<host>` MUST answer `409 address_taken`. |
