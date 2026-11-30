@@ -116,3 +116,41 @@ jobs:
             cat "$RUNNER_TEMP"/race/server.*
             exit 1
           fi
+
+  commits:
+    name: commit messages
+    if: github.ref_type == 'branch' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Only Co-Authored-By trailers, no session URLs (AGENTS.md)
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            commits=$(git rev-list "$BEFORE..$AFTER")
+          else
+            commits=$(git rev-list "$AFTER" --not --exclude="refs/remotes/origin/$GITHUB_REF_NAME" --remotes=origin)
+          fi
+          bad=0
+          for c in $commits; do
+            msg=$(git log -1 --format=%B "$c")
+            subject=$(git log -1 --format='%h %s' "$c")
+            while IFS= read -r key; do
+              if printf '%s\n' "$key" | grep -Eq '^[A-Z][A-Za-z0-9]*(-[A-Za-z0-9]+)+$' &&
+                ! printf '%s\n' "$key" | grep -Eiq '^co-authored-by$'; then
+                echo "::error::$subject: trailer $key. The only trailer is Co-Authored-By (AGENTS.md)."
+                bad=1
+              fi
+            done < <(printf '%s\n' "$msg" | git interpret-trailers --parse | sed -n 's/^\([^:]*\):.*/\1/p')
+            if printf '%s\n' "$msg" | grep -q 'claude\.ai/code/session'; then
+              echo "::error::$subject: a session URL. Commit messages carry none (AGENTS.md)."
+              bad=1
+            fi
+          done
+          exit "$bad"
