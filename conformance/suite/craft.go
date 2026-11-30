@@ -44,7 +44,7 @@ func (a *Account) Fingerprint() shyake.Fingerprint {
 func NewAccount(host, local string) (*Account, error) {
 	if local == "" {
 		n := accountCounter.Add(1)
-		local = fmt.Sprintf("u%d", n)
+		local = fmt.Sprintf("user%d", n)
 	}
 	addr, err := shyake.ParseAddress(local + "@" + host)
 	if err != nil {
