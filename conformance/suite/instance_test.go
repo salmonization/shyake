@@ -16,6 +16,7 @@ var (
 type instanceEnv struct {
 	serverCmd    string
 	auditor      *LogAuditor
+	clientIP     string
 	open         *Instance
 	openClient   *Client
 	invite       *Instance
@@ -37,6 +38,16 @@ func TestInstance(t *testing.T) {
 	}
 
 	auditor := NewLogAuditor()
+	clientIP := ""
+	if ProbeClientLoopbackIP() {
+		clientIP = clientLoopbackIP
+		auditor.SetClientIP(clientIP)
+	} else {
+		t.Logf(
+			"%s is not bindable on this host; unported client IP log check skipped",
+			clientLoopbackIP,
+		)
+	}
 
 	mockPeer := NewMockPeer()
 	t.Cleanup(mockPeer.Close)
@@ -108,12 +119,14 @@ func TestInstance(t *testing.T) {
 	newAuditedClient := func(host string) *Client {
 		cl := NewClient(host, defaultPowBits)
 		cl.Auditor = auditor
+		cl.SetLocalIP(clientIP)
 		return cl
 	}
 
 	env := &instanceEnv{
 		serverCmd:    serverCmd,
 		auditor:      auditor,
+		clientIP:     clientIP,
 		open:         openInst,
 		openClient:   newAuditedClient(openInst.Host),
 		invite:       inviteInst,
@@ -141,6 +154,9 @@ func TestInstance(t *testing.T) {
 	t.Run("RelayInbound", func(t *testing.T) { testInstanceRelayInbound(t, env) })
 	t.Run("OutboundGuardsAndRelay", func(t *testing.T) {
 		testInstanceOutboundGuardsAndRelay(t, env)
+	})
+	t.Run("InstanceDataExport", func(t *testing.T) {
+		testInstanceDataExport(t, env)
 	})
 	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
 	t.Run("LogAudit", func(t *testing.T) {

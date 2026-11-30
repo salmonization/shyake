@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -23,6 +24,17 @@ type Client struct {
 	Auditor *LogAuditor
 }
 
+// ProbeClientLoopbackIP checks whether this host allows binding 127.0.0.2 so
+// suite clients can use a distinct source IP for unported client IP log checks.
+func ProbeClientLoopbackIP() bool {
+	ln, err := net.Listen("tcp", clientLoopbackIP+":0")
+	if err != nil {
+		return false
+	}
+	_ = ln.Close()
+	return true
+}
+
 // NewClient returns a Client targeting host with redirects disabled.
 func NewClient(host string, powBits int) *Client {
 	if powBits == 0 {
@@ -38,6 +50,31 @@ func NewClient(host string, powBits int) *Client {
 			},
 		},
 	}
+}
+
+// SetLocalIP configures c's HTTP transport to dial from ip.
+func (c *Client) SetLocalIP(ip string) {
+	if ip == "" {
+		return
+	}
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return
+	}
+	tr, ok := http.DefaultTransport.(*http.Transport)
+	var cloned *http.Transport
+	if ok {
+		cloned = tr.Clone()
+	} else {
+		cloned = &http.Transport{}
+	}
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		LocalAddr: &net.TCPAddr{IP: parsed},
+	}
+	cloned.DialContext = dialer.DialContext
+	c.HTTP.Transport = cloned
 }
 
 // Resp holds an HTTP response from an instance.

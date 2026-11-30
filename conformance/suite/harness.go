@@ -24,13 +24,20 @@ const (
 	EnvServer = "SHYAKE_SUITE_SERVER"
 	EnvPeer   = "SHYAKE_SUITE_PEER"
 	EnvConfig = "SHYAKE_SUITE_CONFIG"
+	EnvAction = "SHYAKE_SUITE_ACTION"
+	EnvExport = "SHYAKE_SUITE_EXPORT"
 )
+
+// ExitUnsupported is the exit code a server command returns when it does not
+// offer instance data export/import (SPEC.md §16.3).
+const ExitUnsupported = 3
 
 const (
 	defaultPowBits         = 16
 	defaultMaxEnvelopeSize = 65536
 	startupTimeout         = 30 * time.Second
 	shutdownTimeout        = 5 * time.Second
+	actionTimeout          = 60 * time.Second
 	pollInterval           = 50 * time.Millisecond
 )
 
@@ -296,4 +303,97 @@ func (i *Instance) Stop() error {
 		}
 	})
 	return i.stopErr
+}
+
+// RunAction executes command once with SHYAKE_SUITE_ACTION (export or import),
+// SHYAKE_SUITE_EXPORT, and SHYAKE_SUITE_CONFIG set, returning its exit code
+// and captured output (SPEC.md §16.3).
+func RunAction(
+	ctx context.Context,
+	command, action, exportPath string,
+	cfg InstanceConfig,
+) (int, string, error) {
+	if command == "" {
+		return -1, "", errors.New("run action: empty server command")
+	}
+	if cfg.DataDir == "" {
+		return -1, "", errors.New("run action: empty data_dir")
+	}
+	if cfg.Host == "" && cfg.Port != 0 {
+		cfg.Host = LoopbackHost(cfg.Port)
+	}
+	if cfg.Registration == "" {
+		cfg.Registration = "open"
+	}
+	if cfg.Federation == "" {
+		cfg.Federation = "open"
+	}
+	if cfg.PowBits == 0 {
+		cfg.PowBits = defaultPowBits
+	}
+	if cfg.MaxEnvelopeSize == 0 {
+		cfg.MaxEnvelopeSize = defaultMaxEnvelopeSize
+	}
+
+	tmpDir, err := os.MkdirTemp("", "shyake-suite-action-*")
+	if err != nil {
+		return -1, "", fmt.Errorf("create temp dir: %w", err)
+	}
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+
+	rawCfg, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return -1, "", fmt.Errorf("marshal config: %w", err)
+	}
+	cfgPath := filepath.Join(tmpDir, "config.json")
+	if err := os.WriteFile(cfgPath, rawCfg, 0o600); err != nil {
+		return -1, "", fmt.Errorf("write config: %w", err)
+	}
+
+	logs := &syncBuffer{}
+	//nolint:gosec // G204: runs the operator-supplied server command under test.
+	cmd := exec.Command("/bin/sh", "-c", command)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Env = append(
+		os.Environ(),
+		EnvConfig+"="+cfgPath,
+		EnvAction+"="+action,
+		EnvExport+"="+exportPath,
+	)
+	cmd.Stdout = logs
+	cmd.Stderr = logs
+
+	if err := cmd.Start(); err != nil {
+		return -1, "", fmt.Errorf("start action %q: %w", action, err)
+	}
+
+	var waitErr error
+	done := make(chan struct{})
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
+
+	actCtx, cancel := context.WithTimeout(ctx, actionTimeout)
+	defer cancel()
+
+	select {
+	case <-done:
+	case <-actCtx.Done():
+		pgid := cmd.Process.Pid
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		<-done
+		return -1, logs.String(), fmt.Errorf(
+			"action %q timed out (%w)", action, actCtx.Err(),
+		)
+	}
+
+	if waitErr == nil {
+		return 0, logs.String(), nil
+	}
+	var exitErr *exec.ExitError
+	if errors.As(waitErr, &exitErr) {
+		return exitErr.ExitCode(), logs.String(), waitErr
+	}
+	return -1, logs.String(), waitErr
 }
