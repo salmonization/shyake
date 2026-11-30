@@ -320,6 +320,17 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		postRelay(c, rawBlk, MintPowB64(t, shyake.MailChallenge(blkID), c.PowBits)).
 			AssertError(t, http.StatusForbidden, "blocked")
 
+		// Step 8: sender host refused by §10.5 (loopback not in dev_allow_hosts)
+		// -> 403 federation_refused without connecting.
+		env.unlistedPeer.ResetRecords()
+		unlistedSender := mustNewAccount(t, env.unlistedPeer.Host, "")
+		rawUnlisted, unlistedID := SealMail(t, unlistedSender, recip, 0, "unlisted sender", "no")
+		postRelay(c, rawUnlisted, MintPowB64(t, shyake.MailChallenge(unlistedID), c.PowBits)).
+			AssertError(t, http.StatusForbidden, "federation_refused")
+		if got := env.unlistedPeer.TotalRequests(); got != 0 {
+			t.Fatalf("unlisted loopback peer received %d requests on inbound relay, want 0", got)
+		}
+
 		// Step 8: sender identity lookup fails (500) -> 502 identity_unavailable.
 		unavailSender := mustNewAccount(t, env.mockPeer.Host, "")
 		env.mockPeer.SetAccountHandler(unavailSender.Address.String(), func(w http.ResponseWriter, _ *http.Request) {
@@ -386,6 +397,73 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		localActorStmt, _ := shyake.SignBurn(recip.Identity, mailID, recip.Address, NowUnix())
 		localActorRaw, _ := localActorStmt.Marshal()
 		postRelayBurn(c, localActorRaw).AssertError(t, http.StatusForbidden, "federation_refused")
+
+		// Step 4: actor host refused by §10.5 (loopback not in dev_allow_hosts)
+		// -> 403 federation_refused without connecting.
+		// Phase 1 delivers an outbound mail to burnPeer (allowed); phase 2
+		// restarts the instance on the same data_dir without burnPeer in
+		// dev_allow_hosts so the mail is held but burnPeer is now refused.
+		t.Run("Step4_ActorHostRefusedBySection10_5", func(t *testing.T) {
+			burnPeer := NewMockPeer()
+			defer burnPeer.Close()
+
+			port, err := AllocPort()
+			if err != nil {
+				t.Fatalf("AllocPort: %v", err)
+			}
+			host := LoopbackHost(port)
+			dataDir := t.TempDir()
+
+			inst1, err := StartInstance(context.Background(), env.serverCmd, InstanceConfig{
+				Host:            host,
+				Port:            port,
+				DataDir:         dataDir,
+				Registration:    "open",
+				Federation:      "open",
+				PowBits:         defaultPowBits,
+				MaxEnvelopeSize: defaultMaxEnvelopeSize,
+				DevAllowHosts:   []string{burnPeer.Host},
+			})
+			if err != nil {
+				t.Fatalf("start phase 1 instance: %v", err)
+			}
+			c1 := NewClient(inst1.Host, defaultPowBits)
+			localSender := mustNewAccount(t, inst1.Host, "")
+			c1.MustRegister(t, localSender, "")
+			remoteRecip := mustNewAccount(t, burnPeer.Host, "")
+			_, burnMailID := c1.MustSubmitMail(t, localSender, remoteRecip, "burn 10.5", "body")
+			if err := inst1.Stop(); err != nil {
+				t.Fatalf("stop phase 1 instance: %v", err)
+			}
+
+			inst2, err := StartInstance(context.Background(), env.serverCmd, InstanceConfig{
+				Host:            host,
+				Port:            port,
+				DataDir:         dataDir,
+				Registration:    "open",
+				Federation:      "open",
+				PowBits:         defaultPowBits,
+				MaxEnvelopeSize: defaultMaxEnvelopeSize,
+			})
+			if err != nil {
+				t.Fatalf("start phase 2 instance: %v", err)
+			}
+			defer func() {
+				if t.Failed() {
+					t.Logf("=== phase 2 instance logs ===\n%s", inst2.Logs())
+				}
+				_ = inst2.Stop()
+			}()
+
+			burnPeer.ResetRecords()
+			c2 := NewClient(inst2.Host, defaultPowBits)
+			stmt, _ := shyake.SignBurn(remoteRecip.Identity, burnMailID, remoteRecip.Address, NowUnix())
+			stmtRaw, _ := stmt.Marshal()
+			postRelayBurn(c2, stmtRaw).AssertError(t, http.StatusForbidden, "federation_refused")
+			if got := burnPeer.TotalRequests(); got != 0 {
+				t.Fatalf("unlisted loopback peer received %d requests on inbound burn, want 0", got)
+			}
+		})
 
 		// Step 4: actor identity unavailable -> 502 identity_unavailable.
 		// Submit an outbound mail from a local sender to a remote recipient on
@@ -640,6 +718,28 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			})
 			rawEnv, _ := SealMail(t, sender, remote, 0, "map502", "body")
 			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertError(t, http.StatusBadGateway, "relay_unreachable")
+		}
+
+		// SPEC.md §10.3 step 4–5: a 403 refusal without an error member or with
+		// an error code not in §9.2 answers 502 relay_unreachable and stores nothing.
+		for _, badBody := range []string{
+			`{"message":"no error member"}`,
+			`{"error":"not_a_spec_code","message":"unknown code"}`,
+		} {
+			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(badBody))
+			})
+			rawEnv, mailID := SealMail(t, sender, remote, 0, "bad 403 body", "body")
+			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertError(t, http.StatusBadGateway, "relay_unreachable")
+
+			respCheck, err := c.DoSigned(context.Background(), http.MethodGet,
+				"mail/"+mailID.String(), sender, shyake.KeyIdentity, 0, "", nil)
+			if err != nil {
+				t.Fatalf("GET unsent mail: %v", err)
+			}
+			respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
 		}
 
 		// 15-second relay timeout (§10.3 step 2 & 5).

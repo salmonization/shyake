@@ -148,12 +148,14 @@ func StartInstance(ctx context.Context, command string, cfg InstanceConfig) (*In
 	if err != nil {
 		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
-	dataDir := filepath.Join(rootDir, "data")
-	if err := os.Mkdir(dataDir, 0o700); err != nil {
-		_ = os.RemoveAll(rootDir)
-		return nil, fmt.Errorf("create data dir: %w", err)
+	if cfg.DataDir == "" {
+		dataDir := filepath.Join(rootDir, "data")
+		if err := os.Mkdir(dataDir, 0o700); err != nil {
+			_ = os.RemoveAll(rootDir)
+			return nil, fmt.Errorf("create data dir: %w", err)
+		}
+		cfg.DataDir = dataDir
 	}
-	cfg.DataDir = dataDir
 
 	rawCfg, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
