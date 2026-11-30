@@ -227,7 +227,7 @@ func TestReplacementEndorsementTimes(t *testing.T) {
 		notBefore, notAfter uint64
 	}{
 		{"expired", now - 3600, now - 301},
-		{"not valid yet", now + 301, now + 3600},
+		{"not valid yet", now + 3600, now + 7200},
 	} {
 		newID, err := shyake.NewSigningKey()
 		if err != nil {

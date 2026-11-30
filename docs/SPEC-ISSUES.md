@@ -22,6 +22,13 @@ None yet.
 
 ## Resolved
 
+### One `received_at` per mail, one per entry in an export
+
+- Section: SPEC.md §9.5.9, §16.3 check 5
+- Found by: server/go, instance data import
+- Resolution: the inbox and sent entries of a mail to oneself have the same `received_at`, the one
+  `GET mail/<mail_id>` answers. Import check 5 rejects an export where they differ.
+
 ### The address rule of check 2 and the identity proxy
 
 - Section: SPEC.md §9.3 check 2, §9.5.2
