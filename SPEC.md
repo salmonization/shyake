@@ -2108,6 +2108,8 @@ An importer MUST check all of these, and MUST reject the whole export if any fai
 4. No two envelopes have the same Mail ID, and at least one entry names each envelope.
 5. Each entry names an account of the export and an envelope that came before it. In `inbox` the
    account is the envelope's recipient, and in `sent` it is the sender. No entry appears twice.
+   When an account has an entry in both folders for one envelope, a mail to itself, both have the
+   same `received_at`, the one `GET mail/<mail_id>` answers (Section 9.5.9).
 6. Each block names an account of the export. No block appears twice.
 7. No two burn records have the same Mail ID, and no envelope has a burn record's Mail ID. The
    sender or the recipient of each burn record has the instance's host. A statement decodes
