@@ -11,37 +11,37 @@ import (
 // body carries an envelope (SPEC.md §9.1).
 type route struct {
 	pattern  string
-	handle   func(*Server, *request) (*reply, error)
+	handle   handler
 	params   []string
 	envelope bool
 }
 
+type handler func(*Server, *request) (*reply, error)
+
+func endpoint(pattern string, handle handler, params ...string) *route {
+	return &route{pattern: pattern, handle: handle, params: params}
+}
+
+func envelopeEndpoint(pattern string, handle handler) *route {
+	return &route{pattern: pattern, handle: handle, envelope: true}
+}
+
 var (
-	routeInstance    = &route{pattern: "GET instance", handle: (*Server).getInstance}
-	routeGetAccount  = &route{pattern: "GET accounts/{address}", handle: (*Server).getAccount}
-	routeRegister    = &route{pattern: "POST accounts", handle: (*Server).register}
-	routeEndorsement = &route{
-		pattern: "PUT accounts/{address}/endorsement",
-		handle:  (*Server).putEndorsement,
-	}
-	routeReplacement = &route{
-		pattern: "POST accounts/{address}/replacement",
-		handle:  (*Server).replace,
-	}
-	routeDestroy = &route{pattern: "DELETE accounts/{address}", handle: (*Server).destroy}
-	routeSubmit  = &route{pattern: "POST mail", handle: (*Server).submit, envelope: true}
-	routeList    = &route{
-		pattern: "GET mail",
-		handle:  (*Server).list,
-		params:  []string{"folder", "after", "limit", "wait"},
-	}
-	routeFetch     = &route{pattern: "GET mail/{mail_id}", handle: (*Server).fetch}
-	routeBurn      = &route{pattern: "POST burn", handle: (*Server).burn}
-	routeBlocks    = &route{pattern: "GET blocks", handle: (*Server).blocks}
-	routeBlock     = &route{pattern: "PUT blocks/{target}", handle: (*Server).block}
-	routeUnblock   = &route{pattern: "DELETE blocks/{target}", handle: (*Server).unblock}
-	routeRelay     = &route{pattern: "POST relay", handle: (*Server).relayIn, envelope: true}
-	routeRelayBurn = &route{pattern: "POST relay/burn", handle: (*Server).relayBurnIn}
+	routeInstance    = endpoint("GET instance", (*Server).getInstance)
+	routeGetAccount  = endpoint("GET accounts/{address}", (*Server).getAccount)
+	routeRegister    = endpoint("POST accounts", (*Server).register)
+	routeEndorsement = endpoint("PUT accounts/{address}/endorsement", (*Server).putEndorsement)
+	routeReplacement = endpoint("POST accounts/{address}/replacement", (*Server).replace)
+	routeDestroy     = endpoint("DELETE accounts/{address}", (*Server).destroy)
+	routeSubmit      = envelopeEndpoint("POST mail", (*Server).submit)
+	routeList        = endpoint("GET mail", (*Server).list, "folder", "after", "limit", "wait")
+	routeFetch       = endpoint("GET mail/{mail_id}", (*Server).fetch)
+	routeBurn        = endpoint("POST burn", (*Server).burn)
+	routeBlocks      = endpoint("GET blocks", (*Server).blocks)
+	routeBlock       = endpoint("PUT blocks/{target}", (*Server).block)
+	routeUnblock     = endpoint("DELETE blocks/{target}", (*Server).unblock)
+	routeRelay       = envelopeEndpoint("POST relay", (*Server).relayIn)
+	routeRelayBurn   = endpoint("POST relay/burn", (*Server).relayBurnIn)
 )
 
 // match returns the endpoint for a method and the segments of a path, or nil

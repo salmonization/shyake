@@ -4,6 +4,13 @@ import (
 	"context"
 	"os"
 	"testing"
+
+	"github.com/salmonization/shyake/lib/go/shyake"
+)
+
+var (
+	zeroSignature = shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize))
+	zeroPow       = shyake.EncodeBase64(make([]byte, shyake.PowNonceSize))
 )
 
 type instanceEnv struct {

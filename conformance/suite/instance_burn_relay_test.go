@@ -288,7 +288,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 
 		// Step 1: oversized envelope -> 413 envelope_too_large (before PoW).
 		bigEnv := make([]byte, defaultMaxEnvelopeSize+1)
-		postRelay(c, bigEnv, shyake.EncodeBase64(make([]byte, shyake.PowNonceSize))).
+		postRelay(c, bigEnv, zeroPow).
 			AssertError(t, http.StatusRequestEntityTooLarge, "envelope_too_large")
 
 		// Step 2: invalid PoW -> 403 pow_invalid (before decode).

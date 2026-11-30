@@ -463,13 +463,11 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 			"endorsement":  shyake.EncodeBase64(powAcct.Endorsement.Marshal()),
 		})
 		badSigHeaders := map[string]string{
-			"Shyake-Address": powAcct.Address.String(),
-			"Shyake-Key":     shyake.KeyIdentity.String(),
-			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize),
-			),
-			"Shyake-Pow": shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
+			"Shyake-Address":   powAcct.Address.String(),
+			"Shyake-Key":       shyake.KeyIdentity.String(),
+			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": zeroSignature,
+			"Shyake-Pow":       zeroPow,
 		}
 		respPow, err := c.DoRaw(
 			context.Background(), http.MethodPost, "accounts",
@@ -510,14 +508,10 @@ func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
 		})
 		baseHeaders := func(addr string) map[string]string {
 			h := map[string]string{
-				"Shyake-Key":  shyake.KeyIdentity.String(),
-				"Shyake-Time": strconv.FormatUint(NowUnix(), 10),
-				"Shyake-Signature": shyake.EncodeBase64(
-					make([]byte, shyake.DSASignatureSize),
-				),
-				"Shyake-Pow": shyake.EncodeBase64(
-					make([]byte, shyake.PowNonceSize),
-				),
+				"Shyake-Key":       shyake.KeyIdentity.String(),
+				"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+				"Shyake-Signature": zeroSignature,
+				"Shyake-Pow":       zeroPow,
 			}
 			if addr != "" {
 				h["Shyake-Address"] = addr

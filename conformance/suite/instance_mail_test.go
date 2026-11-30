@@ -32,13 +32,11 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		})
 		// Deliberately invalid PoW and invalid signature to prove step 1 runs first.
 		headers := map[string]string{
-			"Shyake-Address": sender.Address.String(),
-			"Shyake-Key":     shyake.KeyIdentity.String(),
-			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize),
-			),
-			"Shyake-Pow": shyake.EncodeBase64(make([]byte, shyake.PowNonceSize)),
+			"Shyake-Address":   sender.Address.String(),
+			"Shyake-Key":       shyake.KeyIdentity.String(),
+			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": zeroSignature,
+			"Shyake-Pow":       zeroPow,
 		}
 		resp, err := c.DoRaw(
 			context.Background(), http.MethodPost, "mail", c.Host, headers, body,
@@ -63,13 +61,11 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			badNonce[0]++
 		}
 		headers := map[string]string{
-			"Shyake-Address": sender.Address.String(),
-			"Shyake-Key":     shyake.KeyIdentity.String(),
-			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize),
-			),
-			"Shyake-Pow": shyake.EncodeBase64(badNonce[:]),
+			"Shyake-Address":   sender.Address.String(),
+			"Shyake-Key":       shyake.KeyIdentity.String(),
+			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": zeroSignature,
+			"Shyake-Pow":       shyake.EncodeBase64(badNonce[:]),
 		}
 		resp, err := c.DoRaw(
 			context.Background(), http.MethodPost, "mail", c.Host, headers, body,
@@ -89,13 +85,11 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 			"envelope": shyake.EncodeBase64(garbage),
 		})
 		headers := map[string]string{
-			"Shyake-Address": sender.Address.String(),
-			"Shyake-Key":     shyake.KeyIdentity.String(),
-			"Shyake-Time":    strconv.FormatUint(NowUnix(), 10),
-			"Shyake-Signature": shyake.EncodeBase64(
-				make([]byte, shyake.DSASignatureSize),
-			),
-			"Shyake-Pow": pow,
+			"Shyake-Address":   sender.Address.String(),
+			"Shyake-Key":       shyake.KeyIdentity.String(),
+			"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+			"Shyake-Signature": zeroSignature,
+			"Shyake-Pow":       pow,
 		}
 		resp, err := c.DoRaw(
 			context.Background(), http.MethodPost, "mail", c.Host, headers, body,

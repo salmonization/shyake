@@ -1661,6 +1661,11 @@ func (g *gen) genExport() exportFile {
 			v.name, v.desc, v.pass, v.log2n, salt, nonce, v.fields, pb, key, x,
 		})
 	}
+	second := g.statement(
+		"salmon_recovery_2", addrSalmon,
+		"salmon_identity_2", "salmon_recovery_2",
+		"salmon_identity_3", "salmon_recovery_3", t0+50*day,
+	)
 	twice := exportFields{
 		Address:     addrSalmon,
 		IdentityKey: "salmon_identity_3",
@@ -1668,15 +1673,8 @@ func (g *gen) genExport() exportFile {
 		KEMKeys: []exportKEMEntry{
 			{"salmon_kem_3", g.endorse("salmon_identity_3", "salmon_kem_3", t0+50*day)},
 		},
-		Contacts: []exportContact{},
-		Statements: stmts(
-			g.replacement1,
-			g.statement(
-				"salmon_recovery_2", addrSalmon,
-				"salmon_identity_2", "salmon_recovery_2",
-				"salmon_identity_3", "salmon_recovery_3", t0+50*day,
-			),
-		),
+		Contacts:   []exportContact{},
+		Statements: stmts(g.replacement1, second),
 		ExportedAt: t0 + 51*day,
 	}
 	f.ValidImport = []exportImportValid{
