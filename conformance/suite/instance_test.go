@@ -155,6 +155,9 @@ func TestInstance(t *testing.T) {
 	t.Run("OutboundGuardsAndRelay", func(t *testing.T) {
 		testInstanceOutboundGuardsAndRelay(t, env)
 	})
+	t.Run("InstanceDataExport", func(t *testing.T) {
+		testInstanceDataExport(t, env)
+	})
 	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
 	t.Run("LogAudit", func(t *testing.T) {
 		auditor.AssertClean(t, "open", openInst)

@@ -100,3 +100,37 @@ func TestHarnessFailsFastOnImmediateExit(t *testing.T) {
 		t.Fatalf("expected stderr in error, got: %v", err)
 	}
 }
+
+func TestHarnessRunAction(t *testing.T) {
+	dataDir := t.TempDir()
+	expPath := dataDir + "/out.shyi"
+	cfg := InstanceConfig{Host: "127.0.0.1:18080", Port: 18080, DataDir: dataDir}
+
+	cmdOK := `printf '%s:%s' "$SHYAKE_SUITE_ACTION" "$SHYAKE_SUITE_EXPORT" ` +
+		`> "$SHYAKE_SUITE_EXPORT"`
+	code, out, err := RunAction(context.Background(), cmdOK, "export", expPath, cfg)
+	if err != nil || code != 0 {
+		t.Fatalf("RunAction ok: code=%d err=%v out=%q", code, err, out)
+	}
+	got, err := os.ReadFile(expPath)
+	if err != nil {
+		t.Fatalf("read export file: %v", err)
+	}
+	if want := "export:" + expPath; string(got) != want {
+		t.Fatalf("export file = %q, want %q", got, want)
+	}
+
+	code3, _, err3 := RunAction(context.Background(), "exit 3", "export", expPath, cfg)
+	if err3 == nil || code3 != ExitUnsupported {
+		t.Fatalf(
+			"RunAction unsupported: code=%d err=%v, want %d",
+			code3, err3, ExitUnsupported,
+		)
+	}
+
+	cmdFail := "echo bad >&2; exit 1"
+	code1, out1, err1 := RunAction(context.Background(), cmdFail, "import", expPath, cfg)
+	if err1 == nil || code1 != 1 || !strings.Contains(out1, "bad") {
+		t.Fatalf("RunAction fail: code=%d err=%v out=%q", code1, err1, out1)
+	}
+}

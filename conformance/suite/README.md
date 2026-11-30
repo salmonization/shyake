@@ -65,6 +65,28 @@ wrapper script is fine when a server uses flags, environment variables, or a pla
 6. When tests finish, the suite sends `SIGTERM` to the server's process group, waits up to 5 seconds
    for exit, sends `SIGKILL` if still running, and removes `data_dir` and the config file.
 
+### Instance Data Export and Import (SPEC.md §16.3)
+
+The suite runs instance data export and import using the same server command (`SHYAKE_SUITE_SERVER`
+or `SHYAKE_SUITE_PEER`) and the same `SHYAKE_SUITE_CONFIG` file, with two additional environment
+variables:
+
+- `SHYAKE_SUITE_ACTION`: `export` or `import`. When unset or empty, the command starts the HTTP
+  server as usual.
+- `SHYAKE_SUITE_EXPORT`: absolute path to the export file. `export` writes to this path; `import`
+  reads from it.
+
+Rules:
+
+- No server process is using `data_dir` when `export` or `import` runs. The command performs the
+  action and exits within 60 seconds.
+- Exit code `0` means success.
+- Exit code `3` means the implementation does not offer instance data export (SPEC.md §16.3 is
+  `MAY`); the suite skips export/import tests for that implementation.
+- Any other non-zero exit code means rejection or failure.
+- After a failed `import`, the suite starts the instance normally on `data_dir` and checks that it
+  is empty (or, when importing into a non-empty `data_dir`, that the existing data is unchanged).
+
 ### Configuration File (`SHYAKE_SUITE_CONFIG`)
 
 The configuration file is one JSON object with these fields:
