@@ -190,7 +190,7 @@ func (d *Decoder) account(p *parser) (*Account, error) {
 	if _, err := end.Verify(a.IdentityKey); err != nil {
 		return nil, Reject(3, "an endorsement does not verify with its identity key")
 	}
-	err = checkStatements(a.Address, statements, a.IdentityKey, a.RecoveryKey)
+	err = shyake.CheckStatements(a.Address, statements, a.IdentityKey, a.RecoveryKey)
 	if err != nil {
 		return nil, Reject(3, "the statements do not form a chain")
 	}

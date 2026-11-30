@@ -115,9 +115,10 @@ func burnStatement(t *testing.T, actor *party, id shyake.MailID) []byte {
 }
 
 type entryRec struct {
-	addr   string
-	folder uint8
-	id     shyake.MailID
+	addr       string
+	folder     uint8
+	id         shyake.MailID
+	receivedAt uint64
 }
 
 type block struct{ addr, target string }
@@ -147,7 +148,7 @@ func (d *dump) bytes(t *testing.T) []byte {
 		must(t, x.Envelope(e))
 	}
 	for _, e := range d.entries {
-		must(t, x.Entry(e.addr, e.folder, e.id[:], dumpNow))
+		must(t, x.Entry(e.addr, e.folder, e.id[:], dumpNow+e.receivedAt))
 	}
 	for _, b := range d.blocks {
 		must(t, x.Block(b.addr, b.target))
@@ -169,6 +170,7 @@ func must(t *testing.T, err error) {
 type world struct {
 	salmon, flat, remote *party
 	toFlat, fromRemote   shyake.MailID
+	toSelf               shyake.MailID
 	burnedOut, burnedIn  shyake.MailID
 }
 
@@ -190,7 +192,9 @@ func validDump(t *testing.T) (*dump, *world) {
 
 	toFlat := seal(t, w.salmon, w.flat, dumpNow)
 	fromRemote := seal(t, w.remote, w.salmon, dumpNow)
+	toSelf := seal(t, w.flat, w.flat, dumpNow)
 	w.toFlat, w.fromRemote = shyake.MailIDOf(toFlat), shyake.MailIDOf(fromRemote)
+	w.toSelf = shyake.MailIDOf(toSelf)
 	w.burnedOut = shyake.MailID{1}
 	w.burnedIn = shyake.MailID{2}
 	salmonAddr, flatAddr, remoteAddr := w.salmon.addr, w.flat.addr, w.remote.addr
@@ -198,11 +202,13 @@ func validDump(t *testing.T) (*dump, *world) {
 		host:      dumpHost,
 		accounts:  []*export.Account{salmon, w.flat.record()},
 		destroyed: []string{"espresso@" + dumpHost},
-		envelopes: [][]byte{toFlat, fromRemote},
+		envelopes: [][]byte{toFlat, fromRemote, toSelf},
 		entries: []entryRec{
-			{w.salmon.addr.String(), export.FolderSent, w.toFlat},
-			{w.flat.addr.String(), export.FolderInbox, w.toFlat},
-			{w.salmon.addr.String(), export.FolderInbox, w.fromRemote},
+			{w.salmon.addr.String(), export.FolderSent, w.toFlat, 0},
+			{w.flat.addr.String(), export.FolderInbox, w.toFlat, 0},
+			{w.salmon.addr.String(), export.FolderInbox, w.fromRemote, 0},
+			{w.flat.addr.String(), export.FolderInbox, w.toSelf, 0},
+			{w.flat.addr.String(), export.FolderSent, w.toSelf, 0},
 		},
 		blocks: []block{
 			{w.salmon.addr.String(), remoteHost},
@@ -516,6 +522,18 @@ var importCases = []importCase{
 	}},
 	{"entry twice", 5, func(_ *testing.T, d *dump, _ *world) []byte {
 		d.entries = append(d.entries, d.entries[2])
+		return nil
+	}},
+	{"mail to oneself with two received_at", 5, func(t *testing.T, d *dump, w *world) []byte {
+		self := seal(t, w.flat, w.flat, dumpNow)
+		id := shyake.MailIDOf(self)
+		flat := w.flat.addr.String()
+		d.envelopes = append(d.envelopes, self)
+		d.entries = append(
+			d.entries,
+			entryRec{flat, export.FolderInbox, id, 0},
+			entryRec{flat, export.FolderSent, id, 1},
+		)
 		return nil
 	}},
 	{"block of no account", 6, func(_ *testing.T, d *dump, _ *world) []byte {

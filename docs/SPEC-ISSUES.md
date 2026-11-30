@@ -18,23 +18,16 @@ Template:
 
 ## Open
 
-### One `received_at` per mail, one per entry in an export
-
-- Section: SPEC.md §9.5.9, §16.3 kind 4
-- Found by: server/go, instance data import
-- Question: `GET mail/<mail_id>` answers one `received_at` for a mail, but an export has a
-  `received_at` in each entry. A mail to oneself has an inbox entry and a sent entry for the same
-  account, and an export can give them different values. Which one does `GET mail/<mail_id>`
-  answer after the import? Should an importer refuse two different values?
-- Options: (a) the importer refuses an export whose two entries of one account and mail differ in
-  `received_at`, as a ninth check. (b) `GET mail/<mail_id>` answers the earlier value. (c) It
-  answers the inbox entry's value. (d) Either value is valid. server/go takes the value of the
-  account's first entry for the mail in the export, which is (d), and lists each entry with its
-  own value in `GET mail`. Its own exports always give both entries the same value.
-- Blocks: nothing. The conformance suite cannot tell the readings apart unless it imports an
-  export with different values.
+None yet.
 
 ## Resolved
+
+### One `received_at` per mail, one per entry in an export
+
+- Section: SPEC.md §9.5.9, §16.3 check 5
+- Found by: server/go, instance data import
+- Resolution: the inbox and sent entries of a mail to oneself have the same `received_at`, the one
+  `GET mail/<mail_id>` answers. Import check 5 rejects an export where they differ.
 
 ### The address rule of check 2 and the identity proxy
 

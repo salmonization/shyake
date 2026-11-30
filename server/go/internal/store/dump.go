@@ -268,6 +268,9 @@ func importEntry(tx *bolt.Tx, r *export.Entry) error {
 	if (folder == FolderInbox && h.Inbox != 0) || (folder == FolderSent && h.Sent != 0) {
 		return export.Reject(5, "an entry appears twice")
 	}
+	if (h.Inbox != 0 || h.Sent != 0) && h.ReceivedAt != r.ReceivedAt {
+		return export.Reject(5, "two entries of one mail differ in received_at")
+	}
 	raw := tx.Bucket(bucketEnvelopes).Get(r.MailID[:])
 	return addEntry(
 		tx, addr, folder, &Envelope{ID: r.MailID[:], Raw: raw}, r.ReceivedAt,
