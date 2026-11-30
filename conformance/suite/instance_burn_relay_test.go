@@ -516,6 +516,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			}
 			c1 := NewClient(inst1.Host, defaultPowBits)
 			c1.Auditor = env.auditor
+			c1.SetLocalIP(env.clientIP)
 			localSender := mustNewAccount(t, inst1.Host, "")
 			c1.MustRegister(t, localSender, "")
 			remoteRecip := mustNewAccount(t, burnPeer.Host, "")
@@ -551,6 +552,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			burnPeer.ResetRecords()
 			c2 := NewClient(inst2.Host, defaultPowBits)
 			c2.Auditor = env.auditor
+			c2.SetLocalIP(env.clientIP)
 			stmt, _ := shyake.SignBurn(
 				remoteRecip.Identity, burnMailID, remoteRecip.Address, NowUnix(),
 			)

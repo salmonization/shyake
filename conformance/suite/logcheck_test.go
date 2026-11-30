@@ -1,7 +1,11 @@
 package suite
 
 import (
+	"context"
 	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -62,6 +66,7 @@ func TestLogAuditorAllowsRouteOnlyLogs(t *testing.T) {
 	aud := NewLogAuditor()
 	aud.AllowHost("127.0.0.1:18080")
 	aud.AllowHost("127.0.0.1:18081")
+	aud.SetClientIP(clientLoopbackIP)
 
 	acct, err := NewAccount("127.0.0.1:18080", "salmon")
 	if err != nil {
@@ -93,5 +98,107 @@ func TestLogAuditorAllowsRouteOnlyLogs(t *testing.T) {
 
 	if violations := aud.Check("open", cleanLogs); len(violations) != 0 {
 		t.Fatalf("expected 0 violations on clean logs, got %+v", violations)
+	}
+}
+
+func TestLogAuditorCatchesUnportedClientIP(t *testing.T) {
+	aud := NewLogAuditor()
+	aud.AllowHost("127.0.0.1:18080")
+	aud.SetClientIP(clientLoopbackIP)
+
+	logs := `{"level":"INFO","msg":"request","ip":"127.0.0.2","status":200}`
+	violations := aud.Check("open", logs)
+	if len(violations) != 1 || violations[0].Kind != "client_addr" ||
+		violations[0].Match != clientLoopbackIP {
+		t.Fatalf(
+			"got violations %+v, want one client_addr for %s",
+			violations, clientLoopbackIP,
+		)
+	}
+
+	if !ProbeClientLoopbackIP() {
+		t.Skipf("%s is not bindable on this host", clientLoopbackIP)
+	}
+
+	var gotRemoteIP string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err == nil {
+			gotRemoteIP = host
+		}
+		writeJSON(w, http.StatusOK, map[string]any{})
+	}))
+	defer srv.Close()
+
+	cl := NewClient(strings.TrimPrefix(srv.URL, "http://"), defaultPowBits)
+	cl.SetLocalIP(clientLoopbackIP)
+	resp, err := cl.DoRaw(context.Background(), http.MethodGet, "instance", cl.Host, nil, nil)
+	if err != nil {
+		t.Fatalf("DoRaw with local IP: %v", err)
+	}
+	resp.AssertStatus(t, http.StatusOK)
+	if gotRemoteIP != clientLoopbackIP {
+		t.Fatalf("server saw remote IP %q, want %q", gotRemoteIP, clientLoopbackIP)
+	}
+}
+
+func TestLogAuditorExtractsAddressesFromBodyObjects(t *testing.T) {
+	aud := NewLogAuditor()
+
+	sender := mustNewAccount(t, "127.0.0.1:18080", "salmon")
+	remoteRecip := mustNewAccount(t, "127.0.0.1:19090", "flat_white")
+	burnActor := mustNewAccount(t, "127.0.0.1:19091", "espresso")
+	repAcct := mustNewAccount(t, "127.0.0.1:18080", "macchiato")
+
+	// Envelope with remote recipient only inside the binary envelope.
+	rawEnv, mailID := SealMail(t, sender, remoteRecip, 0, "subj", "body")
+	mailBody, _ := json.Marshal(map[string]string{
+		"envelope": shyake.EncodeBase64(rawEnv),
+	})
+	aud.RecordRequest("mail", nil, mailBody)
+
+	// Burn statement with actor only inside the statement.
+	burnStmt, err := shyake.SignBurn(burnActor.Identity, mailID, burnActor.Address, NowUnix())
+	if err != nil {
+		t.Fatalf("SignBurn: %v", err)
+	}
+	burnRaw, _ := burnStmt.Marshal()
+	burnBody, _ := json.Marshal(map[string]string{
+		"statement": shyake.EncodeBase64(burnRaw),
+	})
+	aud.RecordRequest("relay/burn", nil, burnBody)
+
+	// Replacement statement with address only inside the statement.
+	newID, _ := shyake.NewSigningKey()
+	newRec, _ := shyake.NewSigningKey()
+	repStmt, err := shyake.SignReplacement(
+		repAcct.Recovery, repAcct.Address, repAcct.Fingerprint(),
+		newID.PublicKey(), newRec.PublicKey(), NowUnix(),
+	)
+	if err != nil {
+		t.Fatalf("SignReplacement: %v", err)
+	}
+	repRaw, _ := repStmt.Marshal()
+	repBody, _ := json.Marshal(map[string]string{
+		"statement": shyake.EncodeBase64(repRaw),
+	})
+	aud.RecordRequest("accounts", nil, repBody)
+
+	// Intentionally malformed body payloads must be ignored cleanly.
+	aud.RecordRequest("mail", nil, []byte(`{"envelope":"not!base64"}`))
+	aud.RecordRequest("mail", nil, []byte(`{"envelope":"AAAA"}`))
+	aud.RecordRequest("burn", nil, []byte(`{"statement":"AAAA"}`))
+
+	for _, addr := range []string{
+		sender.Address.String(),
+		remoteRecip.Address.String(),
+		burnActor.Address.String(),
+		repAcct.Address.String(),
+	} {
+		line := `{"level":"INFO","msg":"leak","a":"` + addr + `"}`
+		vs := aud.Check("open", line)
+		if len(vs) == 0 || vs[0].Kind != "address" || vs[0].Match != addr {
+			t.Errorf("expected address leak for %q, got %+v", addr, vs)
+		}
 	}
 }

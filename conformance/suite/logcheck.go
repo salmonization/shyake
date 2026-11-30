@@ -44,6 +44,11 @@ type LogViolation struct {
 	Line     string
 }
 
+// clientLoopbackIP is the distinct loopback address used by suite clients on
+// hosts that support binding it, so an unported client IP in logs is
+// distinguishable from the 127.0.0.1 host addresses of instances.
+const clientLoopbackIP = "127.0.0.2"
+
 // LogAuditor collects sensitive values from requests sent during a suite run
 // and scans instance logs for leaks forbidden by SPEC.md §13.4.
 type LogAuditor struct {
@@ -54,6 +59,7 @@ type LogAuditor struct {
 	invites       map[string]struct{}
 	targets       map[string]struct{}
 	allowedHosts  map[string]struct{}
+	clientIP      string
 }
 
 // NewLogAuditor returns an empty LogAuditor.
@@ -66,6 +72,17 @@ func NewLogAuditor() *LogAuditor {
 		targets:       make(map[string]struct{}),
 		allowedHosts:  make(map[string]struct{}),
 	}
+}
+
+// SetClientIP records a dedicated client IP (without port) that MUST NOT
+// appear anywhere in instance logs (SPEC.md §13.4).
+func (a *LogAuditor) SetClientIP(ip string) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	a.clientIP = ip
+	a.mu.Unlock()
 }
 
 // AllowHost records a 127.0.0.1:<port> host belonging to an instance or mock
@@ -184,9 +201,27 @@ func (a *LogAuditor) RecordRequest(rawTarget string, headers map[string]string, 
 			continue
 		}
 		a.RecordBinaryBase64(s)
-		if field == "envelope" {
-			if rawEnv, err := shyake.DecodeBase64(s); err == nil {
-				a.RecordMailID(shyake.MailIDOf(rawEnv).String())
+		switch field {
+		case "envelope":
+			rawEnv, err := shyake.DecodeBase64(s)
+			if err != nil {
+				continue
+			}
+			a.RecordMailID(shyake.MailIDOf(rawEnv).String())
+			if env, err := shyake.ParseEnvelope(rawEnv); err == nil {
+				a.RecordAddress(env.Header.Sender.String())
+				a.RecordAddress(env.Header.Recipient.String())
+			}
+		case "statement":
+			rawStmt, err := shyake.DecodeBase64(s)
+			if err != nil {
+				continue
+			}
+			if bs, err := shyake.ParseBurnStatement(rawStmt); err == nil {
+				a.RecordAddress(bs.Actor.String())
+				a.RecordMailID(bs.MailID.String())
+			} else if rs, err := shyake.ParseReplacementStatement(rawStmt); err == nil {
+				a.RecordAddress(rs.Address.String())
 			}
 		}
 	}
@@ -207,6 +242,7 @@ func (a *LogAuditor) Check(instanceName, logs string) []LogViolation {
 	fragments := mapKeys(a.bodyFragments)
 	invites := mapKeys(a.invites)
 	targets := mapKeys(a.targets)
+	clientIP := a.clientIP
 	allowed := make(map[string]struct{}, len(a.allowedHosts))
 	for k := range a.allowedHosts {
 		allowed[k] = struct{}{}
@@ -252,6 +288,9 @@ func (a *LogAuditor) Check(instanceName, logs string) []LogViolation {
 			if strings.Contains(line, tgt) {
 				add("request_target", tgt)
 			}
+		}
+		if clientIP != "" && strings.Contains(line, clientIP) {
+			add("client_addr", clientIP)
 		}
 		for _, m := range loopbackAddrRe.FindAllString(line, -1) {
 			if _, ok := allowed[m]; !ok {

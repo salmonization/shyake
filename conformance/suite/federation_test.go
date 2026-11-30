@@ -117,12 +117,23 @@ func TestFederation(t *testing.T) {
 	})
 
 	auditor := NewLogAuditor()
+	clientIP := ""
+	if ProbeClientLoopbackIP() {
+		clientIP = clientLoopbackIP
+		auditor.SetClientIP(clientIP)
+	} else {
+		t.Logf(
+			"%s is not bindable on this host; unported client IP log check skipped",
+			clientLoopbackIP,
+		)
+	}
 	for _, h := range allOpenPeers {
 		auditor.AllowHost(h)
 	}
 	newAuditedClient := func(host string) *Client {
 		cl := NewClient(host, defaultPowBits)
 		cl.Auditor = auditor
+		cl.SetLocalIP(clientIP)
 		return cl
 	}
 
