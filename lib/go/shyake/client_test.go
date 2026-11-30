@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-const descriptorJSON = `{"protocol": 1, "host": "eee.coffee", "registration": "invite", "federation": "open",
- "max_envelope_size": 262144, "pow_bits": 22, "implementation": "shyake-server-go v1.0.0"}`
+const descriptorJSON = `{"protocol": 1, "host": "eee.coffee", "registration": "invite", ` +
+	"\"federation\": \"open\",\n" +
+	` "max_envelope_size": 262144, "pow_bits": 22, "implementation": "shyake-server-go v1.0.0"}`
 
 type identityParts struct {
 	id, rec        *SigningKey
@@ -28,57 +29,179 @@ type identityParts struct {
 func newIdentityParts(t *testing.T) identityParts {
 	t.Helper()
 	p := identityParts{id: must(NewSigningKey()), rec: must(NewSigningKey())}
-	p.endorsement = must(SignEndorsement(p.id, must(NewKEMKey()).PublicKey(), 100, 200)).Marshal()
+	p.endorsement = must(SignEndorsement(
+		p.id, must(NewKEMKey()).PublicKey(), 100, 200,
+	)).Marshal()
 	old := FingerprintOf(must(NewSigningKey()).PublicKey(), p.rec.PublicKey())
-	p.statement = must(must(SignReplacement(p.rec, addr(addrSalmon), old, p.id.PublicKey(), p.rec.PublicKey(), 50)).Marshal())
+	p.statement = must(must(SignReplacement(
+		p.rec, addr(addrSalmon), old, p.id.PublicKey(), p.rec.PublicKey(), 50,
+	)).Marshal())
 	ik, rk := p.id.PublicKey(), p.rec.PublicKey()
 	p.identityKeyB64, p.recoveryKeyB64 = EncodeBase64(ik[:]), EncodeBase64(rk[:])
 	p.endorsementB64, p.statementB64 = EncodeBase64(p.endorsement), EncodeBase64(p.statement)
-	p.identityJSON = `{"address": "salmon@eee.coffee", "identity_key": "` + p.identityKeyB64 + `", "recovery_key": "` + p.recoveryKeyB64 +
-		`", "endorsement": "` + p.endorsementB64 + `", "replacements": ["` + p.statementB64 + `"], "instance": ` + descriptorJSON + `}`
+	p.identityJSON = `{"address": "salmon@eee.coffee", "identity_key": "` +
+		p.identityKeyB64 + `", "recovery_key": "` + p.recoveryKeyB64 +
+		`", "endorsement": "` + p.endorsementB64 +
+		`", "replacements": ["` + p.statementB64 +
+		`"], "instance": ` + descriptorJSON + `}`
 	return p
 }
 
 func TestParseInstanceDescriptor(t *testing.T) {
 	d, err := ParseInstanceDescriptor([]byte(descriptorJSON))
-	if err != nil || d.Host != "eee.coffee" || d.PowBits != 22 || d.MaxEnvelopeSize != 262144 || d.Implementation != "shyake-server-go v1.0.0" {
+	if err != nil || d.Host != "eee.coffee" || d.PowBits != 22 ||
+		d.MaxEnvelopeSize != 262144 || d.Implementation != "shyake-server-go v1.0.0" {
 		t.Fatalf("%+v %v", d, err)
 	}
 	for _, v := range []struct{ name, body, reason string }{
 		{"not_json", `{"protocol": 1,`, ReasonJSONSyntax},
 		{"array", `[]`, ReasonJSONType},
 		{"trailing", descriptorJSON + ` {}`, ReasonJSONSyntax},
-		{"duplicate", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 22, "pow_bits": 16`, 1), ReasonJSONDuplicate},
-		{"duplicate_escaped", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 22, "pow_bits": 16`, 1), ReasonJSONDuplicate},
-		{"case", strings.Replace(descriptorJSON, `"pow_bits"`, `"Pow_Bits"`, 1), ReasonJSONMissing},
-		{"string_number", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": "22"`, 1), ReasonJSONType},
-		{"fraction", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 22.0`, 1), ReasonJSONType},
-		{"exponent", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 2.2e1`, 1), ReasonJSONType},
-		{"negative", strings.Replace(descriptorJSON, `"protocol": 1`, `"protocol": -1`, 1), ReasonJSONType},
-		{"leading_zero", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 022`, 1), ReasonJSONSyntax},
-		{"too_big", strings.Replace(descriptorJSON, `"max_envelope_size": 262144`, `"max_envelope_size": 9007199254740992`, 1), ReasonJSONType},
-		{"null_implementation", strings.Replace(descriptorJSON, `"shyake-server-go v1.0.0"`, `null`, 1), ReasonJSONType},
-		{"protocol_2", strings.Replace(descriptorJSON, `"protocol": 1`, `"protocol": 2`, 1), ReasonDescriptorValue},
-		{"host_uppercase", strings.Replace(descriptorJSON, `"eee.coffee"`, `"EEE.coffee"`, 1), ReasonAddress},
-		{"registration", strings.Replace(descriptorJSON, `"invite"`, `"Invite"`, 1), ReasonDescriptorValue},
-		{"federation", strings.Replace(descriptorJSON, `"open"`, `"allow"`, 1), ReasonDescriptorValue},
-		{"envelope_small", strings.Replace(descriptorJSON, `262144`, `65535`, 1), ReasonDescriptorValue},
-		{"envelope_big", strings.Replace(descriptorJSON, `262144`, `786433`, 1), ReasonDescriptorValue},
-		{"pow_low", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 15`, 1), ReasonDescriptorValue},
-		{"pow_high", strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 29`, 1), ReasonDescriptorValue},
-		{"missing", strings.Replace(descriptorJSON, `"federation": "open",`, ``, 1), ReasonJSONMissing},
-		{"invalid_utf8", strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1), ReasonJSONSyntax},
-		{"lone_surrogate", strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1), ReasonJSONSyntax},
-		{"control_character", strings.Replace(descriptorJSON, `v1.0.0`, "v1\n", 1), ReasonJSONSyntax},
-		{"deep", `{"x":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}`, ReasonJSONSyntax},
+		{
+			"duplicate",
+			strings.Replace(
+				descriptorJSON,
+				`"pow_bits": 22`,
+				`"pow_bits": 22, "pow_bits": 16`,
+				1,
+			),
+			ReasonJSONDuplicate,
+		},
+		{
+			"duplicate_escaped",
+			strings.Replace(
+				descriptorJSON,
+				`"pow_bits": 22`,
+				`"pow_bits": 22, "pow_bits": 16`,
+				1,
+			),
+			ReasonJSONDuplicate,
+		},
+		{
+			"case",
+			strings.Replace(descriptorJSON, `"pow_bits"`, `"Pow_Bits"`, 1),
+			ReasonJSONMissing,
+		},
+		{
+			"string_number",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": "22"`, 1),
+			ReasonJSONType,
+		},
+		{
+			"fraction",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 22.0`, 1),
+			ReasonJSONType,
+		},
+		{
+			"exponent",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 2.2e1`, 1),
+			ReasonJSONType,
+		},
+		{
+			"negative",
+			strings.Replace(descriptorJSON, `"protocol": 1`, `"protocol": -1`, 1),
+			ReasonJSONType,
+		},
+		{
+			"leading_zero",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 022`, 1),
+			ReasonJSONSyntax,
+		},
+		{
+			"too_big",
+			strings.Replace(
+				descriptorJSON,
+				`"max_envelope_size": 262144`,
+				`"max_envelope_size": 9007199254740992`,
+				1,
+			),
+			ReasonJSONType,
+		},
+		{
+			"null_implementation",
+			strings.Replace(descriptorJSON, `"shyake-server-go v1.0.0"`, `null`, 1),
+			ReasonJSONType,
+		},
+		{
+			"protocol_2",
+			strings.Replace(descriptorJSON, `"protocol": 1`, `"protocol": 2`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"host_uppercase",
+			strings.Replace(descriptorJSON, `"eee.coffee"`, `"EEE.coffee"`, 1),
+			ReasonAddress,
+		},
+		{
+			"registration",
+			strings.Replace(descriptorJSON, `"invite"`, `"Invite"`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"federation",
+			strings.Replace(descriptorJSON, `"open"`, `"allow"`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"envelope_small",
+			strings.Replace(descriptorJSON, `262144`, `65535`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"envelope_big",
+			strings.Replace(descriptorJSON, `262144`, `786433`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"pow_low",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 15`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"pow_high",
+			strings.Replace(descriptorJSON, `"pow_bits": 22`, `"pow_bits": 29`, 1),
+			ReasonDescriptorValue,
+		},
+		{
+			"missing",
+			strings.Replace(descriptorJSON, `"federation": "open",`, ``, 1),
+			ReasonJSONMissing,
+		},
+		{
+			"invalid_utf8",
+			strings.Replace(descriptorJSON, `v1.0.0`, "v1\xff", 1),
+			ReasonJSONSyntax,
+		},
+		{
+			"lone_surrogate",
+			strings.Replace(descriptorJSON, `v1.0.0`, `\ud800`, 1),
+			ReasonJSONSyntax,
+		},
+		{
+			"control_character",
+			strings.Replace(descriptorJSON, `v1.0.0`, "v1\n", 1),
+			ReasonJSONSyntax,
+		},
+		{
+			"deep",
+			`{"x":` + strings.Repeat("[", 100) + strings.Repeat("]", 100) + `}`,
+			ReasonJSONSyntax,
+		},
 	} {
 		if _, err := ParseInstanceDescriptor([]byte(v.body)); ReasonOf(err) != v.reason {
 			t.Errorf("%s: %v, want %s", v.name, err, v.reason)
 		}
 	}
 	for _, body := range []string{
-		strings.Replace(descriptorJSON, `"protocol": 1`, `"protocol": 1, "extra": {"a": [1, 2.5e-3, true, null, "😀"]}`, 1),
-		strings.Replace(descriptorJSON, `, "implementation": "shyake-server-go v1.0.0"`, ``, 1),
+		strings.Replace(
+			descriptorJSON,
+			`"protocol": 1`,
+			`"protocol": 1, "extra": {"a": [1, 2.5e-3, true, null, "😀"]}`,
+			1,
+		),
+		strings.Replace(
+			descriptorJSON, `, "implementation": "shyake-server-go v1.0.0"`, ``, 1,
+		),
 		" \t\r\n" + descriptorJSON + "\n",
 	} {
 		if _, err := ParseInstanceDescriptor([]byte(body)); err != nil {
@@ -90,24 +213,85 @@ func TestParseInstanceDescriptor(t *testing.T) {
 func TestParseIdentity(t *testing.T) {
 	p := newIdentityParts(t)
 	id, err := ParseIdentity([]byte(p.identityJSON), addr(addrSalmon))
-	if err != nil || id.IdentityKey != p.id.PublicKey() || len(id.Replacements) != 1 || id.Instance.PowBits != 22 {
+	if err != nil || id.IdentityKey != p.id.PublicKey() ||
+		len(id.Replacements) != 1 || id.Instance.PowBits != 22 {
 		t.Fatalf("%v", err)
 	}
 	many := strings.Repeat(`"`+p.statementB64+`", `, MaxStatements) + `"` + p.statementB64 + `"`
 	for _, v := range []struct{ name, body, reason string }{
-		{"other_address", strings.Replace(p.identityJSON, addrSalmon, "flat_white@eee.coffee", 1), ReasonAddressMismatch},
-		{"address_uppercase", strings.Replace(p.identityJSON, addrSalmon, "Salmon@eee.coffee", 1), ReasonAddress},
-		{"instance_other_host", strings.Replace(p.identityJSON, `"host": "eee.coffee"`, `"host": "shyake-latte.workers.dev"`, 1), ReasonAddressMismatch},
-		{"key_short", strings.Replace(p.identityJSON, p.identityKeyB64, p.identityKeyB64[:40], 1), ReasonLength},
-		{"key_padding", strings.Replace(p.identityJSON, p.identityKeyB64, p.identityKeyB64+"=", 1), ReasonTextForm},
-		{"endorsement_truncated", strings.Replace(p.identityJSON, p.endorsementB64, p.endorsementB64[:len(p.endorsementB64)-4], 1), ReasonTruncated},
-		{"statement_not_string", strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `[1]`, 1), ReasonJSONType},
-		{"replacements_null", strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `null`, 1), ReasonJSONType},
-		{"replacements_65", strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `[`+many+`]`, 1), ReasonListLength},
-		{"instance_missing", strings.Replace(p.identityJSON, `, "instance": `+descriptorJSON, ``, 1), ReasonJSONMissing},
-		{"duplicate_key", strings.Replace(p.identityJSON, `"recovery_key"`, `"identity_key": "x", "recovery_key"`, 1), ReasonJSONDuplicate},
+		{
+			"other_address",
+			strings.Replace(p.identityJSON, addrSalmon, "flat_white@eee.coffee", 1),
+			ReasonAddressMismatch,
+		},
+		{
+			"address_uppercase",
+			strings.Replace(p.identityJSON, addrSalmon, "Salmon@eee.coffee", 1),
+			ReasonAddress,
+		},
+		{
+			"instance_other_host",
+			strings.Replace(
+				p.identityJSON,
+				`"host": "eee.coffee"`,
+				`"host": "shyake-latte.workers.dev"`,
+				1,
+			),
+			ReasonAddressMismatch,
+		},
+		{
+			"key_short",
+			strings.Replace(p.identityJSON, p.identityKeyB64, p.identityKeyB64[:40], 1),
+			ReasonLength,
+		},
+		{
+			"key_padding",
+			strings.Replace(p.identityJSON, p.identityKeyB64, p.identityKeyB64+"=", 1),
+			ReasonTextForm,
+		},
+		{
+			"endorsement_truncated",
+			strings.Replace(
+				p.identityJSON,
+				p.endorsementB64,
+				p.endorsementB64[:len(p.endorsementB64)-4],
+				1,
+			),
+			ReasonTruncated,
+		},
+		{
+			"statement_not_string",
+			strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `[1]`, 1),
+			ReasonJSONType,
+		},
+		{
+			"replacements_null",
+			strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `null`, 1),
+			ReasonJSONType,
+		},
+		{
+			"replacements_65",
+			strings.Replace(p.identityJSON, `["`+p.statementB64+`"]`, `[`+many+`]`, 1),
+			ReasonListLength,
+		},
+		{
+			"instance_missing",
+			strings.Replace(p.identityJSON, `, "instance": `+descriptorJSON, ``, 1),
+			ReasonJSONMissing,
+		},
+		{
+			"duplicate_key",
+			strings.Replace(
+				p.identityJSON,
+				`"recovery_key"`,
+				`"identity_key": "x", "recovery_key"`,
+				1,
+			),
+			ReasonJSONDuplicate,
+		},
 	} {
-		if _, err := ParseIdentity([]byte(v.body), addr(addrSalmon)); ReasonOf(err) != v.reason {
+		_, err := ParseIdentity([]byte(v.body), addr(addrSalmon))
+		if ReasonOf(err) != v.reason {
 			t.Errorf("%s: %v, want %s", v.name, err, v.reason)
 		}
 	}
@@ -132,7 +316,8 @@ func TestCheckRecipientKey(t *testing.T) {
 		"expired":        {flat.id.PublicKey(), e, now + 44*day + ClockSkew},
 		"not_yet":        {flat.id.PublicKey(), e, now - day - ClockSkew - 1},
 	} {
-		if _, err := CheckRecipientKey(c.key, c.b, c.now); CodeOf(err) != FailEndorsementInvalid {
+		_, err := CheckRecipientKey(c.key, c.b, c.now)
+		if CodeOf(err) != FailEndorsementInvalid {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -141,12 +326,18 @@ func TestCheckRecipientKey(t *testing.T) {
 func TestCheckOwnIdentity(t *testing.T) {
 	p := newIdentityParts(t)
 	id := must(ParseIdentity([]byte(p.identityJSON), addr(addrSalmon)))
-	own := &OwnRecord{IdentityKey: p.id.PublicKey(), RecoveryKey: p.rec.PublicKey(),
-		Endorsements: [][]byte{[]byte("older"), p.endorsement}, Statements: [][]byte{p.statement}}
+	own := &OwnRecord{
+		IdentityKey:  p.id.PublicKey(),
+		RecoveryKey:  p.rec.PublicKey(),
+		Endorsements: [][]byte{[]byte("older"), p.endorsement},
+		Statements:   [][]byte{p.statement},
+	}
 	if err := CheckOwnIdentity(own, id); err != nil {
 		t.Fatal(err)
 	}
-	foreignEndorsement := must(SignEndorsement(p.id, must(NewKEMKey()).PublicKey(), 100, 200)).Endorsement()
+	foreignEndorsement := must(SignEndorsement(
+		p.id, must(NewKEMKey()).PublicKey(), 100, 200,
+	)).Endorsement()
 	foreignStatement := *id.Replacements[0]
 	foreignStatement.IssuedAt++
 	for _, v := range []struct {
@@ -155,17 +346,35 @@ func TestCheckOwnIdentity(t *testing.T) {
 		item  ForeignItem
 		index int
 	}{
-		{"identity_key", func(id *Identity) { id.IdentityKey[0] ^= 1 }, ForeignIdentityKey, 0},
-		{"recovery_key", func(id *Identity) { id.RecoveryKey[0] ^= 1 }, ForeignRecoveryKey, 0},
-		{"endorsement", func(id *Identity) { id.Endorsement = &foreignEndorsement }, ForeignEndorsement, 0},
+		{
+			"identity_key",
+			func(id *Identity) { id.IdentityKey[0] ^= 1 },
+			ForeignIdentityKey,
+			0,
+		},
+		{
+			"recovery_key",
+			func(id *Identity) { id.RecoveryKey[0] ^= 1 },
+			ForeignRecoveryKey,
+			0,
+		},
+		{
+			"endorsement",
+			func(id *Identity) { id.Endorsement = &foreignEndorsement },
+			ForeignEndorsement,
+			0,
+		},
 		{"statement", func(id *Identity) {
-			id.Replacements = []*ReplacementStatement{id.Replacements[0], &foreignStatement}
+			id.Replacements = []*ReplacementStatement{
+				id.Replacements[0], &foreignStatement,
+			}
 		}, ForeignStatement, 1},
 	} {
 		c := *id
 		v.edit(&c)
 		var fe *ForeignError
-		if err := CheckOwnIdentity(own, &c); !errors.As(err, &fe) || fe.Item != v.item || fe.Index != v.index {
+		err := CheckOwnIdentity(own, &c)
+		if !errors.As(err, &fe) || fe.Item != v.item || fe.Index != v.index {
 			t.Errorf("%s: %v", v.name, err)
 		}
 	}
@@ -175,7 +384,9 @@ func TestVerifyMailRefusesOtherContact(t *testing.T) {
 	now := uint64(time.Now().Unix())
 	salmon, flat := newParty(t, now), newParty(t, now)
 	h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: now}
-	b := must(must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, &Content{ContentType: ContentTypeText})).Marshal())
+	b := must(must(SealEnvelope(
+		salmon.id, h, flat.endorse, salmon.endorse, &Content{ContentType: ContentTypeText},
+	)).Marshal())
 	m := must(ReceiveMail(b, nil, addr(addrFlat)))
 	wrong := Contact{Address: addr(addrFlat), IdentityKey: flat.id.PublicKey()}
 	if _, err := m.Verify(wrong, nil, []*KEMKey{flat.kem}); !errors.Is(err, ErrInvalid) {
@@ -189,7 +400,9 @@ func TestVerifyMailRefusesOtherContact(t *testing.T) {
 }
 
 func TestParseJSONObject(t *testing.T) {
-	o, err := ParseJSONObject([]byte(`{"invite": "ab-1", "count": 3, "key": "AAEC", "plus": "a+b/", "extra": [1.5, -2]}`))
+	o, err := ParseJSONObject([]byte(
+		`{"invite": "ab-1", "count": 3, "key": "AAEC", "plus": "a+b/", "extra": [1.5, -2]}`,
+	))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,8 +424,11 @@ func TestParseJSONObject(t *testing.T) {
 	for name, read := range map[string]func() error{
 		"missing":           func() error { _, err := o.String("Invite"); return err },
 		"string_as_integer": func() error { _, err := o.Integer("invite"); return err },
-		"optional_wrong":    func() error { _, _, err := o.OptionalBinary("count"); return err },
-		"bad_base64":        func() error { _, err := o.Binary("plus"); return err },
+		"optional_wrong": func() error {
+			_, _, err := o.OptionalBinary("count")
+			return err
+		},
+		"bad_base64": func() error { _, err := o.Binary("plus"); return err },
 	} {
 		if err := read(); !errors.Is(err, ErrJSON) || errors.Is(err, ErrMalformed) {
 			t.Errorf("%s: %v", name, err)
@@ -256,7 +472,9 @@ func TestErrorCodesMatchSpec(t *testing.T) {
 	if len(want) == 0 || !slices.Equal(ErrorCodes(), want) {
 		t.Errorf("ErrorCodes() = %v, SPEC.md §9.2 has %v", ErrorCodes(), want)
 	}
-	for _, c := range []string{"", "Bad_Request", "bad_request ", "signature_invalid", "identity_changed"} {
+	for _, c := range []string{
+		"", "Bad_Request", "bad_request ", "signature_invalid", "identity_changed",
+	} {
 		if IsErrorCode(c) {
 			t.Errorf("%q is an error code", c)
 		}
@@ -274,7 +492,8 @@ func TestErrorCodesMatchSpec(t *testing.T) {
 func TestJSONObjectDSAPublicKey(t *testing.T) {
 	k := must(NewSigningKey()).PublicKey()
 	good := EncodeBase64(k[:])
-	body := `{"identity_key": "` + good + `", "short": "` + good[:len(good)-4] + `", "long": "` + good + `AAAA", "pad": "` + good + `=", "n": 1}`
+	body := `{"identity_key": "` + good + `", "short": "` + good[:len(good)-4] +
+		`", "long": "` + good + `AAAA", "pad": "` + good + `=", "n": 1}`
 	o := must(ParseJSONObject([]byte(body)))
 	if got, err := o.DSAPublicKey("identity_key"); err != nil || got != k {
 		t.Fatalf("DSAPublicKey: %v", err)
@@ -288,7 +507,8 @@ func TestJSONObjectDSAPublicKey(t *testing.T) {
 	} {
 		_, err := o.DSAPublicKey(name)
 		var je *JSONError
-		if !errors.As(err, &je) || je.Reason != reason || je.Member != name || errors.Is(err, ErrMalformed) {
+		if !errors.As(err, &je) || je.Reason != reason || je.Member != name ||
+			errors.Is(err, ErrMalformed) {
 			t.Errorf("%s: %v, want %s", name, err, reason)
 		}
 	}

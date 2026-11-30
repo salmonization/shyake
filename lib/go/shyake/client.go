@@ -154,7 +154,9 @@ func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStateme
 // Key Endorsement with the contact's identity key and checks that now is
 // inside its validity period. Any failure is endorsement_invalid. The
 // result's IdentityKey is identity.
-func CheckRecipientKey(identity DSAPublicKey, endorsement []byte, now uint64) (*VerifiedEndorsement, error) {
+func CheckRecipientKey(
+	identity DSAPublicKey, endorsement []byte, now uint64,
+) (*VerifiedEndorsement, error) {
 	e, err := ParseEndorsement(endorsement)
 	if err != nil {
 		return nil, failure(FailEndorsementInvalid, err)

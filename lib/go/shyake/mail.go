@@ -110,7 +110,9 @@ func (m *AddressedMail) Verify(sender Contact, fetched *Identity, keys []*KEMKey
 	if err != nil {
 		return nil, failure(FailContentMalformed, err)
 	}
-	mail := &Mail{header: m.e.Header, id: m.id, content: *c, contact: contact, replaced: replaced}
+	mail := &Mail{
+		header: m.e.Header, id: m.id, content: *c, contact: contact, replaced: replaced,
+	}
 	if replaced {
 		return mail, failure(FailSignedByReplaced, nil)
 	}

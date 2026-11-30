@@ -10,7 +10,9 @@ type BurnStatement struct {
 
 // SignBurn signs a Burn Statement with the actor's identity key (SPEC.md
 // §11.1).
-func SignBurn(identity *SigningKey, id MailID, actor Address, issuedAt uint64) (*BurnStatement, error) {
+func SignBurn(
+	identity *SigningKey, id MailID, actor Address, issuedAt uint64,
+) (*BurnStatement, error) {
 	return signBurn(identity, id, actor, issuedAt)
 }
 

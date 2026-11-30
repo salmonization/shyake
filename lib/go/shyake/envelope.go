@@ -77,7 +77,9 @@ type VerifiedEnvelope struct {
 // returns ErrKeyMismatch. CheckRecipientKey makes recipient from the
 // contact's identity key. The content key and both encapsulations use fresh
 // randomness.
-func SealEnvelope(sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content) (*Envelope, error) {
+func SealEnvelope(
+	sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content,
+) (*Envelope, error) {
 	if own.IdentityKey() != sender.PublicKey() {
 		return nil, ErrKeyMismatch
 	}
@@ -106,10 +108,16 @@ func sealEnvelope(s signer, h Header, recipientKey, senderKey *KEMPublicKey, c *
 	defer wipe(pt)
 
 	e := &Envelope{Header: h}
-	if e.RecipientSlot, err = sealSlot(RoleRecipient, recipientKey, header, contentKey, mRecipient); err != nil {
+	e.RecipientSlot, err = sealSlot(
+		RoleRecipient, recipientKey, header, contentKey, mRecipient,
+	)
+	if err != nil {
 		return nil, err
 	}
-	if e.SenderSlot, err = sealSlot(RoleSender, senderKey, header, contentKey, mSender); err != nil {
+	e.SenderSlot, err = sealSlot(
+		RoleSender, senderKey, header, contentKey, mSender,
+	)
+	if err != nil {
 		return nil, err
 	}
 	e.SealedContent = sealContent(contentKey, header, pt)

@@ -330,7 +330,9 @@ func SealExport(p *ExportPayload, passphrase string, log2n uint8) ([]byte, error
 	return sealExport(p, passphrase, log2n, r[:exportSaltSize], r[exportSaltSize:])
 }
 
-func sealExport(p *ExportPayload, passphrase string, log2n uint8, salt, nonce []byte) ([]byte, error) {
+func sealExport(
+	p *ExportPayload, passphrase string, log2n uint8, salt, nonce []byte,
+) ([]byte, error) {
 	pt, err := p.Marshal()
 	if err != nil {
 		return nil, err
@@ -339,7 +341,9 @@ func sealExport(p *ExportPayload, passphrase string, log2n uint8, salt, nonce []
 	return sealExportBytes(pt, passphrase, log2n, salt, nonce)
 }
 
-func sealExportBytes(pt []byte, passphrase string, log2n uint8, salt, nonce []byte) ([]byte, error) {
+func sealExportBytes(
+	pt []byte, passphrase string, log2n uint8, salt, nonce []byte,
+) ([]byte, error) {
 	if log2n < MinLog2N || log2n > MaxLog2N {
 		return nil, ErrInvalid
 	}

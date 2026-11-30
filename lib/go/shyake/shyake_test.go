@@ -21,7 +21,8 @@ func TestWordList(t *testing.T) {
 			short++
 		}
 	}
-	if hex.EncodeToString(sum[:]) != want || len(wordList) != 2048 || len(abbrIndex) != 2048-short {
+	if hex.EncodeToString(sum[:]) != want ||
+		len(wordList) != 2048 || len(abbrIndex) != 2048-short {
 		t.Fatal("word list is not the BIP-39 English list")
 	}
 }
@@ -99,7 +100,8 @@ func TestMailRoundTrip(t *testing.T) {
 
 	got.SealedContent[0] ^= 1
 	got.Header.CreatedAt++
-	if out, err := ve.Open(RoleRecipient, flat.kem); err != nil || !sameContent(out, c) || ve.Header().CreatedAt != now {
+	if out, err := ve.Open(RoleRecipient, flat.kem); err != nil ||
+		!sameContent(out, c) || ve.Header().CreatedAt != now {
 		t.Fatalf("verified envelope changed with its source: %v", err)
 	}
 	copied := ve.Envelope()
@@ -114,7 +116,9 @@ func TestMailRoundTrip(t *testing.T) {
 	}
 
 	burn := must(SignBurn(flat.id, MailIDOf(b), addr(addrFlat), now))
-	if err := must(ParseBurnStatement(must(burn.Marshal()))).Verify(flat.id.PublicKey()); err != nil {
+	if err := must(ParseBurnStatement(must(burn.Marshal()))).Verify(
+		flat.id.PublicKey(),
+	); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -125,7 +129,8 @@ func TestSealRefusesExpiredKeys(t *testing.T) {
 	c := &Content{ContentType: ContentTypeText}
 	for _, at := range []uint64{now - day - ClockSkew - 1, now + 43*day + ClockSkew + 1} {
 		h := Header{Sender: addr(addrSalmon), Recipient: addr(addrFlat), CreatedAt: at}
-		if _, err := SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c); !errors.Is(err, ErrExpired) {
+		_, err := SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c)
+		if !errors.Is(err, ErrExpired) {
 			t.Errorf("created_at %d: %v", at, err)
 		}
 	}
@@ -147,7 +152,8 @@ func TestSealRefusesOtherOwnEndorsement(t *testing.T) {
 		"recipient's endorsement as own": {flat.endorse, flat.endorse},
 		"arguments swapped":              {salmon.endorse, flat.endorse},
 	} {
-		if _, err := SealEnvelope(salmon.id, h, ends[0], ends[1], c); !errors.Is(err, ErrKeyMismatch) {
+		_, err := SealEnvelope(salmon.id, h, ends[0], ends[1], c)
+		if !errors.Is(err, ErrKeyMismatch) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -158,13 +164,19 @@ func TestSealRefusesOtherOwnEndorsement(t *testing.T) {
 }
 
 func TestValidTarget(t *testing.T) {
-	for _, s := range []string{"blocks", "blocks/...", "a/b?c=d&e=f", "accounts/salmon@eee.coffee:8443", "x?.=..", "~"} {
+	for _, s := range []string{
+		"blocks", "blocks/...", "a/b?c=d&e=f",
+		"accounts/salmon@eee.coffee:8443", "x?.=..", "~",
+	} {
 		if !ValidTarget(s) {
 			t.Errorf("%q refused", s)
 		}
 	}
-	for _, s := range []string{"", "/", "a/", "/a", "a//b", ".", "..", "a/./b", "a/..", "a?", "a?b", "a?b=", "a?=b",
-		"a?b=c=d", "a?b=c&", "a?&b=c", "a?b=c&&d=e", "a?b=c?d=e", "a?b=c/d", "a=b", "a&b", "a#b", "a b", "a%40b", "a\x00", "ä"} {
+	for _, s := range []string{
+		"", "/", "a/", "/a", "a//b", ".", "..", "a/./b", "a/..", "a?", "a?b", "a?b=",
+		"a?=b", "a?b=c=d", "a?b=c&", "a?&b=c", "a?b=c&&d=e", "a?b=c?d=e", "a?b=c/d",
+		"a=b", "a&b", "a#b", "a b", "a%40b", "a\x00", "ä",
+	} {
 		if ValidTarget(s) {
 			t.Errorf("%q accepted", s)
 		}
@@ -182,8 +194,12 @@ func TestReplacementAndExport(t *testing.T) {
 	identity2 := must(NewSigningKey())
 	a := addr(addrSalmon)
 	old := FingerprintOf(identity.PublicKey(), recovery.PublicKey())
-	st := must(SignReplacement(recovery, a, old, identity2.PublicKey(), recovery.PublicKey(), 1))
-	if err := must(ParseReplacementStatement(must(st.Marshal()))).Verify(recovery.PublicKey()); err != nil {
+	st := must(SignReplacement(
+		recovery, a, old, identity2.PublicKey(), recovery.PublicKey(), 1,
+	))
+	if err := must(ParseReplacementStatement(must(st.Marshal()))).Verify(
+		recovery.PublicKey(),
+	); err != nil {
 		t.Fatal(err)
 	}
 
@@ -250,7 +266,9 @@ func TestSignRefusals(t *testing.T) {
 	if _, err := (&Content{ContentType: "text/html"}).Marshal(); err == nil {
 		t.Error("content type text/html encoded")
 	}
-	if _, err := (&Content{ContentType: ContentTypeText, Subject: "a\x1bb"}).Marshal(); err == nil {
+	if _, err := (&Content{
+		ContentType: ContentTypeText, Subject: "a\x1bb",
+	}).Marshal(); err == nil {
 		t.Error("subject with ESC encoded")
 	}
 	if _, err := (&Header{}).Marshal(); err == nil {
@@ -287,7 +305,8 @@ func TestReaderFixedDoesNotCopy(t *testing.T) {
 }
 
 func TestValidAtExtremes(t *testing.T) {
-	if !validAt(math.MaxUint64-10, math.MaxUint64, math.MaxUint64) || validAt(math.MaxUint64-10, math.MaxUint64, 0) {
+	if !validAt(math.MaxUint64-10, math.MaxUint64, math.MaxUint64) ||
+		validAt(math.MaxUint64-10, math.MaxUint64, 0) {
 		t.Fatal("validAt near the top of the range")
 	}
 	if !validAt(0, 10, 0) || !validAt(0, 10, 310) || validAt(0, 10, 311) {
@@ -310,7 +329,10 @@ func TestMintPow(t *testing.T) {
 
 func TestRequestSignature(t *testing.T) {
 	k := must(NewSigningKey())
-	q := &Request{Method: "GET", Host: "eee.coffee", Path: "blocks", Address: addr(addrSalmon), Key: KeyIdentity, Time: 1}
+	q := &Request{
+		Method: "GET", Host: "eee.coffee", Path: "blocks",
+		Address: addr(addrSalmon), Key: KeyIdentity, Time: 1,
+	}
 	sig := must(SignRequest(k, q))
 	if err := VerifyRequest(k.PublicKey(), q, sig[:]); err != nil {
 		t.Fatal(err)
