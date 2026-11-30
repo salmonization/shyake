@@ -1585,11 +1585,42 @@ whoever delivers it.
 An instance connects to other hosts for relays, relayed burns, and identity lookups. Those hosts
 come from addresses that anyone can write. An instance MUST therefore:
 
-- Resolve the host before it connects, and refuse it when any resolved address is a loopback,
-  private, link-local, unique local, multicast, unspecified, or otherwise reserved address.
+- Resolve the host before it connects, and refuse it when any resolved address is reserved, as
+  defined below.
 - Connect only to an address it checked, so that a second resolution cannot lead elsewhere.
 - Not follow HTTP redirects.
 - Use HTTPS, on port 443 or on the port in the address.
+
+A reserved address is an IPv4 address in a block of the table below, an IPv6 address outside
+`2000::/3`, or an IPv6 address in a block of the table below. An IPv4-mapped IPv6 address
+(`::ffff:0:0/96`) counts as the IPv4 address it holds.
+
+| Block | What it is |
+|---|---|
+| `0.0.0.0/8` | This network |
+| `10.0.0.0/8` | Private |
+| `100.64.0.0/10` | Shared address space (carrier-grade NAT) |
+| `127.0.0.0/8` | Loopback |
+| `169.254.0.0/16` | Link-local |
+| `172.16.0.0/12` | Private |
+| `192.0.0.0/24` | IETF protocol assignments |
+| `192.0.2.0/24` | Documentation |
+| `192.88.99.0/24` | Deprecated 6to4 relay anycast |
+| `192.168.0.0/16` | Private |
+| `198.18.0.0/15` | Benchmarking |
+| `198.51.100.0/24` | Documentation |
+| `203.0.113.0/24` | Documentation |
+| `224.0.0.0/4` | Multicast |
+| `240.0.0.0/4` | Reserved, with the limited broadcast address |
+| `2001::/23` | IETF protocol assignments, Teredo included |
+| `2001:db8::/32` | Documentation |
+| `2002::/16` | 6to4 |
+| `3fff::/20` | Documentation |
+
+The blocks come from the IANA IPv4 and IPv6 Special-Purpose Address Registries. A whole block
+counts, even where a registry marks a part of it globally reachable. Every IPv6 address outside
+`2000::/3` counts, among them loopback `::1`, unspecified `::`, NAT64 `64:ff9b::/96`, unique local
+`fc00::/7`, link-local `fe80::/10`, and multicast `ff00::/8`.
 
 A refused host gets `403 federation_refused`. An instance MAY have an explicit setting for
 development and testing that names hosts it may reach at reserved addresses and over plain HTTP.
@@ -1753,9 +1784,10 @@ no record of used proofs.
 - An instance SHOULD limit requests per account, per client network address, and per remote host.
   The limits are implementation-defined.
 - An instance over a limit answers `429 rate_limited` and SHOULD send a `Retry-After` header.
-- An instance MUST NOT log request bodies, and SHOULD NOT log addresses or client network
-  addresses beyond what its limits need. What it logs is implementation-defined and MUST be
-  documented.
+- An instance MUST NOT log request bodies, request targets, addresses, Mail IDs, or client network
+  addresses. It logs the endpoint instead, for example `GET mail/<mail_id>`. Its limits MAY hold
+  addresses and client network addresses in memory. Beyond that, what it logs is
+  implementation-defined and MUST be documented.
 
 ## 14. Account Export Format
 
@@ -1950,7 +1982,7 @@ A conforming instance MUST:
 - Keep destroyed addresses reserved (Section 7.6).
 - Enforce its registration and federation policy (Section 12) and its blocks (Section 13.3).
 - Store envelopes byte for byte and never change them.
-- Never log request bodies (Section 13.4).
+- Log nothing that Section 13.4 forbids.
 - Guard its outbound requests as Section 10.5 says.
 
 ### 16.2 Implementation-Defined
@@ -2233,7 +2265,9 @@ for these vectors. Production code MUST NOT use it.
   `created_at` is out of the window, and a failed burn relay retried with the same statement.
 - Registration policies and invite codes.
 - `wrong_host` for a request to another host name.
-- Outbound requests refused for reserved addresses and redirects (Section 10.5).
+- Outbound requests refused for reserved addresses and redirects (Section 10.5). Which addresses
+  are reserved is checked against shared vectors.
+- Logs that hold none of what Section 13.4 forbids, for every request the suite sends.
 - Instance data export, where offered: a populated instance moves between every pair of
   implementations that offer it, and the new instance answers the same. An export that breaks a
   rule of Section 16.3 is refused, and the instance stays empty.

@@ -306,3 +306,15 @@ so that they are not proposed again without a new reason.
   this: it tied their storage together, moved data one way only, and still needed fixes on import).
   SQL dumps (tied to one database). An export endpoint in the HTTP API (a new way to read the
   metadata of every account). JSON Lines (a second text encoding around objects that are binary).
+
+### D33. Instance logs hold no user metadata
+
+- **Decision:** an instance never logs request bodies, request targets, addresses, Mail IDs, or
+  client network addresses (SPEC.md §13.4). It logs the endpoint. The conformance suite checks the
+  logs of every request it sends.
+- **Why:** an instance already sees who writes to whom. Logs are copied, shipped, and kept longer
+  than the data they describe, so they would be a second place where that metadata leaks.
+- **Gives up:** following one user's requests through the logs. An operator who wants network
+  addresses for abuse tools takes them from the reverse proxy in front of the instance.
+- **Rejected alternatives:** a SHOULD with an exception for what rate limits need (each
+  implementation reads the exception differently, and no suite can check it).
