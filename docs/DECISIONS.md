@@ -291,3 +291,18 @@ so that they are not proposed again without a new reason.
   single self-hosted instance.
 - **Rejected alternatives:** SQLite (cgo, or a much larger dependency tree in pure Go). One state
   file rewritten on every change (every write costs as much as the whole state, under one lock).
+
+### D32. A defined instance export, not a shared database schema
+
+- **Decision:** an instance moves to another implementation or machine with the instance data
+  export of SPEC.md §16.3: a stream of records built from the objects SPEC.md already encodes. Each
+  implementation stores its state as it likes.
+- **Why:** any two implementations can move data in both directions, and each keeps the storage
+  that fits its platform (D31, D1 for Workers). Envelopes, endorsements, and statements are already
+  canonical, so the format is small, and Mail IDs stay the same after a move.
+- **Gives up:** copying a database file. Each implementation writes an exporter and an importer.
+  Cursors do not survive a move, so clients list their mailboxes again once.
+- **Rejected alternatives:** one database schema shared by every server (the legacy servers did
+  this: it tied their storage together, moved data one way only, and still needed fixes on import).
+  SQL dumps (tied to one database). An export endpoint in the HTTP API (a new way to read the
+  metadata of every account). JSON Lines (a second text encoding around objects that are binary).

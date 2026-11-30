@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-11-29
+- Updated: 2026-11-30
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -653,6 +653,7 @@ Every top-level object begins with a 4-byte ASCII magic number and a `u8` versio
 | `SHYB` | Burn Statement |
 | `SHYR` | Identity Replacement Statement |
 | `SHYX` | Account Export (Section 14) |
+| `SHYI` | Instance Data Export (Section 16.3) |
 
 Version is `1` for every object in this specification.
 
@@ -1449,6 +1450,10 @@ Lists mailbox entries, oldest first.
 - `cursor` is opaque to the client. Passing it as `after` lists only newer entries.
 - `cursor` consists only of the characters `A-Z a-z 0-9 . _ ~ -`, and is at most 128 characters.
 - Cursors are monotonic. A cursor stays valid when the mail it points at is burned.
+- An instance answers `400 bad_request` to a cursor it did not issue, such as one from before the
+  instance moved (Section 16.3). It never reads such a cursor as a position in its list, for
+  example because every cursor holds a random value chosen at import. The client then lists from
+  the oldest entry again and skips the Mail IDs it already holds.
 - When `entries` is empty, `cursor` is the `after` that the client sent, or a cursor for the end of
   the list when the client sent none. It is never empty.
 - An entry lists only what the envelope header already shows. To read a mail, the client fetches
@@ -1958,6 +1963,137 @@ An instance MUST document:
 - Its rate limits, mailbox quotas, and retention (Section 12.4, Section 13.4).
 - What it logs (Section 13.4).
 - How it recovers an account whose recovery phrase is lost, if it does (Section 7.5).
+- How an operator runs an instance data export and import, if it offers them (Section 16.3).
+
+### 16.3 Instance Data Export
+
+An operator moves an instance to another implementation or another machine with an instance data
+export. An implementation MAY offer it. One that does MUST follow this section, so that any two
+implementations can move data in both directions.
+
+- The export moves a whole instance to one that serves the same host. Addresses hold the host and
+  appear in signed objects, so a new host means new accounts (Section 14.5).
+- Export and import are operator tools, not endpoints of the HTTP API.
+- The export is one consistent state of the instance, for example read in one transaction or while
+  the instance is stopped.
+- The export holds no secret key. It does hold who wrote to whom and when, and every block. The
+  operator MUST protect it as well as the instance's own storage.
+- It holds accounts, destroyed addresses, envelopes, mailbox entries, blocks, and burn records. It
+  does not hold configuration, invite codes, reserved addresses other than destroyed ones, rate
+  limit state, caches, or cursors. The operator sets up configuration and invite codes on the new
+  instance.
+
+The export is a stream of records, so that neither side has to hold it in memory. It is encoded by
+the rules of Section 6.1 and begins with this header:
+
+| Field | Type | Notes |
+|---|---|---|
+| `magic` | `bytes[4]` | `SHYI` |
+| `version` | `u8` | `1` |
+| `host` | `ascii8` | The canonical host of the instance |
+| `exported_at` | `u64` | |
+
+Each record follows as:
+
+| Field | Type | Notes |
+|---|---|---|
+| `kind` | `u8` | Which record, from the list below |
+| `body` | `var32` | The record's fields, with no bytes left over |
+
+Kind `1`, an account:
+
+| Field | Type | Notes |
+|---|---|---|
+| `address` | `address` | |
+| `identity_key` | `bytes[2592]` | |
+| `recovery_key` | `bytes[2592]` | |
+| `endorsement` | `bytes[6216]` | The published Key Endorsement |
+| `statements` | `list16<var32>` | Identity Replacement Statements, oldest first |
+| `replaced_keys` | `list16<bytes[2592]>` | The identity keys the account replaced, oldest first |
+
+Kind `2`, a destroyed address:
+
+| Field | Type | Notes |
+|---|---|---|
+| `address` | `address` | |
+
+Kind `3`, an envelope:
+
+| Field | Type | Notes |
+|---|---|---|
+| `envelope` | `var32` | The envelope, byte for byte |
+
+Kind `4`, a mailbox entry:
+
+| Field | Type | Notes |
+|---|---|---|
+| `address` | `address` | The account |
+| `folder` | `u8` | `1` for `inbox`, `2` for `sent` |
+| `mail_id` | `bytes[32]` | |
+| `received_at` | `u64` | |
+
+Kind `5`, a block:
+
+| Field | Type | Notes |
+|---|---|---|
+| `address` | `address` | The account that blocks |
+| `target` | `ascii8` | A canonical address or host (Section 9.5.10) |
+
+Kind `6`, a burn record (Section 11.3):
+
+| Field | Type | Notes |
+|---|---|---|
+| `mail_id` | `bytes[32]` | |
+| `sender` | `address` | |
+| `recipient` | `address` | |
+| `created_at` | `u64` | The envelope's `created_at` |
+| `burned_at` | `u64` | When this instance burned the mail |
+| `relay` | `u8` | `0` when there is nothing to relay, `1` when the relay failed, `2` when it succeeded |
+| `statement` | `optional<var32>` | The Burn Statement. Present exactly when `relay` is not `0` |
+
+Kind `7`, the end:
+
+| Field | Type | Notes |
+|---|---|---|
+| `records` | `u64` | The number of records before this one |
+| `hash` | `bytes[32]` | SHA-256 of every byte of the export before this record |
+
+Records come in increasing order of `kind`. Kinds `1` to `6` can repeat or be absent. The end
+record comes once, last, and nothing follows it. The entries of one account and folder come in
+mailbox order, oldest first.
+
+An importer MUST check all of these, and MUST reject the whole export if any fails:
+
+1. The header's `host` is the importing instance's host. Every object decodes strictly
+   (Section 6.1). The `address` of every account, destroyed address, entry, and block has that
+   host.
+2. No address appears in two records of kind `1` or `2`.
+3. Each account's endorsement verifies with its `identity_key`. Its statements, at most 64, pass
+   the checks of Section 14.3 step 4 with the account's address, `identity_key`, and
+   `recovery_key`. `replaced_keys` has one key per statement, and each key after the first is the
+   `new_identity_key` of the statement before it. No identity key appears twice among
+   `replaced_keys` and `identity_key`.
+4. No two envelopes have the same Mail ID, and at least one entry names each envelope.
+5. Each entry names an account of the export and an envelope that came before it. In `inbox` the
+   account is the envelope's recipient, and in `sent` it is the sender. No entry appears twice.
+6. Each block names an account of the export. No block appears twice.
+7. No two burn records have the same Mail ID, and no envelope has a burn record's Mail ID. The
+   sender or the recipient of each burn record has the instance's host. A statement decodes
+   strictly, names the record's Mail ID, and its `actor` is the record's sender or recipient.
+8. The end record's `records` and `hash` match the export.
+
+An importer does not verify the signatures of envelopes and Burn Statements. The identity keys that
+made them may have been replaced since.
+
+Import:
+
+- An instance imports only into empty storage. If the import fails, the instance stays empty.
+- It stores every envelope and entry, even above its own `max_envelope_size` or mailbox quota.
+  Those limits apply to new mail.
+- After the import, it holds the same accounts, mail, blocks, and burn records, and answers the API
+  from them. Destroyed addresses stay reserved. Burn records are kept as Section 11.3 says, counted
+  from `burned_at`.
+- Cursors from before the import are not valid (Section 9.5.8).
 
 ## 17. Failure Model
 
@@ -2098,6 +2234,9 @@ for these vectors. Production code MUST NOT use it.
 - Registration policies and invite codes.
 - `wrong_host` for a request to another host name.
 - Outbound requests refused for reserved addresses and redirects (Section 10.5).
+- Instance data export, where offered: a populated instance moves between every pair of
+  implementations that offer it, and the new instance answers the same. An export that breaks a
+  rule of Section 16.3 is refused, and the instance stays empty.
 
 ### 19.4 Federation Conformance
 
