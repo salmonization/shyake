@@ -59,7 +59,8 @@ func (r *Resp) AssertStatus(t *testing.T, want int) {
 func (r *Resp) AssertError(t *testing.T, wantStatus int, wantCode string) {
 	t.Helper()
 	if r.Status != wantStatus {
-		t.Fatalf("status = %d, want %d (error %q); body: %s", r.Status, wantStatus, wantCode, string(r.Body))
+		t.Fatalf("status = %d, want %d (error %q); body: %s",
+			r.Status, wantStatus, wantCode, string(r.Body))
 	}
 	var obj map[string]any
 	if err := json.Unmarshal(r.Body, &obj); err != nil {
@@ -214,8 +215,11 @@ func (c *Client) Register(t *testing.T, acct *Account, invite string) *Resp {
 	if err != nil {
 		t.Fatalf("marshal register: %v", err)
 	}
-	pow := MintPowB64(t, shyake.RegistrationChallenge(acct.Fingerprint(), acct.Address), c.PowBits)
-	resp, err := c.DoSigned(context.Background(), http.MethodPost, "accounts", acct, shyake.KeyIdentity, 0, pow, body)
+	pow := MintPowB64(
+		t, shyake.RegistrationChallenge(acct.Fingerprint(), acct.Address), c.PowBits)
+	resp, err := c.DoSigned(
+		context.Background(), http.MethodPost, "accounts",
+		acct, shyake.KeyIdentity, 0, pow, body)
 	if err != nil {
 		t.Fatalf("POST accounts: %v", err)
 	}
@@ -244,7 +248,8 @@ func SealMail(
 		Subject:     subject,
 		Body:        bodyText,
 	}
-	env, err := shyake.SealEnvelope(sender.Identity, h, recip.Endorsement, sender.Endorsement, content)
+	env, err := shyake.SealEnvelope(
+		sender.Identity, h, recip.Endorsement, sender.Endorsement, content)
 	if err != nil {
 		t.Fatalf("SealEnvelope: %v", err)
 	}
@@ -269,7 +274,9 @@ func (c *Client) SubmitEnvelope(t *testing.T, sender *Account, rawEnv []byte, po
 	if err != nil {
 		t.Fatalf("marshal mail: %v", err)
 	}
-	resp, err := c.DoSigned(context.Background(), http.MethodPost, "mail", sender, shyake.KeyIdentity, 0, pow, body)
+	resp, err := c.DoSigned(
+		context.Background(), http.MethodPost, "mail",
+		sender, shyake.KeyIdentity, 0, pow, body)
 	if err != nil {
 		t.Fatalf("POST mail: %v", err)
 	}
@@ -277,7 +284,11 @@ func (c *Client) SubmitEnvelope(t *testing.T, sender *Account, rawEnv []byte, po
 }
 
 // MustSubmitMail seals and submits a mail from sender to recip and asserts 201.
-func (c *Client) MustSubmitMail(t *testing.T, sender, recip *Account, subject, bodyText string) ([]byte, shyake.MailID) {
+func (c *Client) MustSubmitMail(
+	t *testing.T,
+	sender, recip *Account,
+	subject, bodyText string,
+) ([]byte, shyake.MailID) {
 	t.Helper()
 	rawEnv, mailID := SealMail(t, sender, recip, 0, subject, bodyText)
 	resp := c.SubmitEnvelope(t, sender, rawEnv, c.PowBits)

@@ -69,7 +69,8 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 		"envelope": shyake.EncodeBase64(envBytes),
 		"pow":      shyake.EncodeBase64(make([]byte, 16)),
 	})
-	relayResp, err := http.Post(mp.BaseURL+"relay", "application/json", bytes.NewReader(relayBody))
+	relayResp, err := http.Post(mp.BaseURL+"relay", "application/json",
+		bytes.NewReader(relayBody))
 	if err != nil {
 		t.Fatalf("POST relay: %v", err)
 	}
@@ -81,14 +82,16 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 		t.Fatalf("RecordedRelays = %d, want 1", got)
 	}
 
-	stmtBytes, err := CraftBurnStatement(acct.Identity, shyake.MailIDOf(envBytes), acct.Address, NowUnix())
+	stmtBytes, err := CraftBurnStatement(
+		acct.Identity, shyake.MailIDOf(envBytes), acct.Address, NowUnix())
 	if err != nil {
 		t.Fatalf("CraftBurnStatement: %v", err)
 	}
 	burnBody, _ := json.Marshal(map[string]string{
 		"statement": shyake.EncodeBase64(stmtBytes),
 	})
-	burnResp, err := http.Post(mp.BaseURL+"relay/burn", "application/json", bytes.NewReader(burnBody))
+	burnResp, err := http.Post(mp.BaseURL+"relay/burn", "application/json",
+		bytes.NewReader(burnBody))
 	if err != nil {
 		t.Fatalf("POST relay/burn: %v", err)
 	}
@@ -103,7 +106,8 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	mp.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "blocked", "blocked by recipient")
 	})
-	refusedResp, err := http.Post(mp.BaseURL+"relay", "application/json", bytes.NewReader(relayBody))
+	refusedResp, err := http.Post(mp.BaseURL+"relay", "application/json",
+		bytes.NewReader(relayBody))
 	if err != nil {
 		t.Fatalf("POST relay refused: %v", err)
 	}
@@ -113,7 +117,9 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	}
 
 	mp.ResetRecords()
-	if mp.TotalRequests() != 0 || len(mp.RecordedRelays()) != 0 || len(mp.RecordedBurns()) != 0 {
+	if mp.TotalRequests() != 0 ||
+		len(mp.RecordedRelays()) != 0 ||
+		len(mp.RecordedBurns()) != 0 {
 		t.Fatal("ResetRecords did not clear counters")
 	}
 }
