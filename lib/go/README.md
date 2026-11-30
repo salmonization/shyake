@@ -61,6 +61,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §6.9 | `EncodePhrase`, `ParsePhrase`, `ParsePhraseAbbreviated` |
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
 | §9.1 | `ParseJSONObject`, `JSONObject`, `JSONError` |
+| §9.2 | `IsErrorCode`, `ErrorStatus`, `ErrorCodes` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
 | §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
 | §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |

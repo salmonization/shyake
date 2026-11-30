@@ -2,6 +2,10 @@ package shyake
 
 import (
 	"errors"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -228,3 +232,42 @@ func TestParseJSONObject(t *testing.T) {
 		}
 	}
 }
+
+func TestErrorCodesMatchSpec(t *testing.T) {
+	spec, err := os.ReadFile("../../../SPEC.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(spec)
+	start := strings.Index(text, "### 9.2 Errors")
+	end := strings.Index(text, "Which code a failed check gives")
+	if start < 0 || end < start {
+		t.Fatal("SPEC.md §9.2 table not found")
+	}
+	row := regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| ([0-9]{3}) \\|")
+	var want []string
+	for _, m := range row.FindAllStringSubmatch(text[start:end], -1) {
+		want = append(want, m[1])
+		status, ok := ErrorStatus(m[1])
+		if !ok || strconv.Itoa(status) != m[2] {
+			t.Errorf("%s: status %d %v, SPEC.md says %s", m[1], status, ok, m[2])
+		}
+	}
+	if len(want) == 0 || !slices.Equal(ErrorCodes(), want) {
+		t.Errorf("ErrorCodes() = %v, SPEC.md §9.2 has %v", ErrorCodes(), want)
+	}
+	for _, c := range []string{"", "Bad_Request", "bad_request ", "signature_invalid", "identity_changed"} {
+		if IsErrorCode(c) {
+			t.Errorf("%q is an error code", c)
+		}
+	}
+	if !IsErrorCode("mailbox_full") {
+		t.Error("mailbox_full is not an error code")
+	}
+	codes := ErrorCodes()
+	codes[0] = "changed"
+	if ErrorCodes()[0] != "bad_request" {
+		t.Error("ErrorCodes returns the table itself")
+	}
+}
+
