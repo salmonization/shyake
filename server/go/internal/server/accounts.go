@@ -37,19 +37,6 @@ func binary(o *shyake.JSONObject, name string) ([]byte, error) {
 	return b, nil
 }
 
-func dsaKey(o *shyake.JSONObject, name string) (shyake.DSAPublicKey, error) {
-	var k shyake.DSAPublicKey
-	b, err := binary(o, name)
-	if err != nil {
-		return k, err
-	}
-	if len(b) != len(k) {
-		return k, badRequest("The member " + name + " is not an ML-DSA-87 public key.")
-	}
-	copy(k[:], b)
-	return k, nil
-}
-
 func pathAddress(seg string) (shyake.Address, error) {
 	a, err := shyake.ParseAddress(seg)
 	if err != nil {
@@ -155,13 +142,13 @@ func (s *Server) register(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	idKey, err := dsaKey(o, "identity_key")
+	idKey, err := o.DSAPublicKey("identity_key")
 	if err != nil {
-		return nil, err
+		return nil, badRequest("The member identity_key is missing or is not an ML-DSA-87 public key.")
 	}
-	recKey, err := dsaKey(o, "recovery_key")
+	recKey, err := o.DSAPublicKey("recovery_key")
 	if err != nil {
-		return nil, err
+		return nil, badRequest("The member recovery_key is missing or is not an ML-DSA-87 public key.")
 	}
 	endRaw, err := binary(o, "endorsement")
 	if err != nil {

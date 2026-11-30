@@ -76,21 +76,10 @@ func errorCode(body []byte) (string, bool) {
 		return "", false
 	}
 	code, err := o.String("error")
-	if err != nil || !errorCodes[code] {
+	if err != nil || !shyake.IsErrorCode(code) {
 		return "", false
 	}
 	return code, true
-}
-
-// errorCodes are the codes of SPEC.md §9.2.
-var errorCodes = map[string]bool{
-	"bad_request": true, "malformed_object": true, "address_invalid": true, "auth_failed": true,
-	"time_out_of_window": true, "pow_invalid": true, "registration_closed": true,
-	"invite_required": true, "invite_invalid": true, "federation_refused": true, "blocked": true,
-	"not_a_party": true, "account_not_found": true, "mail_not_found": true, "address_taken": true,
-	"account_destroyed": true, "burned": true, "envelope_too_large": true, "wrong_host": true,
-	"rate_limited": true, "internal_error": true, "relay_unreachable": true,
-	"identity_unavailable": true, "mailbox_full": true,
 }
 
 // relayIn is POST relay. It runs the checks of SPEC.md §10.4 in their order.
