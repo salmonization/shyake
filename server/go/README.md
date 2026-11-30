@@ -162,10 +162,8 @@ files in a read transaction.
 Relays, relayed burns, and identity lookups go through `internal/fed`:
 
 - The host is resolved first. If any resolved address is reserved, the request is refused with
-  `403 federation_refused` before any connection. Reserved means the IPv4 and IPv6
-  special-purpose blocks that are not globally reachable (loopback, private, link-local, unique
-  local, multicast, unspecified, CGNAT, documentation, benchmarking, 6to4, NAT64, and the rest),
-  and every IPv6 address outside `2000::/3`.
+  `403 federation_refused` before any connection. Reserved addresses are the ones of SPEC.md
+  §10.5, as lib/go's `shyake.ReservedAddr` reports them.
 - The connection goes only to an address from that check. The dialer gets the checked addresses
   and never resolves the name again.
 - Redirects are never followed. A `3xx` counts as a failed answer.

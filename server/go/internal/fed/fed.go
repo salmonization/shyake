@@ -15,6 +15,8 @@ import (
 	"net/netip"
 	"strconv"
 	"time"
+
+	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
 // Timeout is how long the instance waits for another instance (SPEC.md
@@ -149,7 +151,7 @@ func (c *Client) resolve(ctx context.Context, host string) ([]netip.AddrPort, er
 	out := make([]netip.AddrPort, 0, len(ips))
 	for _, ip := range ips {
 		ip = ip.Unmap()
-		if !c.dev[host] && Reserved(ip) {
+		if !c.dev[host] && shyake.ReservedAddr(ip) {
 			return nil, ErrRefused
 		}
 		out = append(out, netip.AddrPortFrom(ip, port))
