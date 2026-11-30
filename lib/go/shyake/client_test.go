@@ -2,6 +2,10 @@ package shyake
 
 import (
 	"errors"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -225,6 +229,67 @@ func TestParseJSONObject(t *testing.T) {
 		var je *JSONError
 		if !errors.As(err, &je) || je.Reason != reason || errors.Is(err, ErrMalformed) {
 			t.Errorf("%q: %v, want %s", body, err, reason)
+		}
+	}
+}
+
+func TestErrorCodesMatchSpec(t *testing.T) {
+	spec, err := os.ReadFile("../../../SPEC.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(spec)
+	start := strings.Index(text, "### 9.2 Errors")
+	end := strings.Index(text, "Which code a failed check gives")
+	if start < 0 || end < start {
+		t.Fatal("SPEC.md §9.2 table not found")
+	}
+	row := regexp.MustCompile("(?m)^\\| `([a-z_]+)` \\| ([0-9]{3}) \\|")
+	var want []string
+	for _, m := range row.FindAllStringSubmatch(text[start:end], -1) {
+		want = append(want, m[1])
+		status, ok := ErrorStatus(m[1])
+		if !ok || strconv.Itoa(status) != m[2] {
+			t.Errorf("%s: status %d %v, SPEC.md says %s", m[1], status, ok, m[2])
+		}
+	}
+	if len(want) == 0 || !slices.Equal(ErrorCodes(), want) {
+		t.Errorf("ErrorCodes() = %v, SPEC.md §9.2 has %v", ErrorCodes(), want)
+	}
+	for _, c := range []string{"", "Bad_Request", "bad_request ", "signature_invalid", "identity_changed"} {
+		if IsErrorCode(c) {
+			t.Errorf("%q is an error code", c)
+		}
+	}
+	if !IsErrorCode("mailbox_full") {
+		t.Error("mailbox_full is not an error code")
+	}
+	codes := ErrorCodes()
+	codes[0] = "changed"
+	if ErrorCodes()[0] != "bad_request" {
+		t.Error("ErrorCodes returns the table itself")
+	}
+}
+
+func TestJSONObjectDSAPublicKey(t *testing.T) {
+	k := must(NewSigningKey()).PublicKey()
+	good := EncodeBase64(k[:])
+	body := `{"identity_key": "` + good + `", "short": "` + good[:len(good)-4] + `", "long": "` + good + `AAAA", "pad": "` + good + `=", "n": 1}`
+	o := must(ParseJSONObject([]byte(body)))
+	if got, err := o.DSAPublicKey("identity_key"); err != nil || got != k {
+		t.Fatalf("DSAPublicKey: %v", err)
+	}
+	for name, reason := range map[string]string{
+		"short":   ReasonLength,
+		"long":    ReasonLength,
+		"pad":     ReasonTextForm,
+		"n":       ReasonJSONType,
+		"missing": ReasonJSONMissing,
+	} {
+		_, err := o.DSAPublicKey(name)
+		var je *JSONError
+		if !errors.As(err, &je) || je.Reason != reason || je.Member != name || errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v, want %s", name, err, reason)
 		}
 	}
 }
