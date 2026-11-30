@@ -455,6 +455,10 @@ func (o *JSONObject) OptionalInteger(name string) (n uint64, ok bool, err error)
 	return n, err == nil, err
 }
 
+// DSAPublicKey reads a required base64url member that holds an ML-DSA-87
+// public key. A value of another length is a JSONError with ReasonLength.
+func (o *JSONObject) DSAPublicKey(name string) (DSAPublicKey, error) { return o.v.dsaKey(name) }
+
 // Binary reads a required base64url member (SPEC.md §6.2).
 func (o *JSONObject) Binary(name string) ([]byte, error) { return o.v.binary(name) }
 

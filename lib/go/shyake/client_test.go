@@ -271,3 +271,25 @@ func TestErrorCodesMatchSpec(t *testing.T) {
 	}
 }
 
+func TestJSONObjectDSAPublicKey(t *testing.T) {
+	k := must(NewSigningKey()).PublicKey()
+	good := EncodeBase64(k[:])
+	body := `{"identity_key": "` + good + `", "short": "` + good[:len(good)-4] + `", "long": "` + good + `AAAA", "pad": "` + good + `=", "n": 1}`
+	o := must(ParseJSONObject([]byte(body)))
+	if got, err := o.DSAPublicKey("identity_key"); err != nil || got != k {
+		t.Fatalf("DSAPublicKey: %v", err)
+	}
+	for name, reason := range map[string]string{
+		"short":   ReasonLength,
+		"long":    ReasonLength,
+		"pad":     ReasonTextForm,
+		"n":       ReasonJSONType,
+		"missing": ReasonJSONMissing,
+	} {
+		_, err := o.DSAPublicKey(name)
+		var je *JSONError
+		if !errors.As(err, &je) || je.Reason != reason || je.Member != name || errors.Is(err, ErrMalformed) {
+			t.Errorf("%s: %v, want %s", name, err, reason)
+		}
+	}
+}
