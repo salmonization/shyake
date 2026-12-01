@@ -353,3 +353,32 @@ so that they are not proposed again without a new reason.
 - **Rejected alternatives:** pure JavaScript implementations (about 4 ms for each verification by
   their own figures, close to the Free plan's limit for one request). WebAssembly as the first
   choice (slower than native and part of the bundle). It stays the fallback.
+
+### D36. shyake-server-cf leaves the address checks of Section 10.5 to its platform
+
+- **Decision:** on Cloudflare, shyake-server-cf relies on its platform for the first two rules of
+  SPEC.md §10.5, as that section allows, and its README says so. For self-hosted workerd it ships
+  a network configuration that allows public addresses only and denies every block of the §10.5
+  table. It checks a host that is an IPv4 address itself (D37).
+- **Why:** `fetch` resolves names inside the runtime. A Worker never sees the address it connects
+  to and cannot pin one. On Cloudflare a Worker runs outside the operator's networks, and anyone can
+  deploy a Worker that fetches any address, so tricking this one gains an attacker nothing.
+  Self-hosted workerd filters the addresses a lookup returns when it connects, which meets both
+  rules once its deny list adds the blocks its default misses, such as `64:ff9b::/96` and
+  `2002::/16`.
+- **Gives up:** on Cloudflare the guard is the platform's, not the code's, and no test shows it.
+- **Rejected alternatives:** a DNS over HTTPS lookup before each `fetch` (an extra request each
+  time, and `fetch` resolves the name again, so a second answer can still lead elsewhere).
+
+### D37. An instance's host is a domain name
+
+- **Decision:** the host of an address is a domain name. An IPv4 address is a valid host only in
+  the loopback and private blocks, for testing on one machine or one local network (SPEC.md
+  §4.1.1). IPv6 literals are not valid.
+- **Why:** an instance on the Internet always has a name, if only the one its platform gives it,
+  such as a `workers.dev` subdomain. Workers cannot connect to a bare IP address, so
+  shyake-server-cf could not reach a public IPv4 host. Section 10.5 reserves every private and
+  loopback address anyway, so allowing them for tests reaches nothing new.
+- **Gives up:** an instance without a domain name.
+- **Rejected alternatives:** any IPv4 address (what SPEC.md allowed before). No IPv4 address at
+  all (the conformance suites run instances on `127.0.0.1`).

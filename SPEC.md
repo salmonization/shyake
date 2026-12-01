@@ -264,7 +264,11 @@ Rules the grammar does not express:
 - `local` contains at least one letter.
 - A `label` does not start or end with `-`. A `name` has no trailing dot.
 - `port` is 1 to 65535 and is never `443`.
-- An IPv4 address in dotted decimal fits `name`. IPv6 literals are not supported.
+- A `name` whose last label is all digits is an IPv4 address. It is valid only as four decimal
+  numbers from 0 to 255 without leading zeros, inside `10.0.0.0/8`, `127.0.0.0/8`, `172.16.0.0/12`,
+  or `192.168.0.0/16`. Such a host is for testing on one machine or one local network. Section 10.5
+  reserves all of them, so an instance reaches one only through its development setting. IPv6
+  literals are not supported.
 - Internationalized domain names use their ASCII (Punycode) form.
 
 The canonical text form is `local@host`. The system always carries the full canonical form. A
