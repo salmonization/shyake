@@ -57,9 +57,8 @@ shyake/
 
 In progress:
 
-- lib/go F15: IPv4 hosts only in the loopback and private blocks (SPEC.md §4.1.1, D37). Suite
-  follow-up 10 then tests the hosts it refuses.
-- Suite follow-up 9: rewritten request targets (SPEC.md §9.1, D38).
+- Suite follow-up 10: the IPv4 hosts that SPEC.md §4.1.1 refuses (D37), and an encoded `@` in a
+  path segment (SPEC.md §9.1).
 
 Then, in this order:
 
