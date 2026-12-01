@@ -2,6 +2,8 @@ package shyake
 
 import (
 	"errors"
+	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -99,9 +101,15 @@ func validHost(s string) bool {
 	return validName(name)
 }
 
+var ipv4Hosts = prefixes("10.0.0.0/8", "127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+
 func validName(s string) bool {
 	if s == "" {
 		return false
+	}
+	last := s[strings.LastIndexByte(s, '.')+1:]
+	if last != "" && strings.Trim(last, "0123456789") == "" {
+		return validIPv4Host(s)
 	}
 	for label := range strings.SplitSeq(s, ".") {
 		if len(label) < 1 || len(label) > 63 ||
@@ -115,6 +123,16 @@ func validName(s string) bool {
 		}
 	}
 	return true
+}
+
+// validIPv4Host accepts a name whose last label is all digits only as dotted
+// decimal in the blocks of SPEC.md §4.1.1. net/netip rejects leading zeros.
+func validIPv4Host(s string) bool {
+	ip, err := netip.ParseAddr(s)
+	if err != nil || !ip.Is4() {
+		return false
+	}
+	return slices.ContainsFunc(ipv4Hosts, func(p netip.Prefix) bool { return p.Contains(ip) })
 }
 
 func validPort(s string) bool {

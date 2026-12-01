@@ -248,6 +248,9 @@ func checkAddress(t *testing.T) {
 		if _, err := CanonicalizeHost(v.Input); err == nil {
 			t.Errorf("%s: %q accepted", v.Name, v.Input)
 		}
+		if _, err := ParseHost(v.Input); err == nil {
+			t.Errorf("%s: ParseHost(%q) accepted", v.Name, v.Input)
+		}
 	}
 }
 

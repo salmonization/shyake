@@ -636,7 +636,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		for _, reservedHost := range []string{
 			env.unlistedPeer.Host,
 			"10.0.0.1:8080",
-			"169.254.169.254:8080",
+			"192.168.0.1:8080",
 		} {
 			remote := mustNewAccount(t, reservedHost, "")
 

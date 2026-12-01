@@ -81,6 +81,24 @@
       "description": "Local part may start with an underscore.",
       "input": "_salmon_@eee.coffee",
       "canonical": "_salmon_@eee.coffee"
+    },
+    {
+      "name": "ipv4_10",
+      "description": "An IPv4 host at the end of 10.0.0.0/8.",
+      "input": "salmon@10.255.255.255",
+      "canonical": "salmon@10.255.255.255"
+    },
+    {
+      "name": "ipv4_172",
+      "description": "An IPv4 host at the end of 172.16.0.0/12.",
+      "input": "flat_white@172.31.255.255",
+      "canonical": "flat_white@172.31.255.255"
+    },
+    {
+      "name": "ipv4_192_port",
+      "description": "An IPv4 host in 192.168.0.0/16 with a port.",
+      "input": "salmon@192.168.0.1:8080",
+      "canonical": "salmon@192.168.0.1:8080"
     }
   ],
   "noncanonical": [
@@ -215,6 +233,21 @@
       "input": "salmon@[::1]"
     },
     {
+      "name": "ipv4_public",
+      "description": "A public IPv4 host.",
+      "input": "salmon@8.8.8.8"
+    },
+    {
+      "name": "ipv4_leading_zero",
+      "description": "A leading zero in an IPv4 host.",
+      "input": "salmon@010.0.0.1:8787"
+    },
+    {
+      "name": "digit_last_label",
+      "description": "A last label of digits only.",
+      "input": "salmon@example.123"
+    },
+    {
       "name": "unicode_host",
       "description": "Non-ASCII host, not in Punycode.",
       "input": "salmon@ëee.coffee"
@@ -258,6 +291,48 @@
       "description": "Uppercase and port 443: not canonical, canonicalizes.",
       "input": "Shyake-Latte.Workers.Dev:443",
       "canonical": "shyake-latte.workers.dev"
+    },
+    {
+      "name": "host_digit_labels",
+      "description": "Labels of digits only before a last label that is not: a domain name.",
+      "input": "1.2.3.example",
+      "canonical": "1.2.3.example"
+    },
+    {
+      "name": "host_ipv4_127",
+      "description": "In 127.0.0.0/8.",
+      "input": "127.0.0.1",
+      "canonical": "127.0.0.1"
+    },
+    {
+      "name": "host_ipv4_10_first",
+      "description": "The first address of 10.0.0.0/8.",
+      "input": "10.0.0.0",
+      "canonical": "10.0.0.0"
+    },
+    {
+      "name": "host_ipv4_10_last",
+      "description": "The last address of 10.0.0.0/8.",
+      "input": "10.255.255.255",
+      "canonical": "10.255.255.255"
+    },
+    {
+      "name": "host_ipv4_172_first",
+      "description": "Near the start of 172.16.0.0/12.",
+      "input": "172.16.0.1",
+      "canonical": "172.16.0.1"
+    },
+    {
+      "name": "host_ipv4_172_last",
+      "description": "The last address of 172.16.0.0/12.",
+      "input": "172.31.255.255",
+      "canonical": "172.31.255.255"
+    },
+    {
+      "name": "host_ipv4_192_port",
+      "description": "In 192.168.0.0/16, with a port.",
+      "input": "192.168.0.1:8080",
+      "canonical": "192.168.0.1:8080"
     }
   ],
   "host_invalid": [
@@ -280,6 +355,91 @@
       "name": "host_address",
       "description": "An address is not a host.",
       "input": "salmon@eee.coffee"
+    },
+    {
+      "name": "host_ipv4_documentation",
+      "description": "Public, in 203.0.113.0/24.",
+      "input": "203.0.113.5"
+    },
+    {
+      "name": "host_ipv4_public",
+      "description": "Public.",
+      "input": "8.8.8.8"
+    },
+    {
+      "name": "host_ipv4_below_172",
+      "description": "Just below 172.16.0.0/12.",
+      "input": "172.15.255.255"
+    },
+    {
+      "name": "host_ipv4_above_172",
+      "description": "Just above 172.16.0.0/12.",
+      "input": "172.32.0.0"
+    },
+    {
+      "name": "host_ipv4_above_10",
+      "description": "Just above 10.0.0.0/8.",
+      "input": "11.0.0.0"
+    },
+    {
+      "name": "host_ipv4_above_192",
+      "description": "Just above 192.168.0.0/16.",
+      "input": "192.169.0.0"
+    },
+    {
+      "name": "host_ipv4_link_local",
+      "description": "Link-local, 169.254.0.0/16.",
+      "input": "169.254.169.254"
+    },
+    {
+      "name": "host_ipv4_shared",
+      "description": "Shared address space, 100.64.0.0/10.",
+      "input": "100.64.0.1"
+    },
+    {
+      "name": "host_ipv4_zero",
+      "description": "This network, 0.0.0.0/8.",
+      "input": "0.0.0.0"
+    },
+    {
+      "name": "host_ipv4_leading_zero",
+      "description": "Leading zero in the first number.",
+      "input": "010.0.0.1"
+    },
+    {
+      "name": "host_ipv4_leading_zero_last",
+      "description": "Leading zero in the last number.",
+      "input": "10.0.0.01"
+    },
+    {
+      "name": "host_ipv4_256",
+      "description": "A number above 255.",
+      "input": "10.0.0.256"
+    },
+    {
+      "name": "host_ipv4_three",
+      "description": "Three numbers.",
+      "input": "10.0.1"
+    },
+    {
+      "name": "host_ipv4_five",
+      "description": "Five numbers.",
+      "input": "10.0.0.1.1"
+    },
+    {
+      "name": "host_digits",
+      "description": "One label of digits only.",
+      "input": "1234"
+    },
+    {
+      "name": "host_digit_last_label",
+      "description": "A last label of digits only.",
+      "input": "example.123"
+    },
+    {
+      "name": "host_ipv4_public_port",
+      "description": "Public, with a port.",
+      "input": "8.8.8.8:8787"
     }
   ]
 }
