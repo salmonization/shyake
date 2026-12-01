@@ -57,17 +57,13 @@ shyake/
 
 In progress:
 
-- Suite follow-up 8: the one `received_at` of a mail to oneself outside export (SPEC.md §4.1.8).
+- lib/go F15 and suite follow-up 9: IPv4 hosts only in the loopback and private blocks (SPEC.md
+  §4.1.1, D37).
 
 Then, in this order:
 
-1. **server/cf.** Storage, waiting requests, export, and ML-DSA are decided (D34, D35). These
-   still need a decision before the prompt:
-   - SPEC.md §10.5 on Workers. `fetch` does not show the address it connects to. The plan: rely on
-     the platform on Cloudflare, as §10.5 allows, ship a `deny` list of the reserved blocks for
-     self-hosted workerd, and check IPv4 hosts in the code.
-   - IPv4 hosts. Cloudflare's `fetch` cannot reach a bare IP address, so server/cf cannot relay to
-     such a host.
+1. **server/cf.** Storage, waiting requests, export, ML-DSA, and the address checks are decided
+   (D34 to D37). One question remains before the prompt:
    - SPEC.md §9.1 on Workers. The runtime resolves `.` and `..` segments before the Worker sees the
      target, and Cloudflare merges `//`, so server/cf cannot see the raw target that §9.1 checks.
 
