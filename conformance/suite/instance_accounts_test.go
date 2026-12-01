@@ -79,9 +79,6 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			target string
 		}{
 			{"trailing_slash", http.MethodGet, "instance/"},
-			{"empty_segment", http.MethodGet, "/instance"},
-			{"dot_segment", http.MethodGet, "./instance"},
-			{"dotdot_segment", http.MethodGet, "accounts/../instance"},
 			{"percent_encoded", http.MethodGet, "accounts%2Ffoo"},
 			{"unknown_endpoint", http.MethodGet, "nonexistent"},
 			{"wrong_method", http.MethodDelete, "instance"},
@@ -99,6 +96,54 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 					t.Fatalf("%s %s: %v", tc.method, tc.target, err)
 				}
 				resp.AssertError(t, http.StatusBadRequest, "bad_request")
+			})
+		}
+
+		// SPEC.md §9.1: platforms may resolve . and .. segments, merge empty
+		// segments, or decode percent-encoded letters and digits before the
+		// instance sees the target; accept 400 bad_request or GET instance.
+		rewrittenToInstance := []struct {
+			name   string
+			target string
+		}{
+			{"empty_segment", "/instance"},
+			{"dot_segment", "./instance"},
+			{"dotdot_segment", "accounts/../instance"},
+			{"percent_encoded_letter", "inst%61nce"},
+		}
+		for _, tc := range rewrittenToInstance {
+			t.Run(tc.name, func(t *testing.T) {
+				resp, err := c.DoRaw(
+					context.Background(), http.MethodGet,
+					tc.target, c.Host, nil, nil,
+				)
+				if err != nil {
+					t.Fatalf("GET %s: %v", tc.target, err)
+				}
+				switch resp.Status {
+				case http.StatusBadRequest:
+					resp.AssertError(t, http.StatusBadRequest, "bad_request")
+				case http.StatusOK:
+					desc, err := shyake.ParseInstanceDescriptor(resp.Body)
+					if err != nil {
+						t.Fatalf(
+							"ParseInstanceDescriptor: %v; body: %s",
+							err, string(resp.Body),
+						)
+					}
+					if desc.Host != env.open.Host {
+						t.Fatalf(
+							"descriptor host = %q, want %q",
+							desc.Host, env.open.Host,
+						)
+					}
+				default:
+					t.Fatalf(
+						"status = %d, want 400 bad_request or 200 "+
+							"instance descriptor; body: %s",
+						resp.Status, string(resp.Body),
+					)
+				}
 			})
 		}
 
