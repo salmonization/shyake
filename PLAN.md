@@ -10,7 +10,7 @@
 
 | Client | Language | UI | Platform |
 |---|---|---|---|
-| Shyake | C | CLI | POSIX |
+| Shyake (`shyake`) | C | CLI | POSIX |
 | CocoaShyake | Obj-C | AppKit | macOS |
 | NTShyake | C | Win32 | Windows |
 | Shyake GTK (`shyake-gtk`) | C | GTK3 | Linux, BSD |
@@ -23,7 +23,7 @@ GPShyake comes last, and may be dropped. libshyake-rs waits for the same decisio
 
 | Server | Language | Notes |
 |---|---|---|
-| shyake-server-cf | TypeScript | Runs on Cloudflare Workers. Storage is still open (Next) |
+| shyake-server-cf | TypeScript | Runs on Cloudflare Workers. State in one Durable Object (D34) |
 | shyake-server-go | Go | For self-hosting. State in one bbolt file (D31) |
 
 **Codebase Structure**:
@@ -61,18 +61,20 @@ In progress:
 
 Then, in this order:
 
-1. **server/cf.** These need a decision before the prompt:
-   - Long polling (`wait`, SPEC.md §9.5.8) across Worker isolates.
-   - D1, or Durable Objects with SQLite, and how each gives an import one transaction.
-   - SPEC.md §10.5 on Workers, where `fetch` does not show the address it connects to. Resolve
-     names over DNS over HTTPS first, or say in SPEC.md what a Worker checks instead.
-   - The ML-KEM and ML-DSA library. `@noble/post-quantum` fits if it offers seeded key generation
-     and ML-DSA contexts (SPEC.md §3.5) and passes the vectors.
-   - Instance data export and import (SPEC.md §16.3), or exit status 3 in the suite.
+1. **server/cf.** Storage, waiting requests, export, and ML-DSA are decided (D34, D35). These
+   still need a decision before the prompt:
+   - SPEC.md §10.5 on Workers. `fetch` does not show the address it connects to. The plan: rely on
+     the platform on Cloudflare, as §10.5 allows, ship a `deny` list of the reserved blocks for
+     self-hosted workerd, and check IPv4 hosts in the code.
+   - IPv4 hosts. Cloudflare's `fetch` cannot reach a bare IP address, so server/cf cannot relay to
+     such a host.
+   - SPEC.md §9.1 on Workers. The runtime resolves `.` and `..` segments before the Worker sees the
+     target, and Cloudflare merges `//`, so server/cf cannot see the raw target that §9.1 checks.
 
    Then two sessions build it to compare ([docs/WORKFLOW.md](docs/WORKFLOW.md)).
 2. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
-3. **client/posix.**
+3. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
+   next to commands for scripts.
 
 Before v1.0.0-alpha.1:
 

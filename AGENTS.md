@@ -93,7 +93,8 @@ if at all. `conformance/`, `lib/go`, `server/go`, and `tools/` exist now.
 
 - Take every random value from the operating system's CSPRNG. Fail when it fails.
 - Use FIPS 203 and FIPS 204 implementations that support ML-DSA context strings and seeded key
-  generation (SPEC.md §3.5). For Go: `github.com/cloudflare/circl`.
+  generation (SPEC.md §3.5). For Go: `github.com/cloudflare/circl`. For shyake-server-cf: the Web
+  Crypto API of Workers (D35).
 - Overwrite secret key material once it is no longer needed. Never log secrets, plaintext, request
   bodies, addresses, or client network addresses.
 - Every decoder of untrusted bytes is strict (SPEC.md §6.1) and SHOULD have a fuzz test.
