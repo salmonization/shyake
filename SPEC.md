@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-11-30
+- Updated: 2026-12-01
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -397,7 +397,8 @@ Fields:
   - `inbox` when the account is the recipient and `sent` when the account is the sender. A mail
     from an account to itself appears in both.
 - `received_at` (integer, Unix seconds)
-  - Set by the instance.
+  - Set by the instance. The two entries of a mail from an account to itself have the same
+    `received_at`.
 
 #### 4.1.9 Contact
 
