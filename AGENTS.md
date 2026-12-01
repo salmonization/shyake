@@ -53,14 +53,14 @@ shyake/
 ├── lib/
 │   ├── c/              # libshyake
 │   ├── go/             # libshyake-go
-│   └── rust/           # libshyake-rs
+│   └── rust/           # libshyake-rs (deferred)
 ├── client/
 │   ├── posix/          # Shyake (CLI)
 │   ├── osx/            # CocoaShyake
 │   ├── win32/          # NTShyake
-│   ├── gtk/            # GTKShyake
-│   ├── webui/          # HShyake
-│   └── gpui/           # GPShyake
+│   ├── gtk/            # Shyake GTK
+│   ├── webui/          # Shyake WebUI
+│   └── gpui/           # GPShyake (deferred)
 ├── server/
 │   ├── cf/             # shyake-server-cf (Cloudflare Workers)
 │   └── go/             # shyake-server-go
@@ -70,8 +70,8 @@ shyake/
 ```
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
-`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `conformance/`, `lib/go`,
-`server/go`, and `tools/` exist now.
+`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `lib/rust` and `client/gpui` come last,
+if at all. `conformance/`, `lib/go`, `server/go`, and `tools/` exist now.
 
 ## Architecture Rules
 

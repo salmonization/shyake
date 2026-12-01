@@ -4,7 +4,7 @@
 
 - libshyake (C)
 - libshyake-go (Go)
-- libshyake-rs (Rust)
+- libshyake-rs (Rust), deferred (see GPShyake below)
 
 **Clients**:
 
@@ -13,9 +13,11 @@
 | Shyake | C | CLI | POSIX |
 | CocoaShyake | Obj-C | AppKit | macOS |
 | NTShyake | C | Win32 | Windows |
-| GTKShyake | C | GTK3 | Linux, BSD |
-| HShyake | Go, TypeScript | HTML5, CSS3 | multi |
+| Shyake GTK (`shyake-gtk`) | C | GTK3 | Linux, BSD |
+| Shyake WebUI (`shyake-webui`) | Go, TypeScript | HTML5, CSS3 | multi |
 | GPShyake | Rust | GPUI | multi |
+
+GPShyake comes last, and may be dropped. libshyake-rs waits for the same decision.
 
 **Servers**:
 
@@ -34,14 +36,14 @@ shyake/
 ├── lib/
 │   ├── c           # libshyake
 │   ├── go          # libshyake-go
-│   └── rust        # libshyake-rs
+│   └── rust        # libshyake-rs (deferred)
 ├── client/
 │   ├── posix       # Shyake
 │   ├── osx         # CocoaShyake
 │   ├── win32       # NTShyake
-│   ├── gtk         # GTKShyake
-│   ├── webui       # HShyake
-│   └── gpui        # GPShyake
+│   ├── gtk         # Shyake GTK
+│   ├── webui       # Shyake WebUI
+│   └── gpui        # GPShyake (deferred)
 ├── server/
 │   ├── cf          # shyake-server-cf
 │   └── go          # shyake-server-go
