@@ -1151,9 +1151,10 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   Clients MUST send the target unencoded. An instance MUST use the raw request target it received,
   without decoding or normalizing it.
 - Some platforms rewrite the target before the instance sees it: they resolve `.` and `..`
-  segments, merge empty segments, or decode percent-encoded letters and digits. An instance on such
-  a platform answers as for the target it sees, and MUST document the rewrites. Only a malformed
-  request gets a different answer, because a client never sends such a target.
+  segments, merge empty segments, turn `\` into `/`, or decode percent-encoded letters, digits,
+  `-`, `.`, `_`, and `~`. An instance on such a platform answers as for the target it sees, and
+  MUST document the rewrites. Only a malformed request gets a different answer, because a client
+  never sends such a target.
 - An instance MUST answer `400 bad_request` to a target that does not match `target`, to a method
   and path that no endpoint of Section 9.5 has, to a query parameter that the endpoint does not
   define, and to a parameter that appears twice.

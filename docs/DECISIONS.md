@@ -388,10 +388,11 @@ so that they are not proposed again without a new reason.
 - **Decision:** an instance whose platform rewrites the request target before the instance sees it
   answers as for the target it sees, and documents the rewrites (SPEC.md §9.1). For such targets
   the conformance suite accepts `400 bad_request` or that answer.
-- **Why:** workerd resolves `.` and `..` segments before a Worker runs, and Cloudflare always merges
-  `//`, so shyake-server-cf cannot see the raw target. A client never sends such a target. A signed
-  request covers the target the client sent, so a rewritten one fails its signature check, and an
-  unsigned one reads only public data.
+- **Why:** workerd resolves `.` and `..` segments before a Worker runs. Cloudflare by default also
+  decodes percent-encoded letters, digits, `-`, `.`, `_`, and `~`, and one of its settings merges
+  `//` and turns `\` into `/`. So shyake-server-cf cannot see the raw target. A client never sends
+  such a target. A signed request covers the target the client sent, so a rewritten one fails its
+  signature check, and an unsigned one reads only public data.
 - **Gives up:** two servers answer a malformed request differently. The suite no longer catches an
   instance that starts to normalize targets itself. For server/go the lint rule against
   `ServeMux` still does.
