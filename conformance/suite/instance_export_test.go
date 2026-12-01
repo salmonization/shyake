@@ -32,6 +32,7 @@ type exportSnapshot struct {
 	burnedEnvs   [][]byte
 	largeMailID  shyake.MailID
 	largeEnvRaw  []byte
+	selfMailID   shyake.MailID
 	exportBytes  []byte
 	parsedExport *InstanceExport
 }
@@ -245,6 +246,9 @@ func populateAndExport(
 	rawRemote, idRemote := cl.MustSubmitMail(t, acctA, remoteOK, "remote mail", "to mock peer")
 	envelopes[idRemote.String()] = rawRemote
 
+	rawSelf, idSelf := cl.MustSubmitMail(t, acctA, acctA, "note to self", "self mail body")
+	envelopes[idSelf.String()] = rawSelf
+
 	// Blocks: one by address, one by host.
 	for _, target := range []string{remoteOK.Address.String(), "eee.coffee"} {
 		respBlk, err := cl.DoSigned(
@@ -361,6 +365,7 @@ func populateAndExport(
 		burnedEnvs:   [][]byte{rawBurn0, rawBurn2, rawBurn1},
 		largeMailID:  idLarge,
 		largeEnvRaw:  rawLarge,
+		selfMailID:   idSelf,
 		exportBytes:  rawExport,
 		parsedExport: parsed,
 	}, true
@@ -447,6 +452,24 @@ func importAndVerifyOrSkip(
 	assertEntriesEqual(t, "acctB inbox", gotInboxB, snap.inboxB)
 	assertEntriesEqual(t, "acctB sent", gotSentB, snap.sentB)
 
+	// SPEC.md §16.3 check 5: mail to oneself appears in both folders with the
+	// same received_at, matching GET mail/<mail_id>.
+	selfInbox, okInbox := findMailboxEntry(gotInboxA, snap.selfMailID.String())
+	selfSent, okSent := findMailboxEntry(gotSentA, snap.selfMailID.String())
+	if !okInbox || !okSent {
+		t.Fatalf(
+			"self-mail %s missing after import (inbox=%v, sent=%v)",
+			snap.selfMailID, okInbox, okSent,
+		)
+	}
+	if selfInbox.ReceivedAt != selfSent.ReceivedAt {
+		t.Fatalf(
+			"self-mail %s received_at differs between inbox (%d) and sent (%d)",
+			snap.selfMailID, selfInbox.ReceivedAt, selfSent.ReceivedAt,
+		)
+	}
+	selfReceivedAt := selfInbox.ReceivedAt
+
 	// Compare fetched envelopes byte-for-byte.
 	for idStr, wantRaw := range snap.envelopes {
 		owner := snap.acctA
@@ -466,6 +489,22 @@ func importAndVerifyOrSkip(
 		}
 		if !bytes.Equal(gotRaw, wantRaw) {
 			t.Fatalf("envelope %s bytes differ after import", idStr)
+		}
+		if idStr == snap.selfMailID.String() {
+			gotFolders := slices.Clone(got.Folders)
+			slices.Sort(gotFolders)
+			if !slices.Equal(gotFolders, []string{"inbox", "sent"}) {
+				t.Fatalf(
+					"self-mail %s folders = %v, want [inbox sent]",
+					idStr, gotFolders,
+				)
+			}
+			if got.ReceivedAt != selfReceivedAt {
+				t.Fatalf(
+					"GET mail/%s received_at = %d, want %d",
+					idStr, got.ReceivedAt, selfReceivedAt,
+				)
+			}
 		}
 	}
 
@@ -532,6 +571,25 @@ func importAndVerifyOrSkip(
 	}
 	if err := CompareInstanceExports(snap.parsedExport, reParsed); err != nil {
 		t.Fatalf("re-export differs from original export: %v", err)
+	}
+	var reInboxAt, reSentAt uint64
+	var sawReInbox, sawReSent bool
+	for _, ent := range reParsed.Entries {
+		if ent.Address != snap.acctA.Address || ent.MailID != snap.selfMailID {
+			continue
+		}
+		if ent.Folder == ExportFolderInbox {
+			reInboxAt, sawReInbox = ent.ReceivedAt, true
+		}
+		if ent.Folder == ExportFolderSent {
+			reSentAt, sawReSent = ent.ReceivedAt, true
+		}
+	}
+	if !sawReInbox || !sawReSent || reInboxAt != reSentAt || reInboxAt != selfReceivedAt {
+		t.Fatalf(
+			"re-export self-mail received_at: inbox=(%v,%d) sent=(%v,%d) want %d",
+			sawReInbox, reInboxAt, sawReSent, reSentAt, selfReceivedAt,
+		)
 	}
 	return true
 }
@@ -801,6 +859,26 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
+	// Check 5: mail to oneself with different received_at in inbox and sent
+	// (SPEC.md §16.3 check 5).
+	t.Run("Check5_SelfMailDifferentReceivedAt", func(t *testing.T) {
+		e := cloneBase(t)
+		mutated := false
+		for i := range e.Entries {
+			if e.Entries[i].Address == snap.acctA.Address &&
+				e.Entries[i].MailID == snap.selfMailID &&
+				e.Entries[i].Folder == ExportFolderSent {
+				e.Entries[i].ReceivedAt++
+				mutated = true
+				break
+			}
+		}
+		if !mutated {
+			t.Fatalf("self-mail %s sent entry not found in export", snap.selfMailID)
+		}
+		assertRejected(t, mustMarshal(t, e))
+	})
+
 	// Check 6: block names an unknown account.
 	t.Run("Check6_BlockUnknownAccount", func(t *testing.T) {
 		e := cloneBase(t)
@@ -1000,4 +1078,13 @@ func assertEntriesEqual(t *testing.T, label string, got, want []MailboxEntry) {
 			t.Fatalf("%s[%d] = %+v, want %+v", label, i, got[i], want[i])
 		}
 	}
+}
+
+func findMailboxEntry(entries []MailboxEntry, mailID string) (MailboxEntry, bool) {
+	for _, e := range entries {
+		if e.MailID == mailID {
+			return e, true
+		}
+	}
+	return MailboxEntry{}, false
 }
