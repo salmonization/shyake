@@ -76,9 +76,15 @@ Before v1.0.0-alpha.1:
 
 - Rewrite `.github/workflows/release.yml` for the new layout.
 - Move `actions/checkout` and `actions/setup-go` to the major versions that leave Node 20.
-- SECURITY.md and a threat model.
+- A threat model, and SECURITY.md: how to report a flaw, what is in scope, the known limits, and
+  the reward.
 
-After the alpha:
+Review, in place of a paid audit:
 
-- A third-party audit. OTF's Security Lab and OSTIF fund audits of open-source projects.
-- Optionally, a formal model of the protocol in ProVerif or Tamarin.
+- A symbolic model of the protocol in ProVerif or Tamarin: sender authentication, the secrecy of
+  mail content, and identity replacement.
+- The ML-KEM and ML-DSA edge-case vectors of Wycheproof and CCTV (C2SP), next to the ACVP ones.
+- A scheduled CI job that fuzzes each target for longer than the smoke test and keeps the corpus.
+- AddressSanitizer, UndefinedBehaviorSanitizer, and fuzzing for lib/c from its first commit.
+- A public call for review once server/go and client/posix run: the specification, the threat
+  model, a small reward, and a Show HN post.
