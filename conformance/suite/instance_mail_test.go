@@ -318,6 +318,31 @@ func testInstanceLocalDeliveryAndMailbox(t *testing.T, env *instanceEnv) {
 		if !slices.Equal(selfGot.Folders, []string{"inbox", "sent"}) {
 			t.Fatalf("self mail folders = %v, want [inbox sent]", selfGot.Folders)
 		}
+
+		// SPEC.md §4.1.8: the two entries of a mail to oneself have the same
+		// received_at, matching GET mail/<mail_id>.
+		selfInboxList := fetchMailboxList(t, c, sender, "inbox")
+		selfSentList := fetchMailboxList(t, c, sender, "sent")
+		selfInbox, okInbox := findMailboxEntry(selfInboxList.Entries, selfID.String())
+		selfSent, okSent := findMailboxEntry(selfSentList.Entries, selfID.String())
+		if !okInbox || !okSent {
+			t.Fatalf(
+				"self mail %s missing from mailbox lists (inbox=%v, sent=%v)",
+				selfID, okInbox, okSent,
+			)
+		}
+		if selfInbox.ReceivedAt != selfSent.ReceivedAt {
+			t.Fatalf(
+				"self mail %s received_at differs between inbox (%d) and sent (%d)",
+				selfID, selfInbox.ReceivedAt, selfSent.ReceivedAt,
+			)
+		}
+		if selfGot.ReceivedAt != selfInbox.ReceivedAt {
+			t.Fatalf(
+				"GET mail/%s received_at = %d, want %d",
+				selfID, selfGot.ReceivedAt, selfInbox.ReceivedAt,
+			)
+		}
 	})
 
 	// SPEC.md §10.2 steps 1–3: missing recipient -> 404, destroyed recipient ->
