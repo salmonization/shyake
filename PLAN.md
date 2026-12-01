@@ -55,8 +55,7 @@ shyake/
 
 In progress:
 
-- Suite follow-up 7: the `received_at` of a mail to oneself in the export tests (SPEC.md §16.3,
-  check 5).
+- Suite follow-up 8: the one `received_at` of a mail to oneself outside export (SPEC.md §4.1.8).
 
 Then, in this order:
 
