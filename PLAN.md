@@ -57,8 +57,8 @@ shyake/
 
 In progress:
 
-- lib/go F15 and suite follow-up 9: IPv4 hosts only in the loopback and private blocks (SPEC.md
-  §4.1.1, D37).
+- lib/go F15: IPv4 hosts only in the loopback and private blocks (SPEC.md §4.1.1, D37). Suite
+  follow-up 9 then tests the hosts it refuses.
 
 Then, in this order:
 
