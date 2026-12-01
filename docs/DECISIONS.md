@@ -298,7 +298,7 @@ so that they are not proposed again without a new reason.
   export of SPEC.md §16.3: a stream of records built from the objects SPEC.md already encodes. Each
   implementation stores its state as it likes.
 - **Why:** any two implementations can move data in both directions, and each keeps the storage
-  that fits its platform (D31, D1 for Workers). Envelopes, endorsements, and statements are already
+  that fits its platform (D31, D34). Envelopes, endorsements, and statements are already
   canonical, so the format is small, and Mail IDs stay the same after a move.
 - **Gives up:** copying a database file. Each implementation writes an exporter and an importer.
   Cursors do not survive a move, so clients list their mailboxes again once.
@@ -318,3 +318,38 @@ so that they are not proposed again without a new reason.
   addresses for abuse tools takes them from the reverse proxy in front of the instance.
 - **Rejected alternatives:** a SHOULD with an exception for what rate limits need (each
   implementation reads the exception differently, and no suite can check it).
+
+### D34. shyake-server-cf keeps its state in one Durable Object
+
+- **Decision:** shyake-server-cf keeps all state of an instance in one SQLite-backed Durable
+  Object. Each request that changes state is one transaction in it, and the checks a write depends
+  on run inside it. The same object holds the requests that wait for new mail (`wait`, SPEC.md
+  §9.5.8) and wakes them. Signatures and proofs of work are checked in the Worker before it calls
+  the object. The instance data export and import of SPEC.md §16.3 are required.
+- **Why:** one object gives transactions that read and then write, as bbolt does for server/go
+  (D31). New mail and the requests waiting for it meet in one place, so no wakeup is lost. A waiting
+  request keeps an object billed for its wall-clock time, and that time is shared by all requests
+  in the object. One object for the whole instance keeps a small instance with clients that wait
+  all day inside the Workers Free plan.
+- **Gives up:** Cloudflare's tools cannot read the data. Only the Worker's code can, so the export
+  is the way out and must work from the first release (D32). One object serves the whole instance,
+  which limits how far one instance grows.
+- **Rejected alternatives:** D1 (a batch of statements is atomic, but a transaction cannot read and
+  then decide, so the checks of a write race with other requests, and waking a waiting request
+  needs a Durable Object anyway). One object for each account (every client that waits keeps its
+  own object billed, and two such clients exceed the Free plan).
+
+### D35. shyake-server-cf verifies ML-DSA with the Web Crypto of Workers
+
+- **Decision:** shyake-server-cf verifies ML-DSA-87 signatures, with the context strings of SPEC.md
+  §3.5, through the Web Crypto API of the Workers runtime (the `webcrypto_modern_algorithms`
+  compatibility flag). One module wraps it. If the API changes or goes away, a WebAssembly build
+  takes its place behind the same module.
+- **Why:** the runtime implements ML-DSA natively, with BoringSSL. In local workerd a verification
+  took about 0.15 ms, and the Free plan allows 10 ms of CPU time for each request. Nothing extra is
+  bundled.
+- **Gives up:** the API is behind a flag and follows a draft, so it can change. The conformance
+  vectors catch a change when the runtime is updated.
+- **Rejected alternatives:** pure JavaScript implementations (about 4 ms for each verification by
+  their own figures, close to the Free plan's limit for one request). WebAssembly as the first
+  choice (slower than native and part of the bundle). It stays the fallback.
