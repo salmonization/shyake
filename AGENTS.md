@@ -18,7 +18,10 @@ Read these before you write any code:
    format, cryptography, API, and client and instance behavior.
 2. [docs/DECISIONS.md](docs/DECISIONS.md): why the design is the way it is, and which
    alternatives were rejected.
-3. [PLAN.md](PLAN.md): the components and the repository layout.
+3. [PLAN.md](PLAN.md): the components, the repository layout, and the next work.
+
+[docs/WORKFLOW.md](docs/WORKFLOW.md) says how the sessions divide the work, what a report holds,
+and how work is reviewed before it is merged.
 
 Rules:
 
@@ -44,6 +47,7 @@ shyake/
 ├── docs/
 │   ├── DECISIONS.md
 │   ├── SPEC-ISSUES.md
+│   ├── WORKFLOW.md
 │   └── i18n/
 ├── conformance/        # test vectors and black-box suites (SPEC.md §19)
 ├── lib/
@@ -61,7 +65,8 @@ shyake/
 │   ├── cf/             # shyake-server-cf (Cloudflare Workers)
 │   └── go/             # shyake-server-go
 └── tools/
-    └── golayout/       # Go line break check (Coding Conventions, Go)
+    ├── golayout/       # Go line break check (Coding Conventions, Go)
+    └── review/         # checks before a merge (docs/WORKFLOW.md)
 ```
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
