@@ -363,6 +363,15 @@ func (g *gen) genAddress() addressFile {
 			"Local part may start with an underscore.",
 			"_salmon_@eee.coffee",
 		},
+		{"ipv4_10", "An IPv4 host at the end of 10.0.0.0/8.", "salmon@10.255.255.255"},
+		{
+			"ipv4_172", "An IPv4 host at the end of 172.16.0.0/12.",
+			"flat_white@172.31.255.255",
+		},
+		{
+			"ipv4_192_port", "An IPv4 host in 192.168.0.0/16 with a port.",
+			"salmon@192.168.0.1:8080",
+		},
 	}
 	for _, v := range valid {
 		if len(v.in) > 255 {
@@ -404,6 +413,9 @@ func (g *gen) genAddress() addressFile {
 		{"port_empty", "Empty port.", "salmon@eee.coffee:"},
 		{"port_twice", "Two ports.", "salmon@eee.coffee:80:80"},
 		{"ipv6", "IPv6 literals are not supported.", "salmon@[::1]"},
+		{"ipv4_public", "A public IPv4 host.", "salmon@8.8.8.8"},
+		{"ipv4_leading_zero", "A leading zero in an IPv4 host.", "salmon@010.0.0.1:8787"},
+		{"digit_last_label", "A last label of digits only.", "salmon@example.123"},
 		{"unicode_host", "Non-ASCII host, not in Punycode.", "salmon@ëee.coffee"},
 		{
 			"kelvin_sign",
@@ -425,12 +437,45 @@ func (g *gen) genAddress() addressFile {
 			"Uppercase and port 443: not canonical, canonicalizes.",
 			"Shyake-Latte.Workers.Dev:443", "shyake-latte.workers.dev",
 		},
+		{
+			"host_digit_labels",
+			"Labels of digits only before a last label that is not: a domain name.",
+			"1.2.3.example", "1.2.3.example",
+		},
+	}
+	ipv4Valid := []struct{ name, desc, in string }{
+		{"host_ipv4_127", "In 127.0.0.0/8.", "127.0.0.1"},
+		{"host_ipv4_10_first", "The first address of 10.0.0.0/8.", "10.0.0.0"},
+		{"host_ipv4_10_last", "The last address of 10.0.0.0/8.", "10.255.255.255"},
+		{"host_ipv4_172_first", "Near the start of 172.16.0.0/12.", "172.16.0.1"},
+		{"host_ipv4_172_last", "The last address of 172.16.0.0/12.", "172.31.255.255"},
+		{"host_ipv4_192_port", "In 192.168.0.0/16, with a port.", "192.168.0.1:8080"},
+	}
+	for _, v := range ipv4Valid {
+		f.HostValid = append(f.HostValid, addressValid{v.name, v.desc, v.in, v.in})
 	}
 	f.HostInvalid = []addressInvalid{
 		{"host_empty", "Empty.", ""},
 		{"host_trailing_dot", "Trailing dot.", "eee.coffee."},
 		{"host_port_only", "Port without a name.", ":8787"},
 		{"host_address", "An address is not a host.", addrSalmon},
+		{"host_ipv4_documentation", "Public, in 203.0.113.0/24.", "203.0.113.5"},
+		{"host_ipv4_public", "Public.", "8.8.8.8"},
+		{"host_ipv4_below_172", "Just below 172.16.0.0/12.", "172.15.255.255"},
+		{"host_ipv4_above_172", "Just above 172.16.0.0/12.", "172.32.0.0"},
+		{"host_ipv4_above_10", "Just above 10.0.0.0/8.", "11.0.0.0"},
+		{"host_ipv4_above_192", "Just above 192.168.0.0/16.", "192.169.0.0"},
+		{"host_ipv4_link_local", "Link-local, 169.254.0.0/16.", "169.254.169.254"},
+		{"host_ipv4_shared", "Shared address space, 100.64.0.0/10.", "100.64.0.1"},
+		{"host_ipv4_zero", "This network, 0.0.0.0/8.", "0.0.0.0"},
+		{"host_ipv4_leading_zero", "Leading zero in the first number.", "010.0.0.1"},
+		{"host_ipv4_leading_zero_last", "Leading zero in the last number.", "10.0.0.01"},
+		{"host_ipv4_256", "A number above 255.", "10.0.0.256"},
+		{"host_ipv4_three", "Three numbers.", "10.0.1"},
+		{"host_ipv4_five", "Five numbers.", "10.0.0.1.1"},
+		{"host_digits", "One label of digits only.", "1234"},
+		{"host_digit_last_label", "A last label of digits only.", "example.123"},
+		{"host_ipv4_public_port", "Public, with a port.", "8.8.8.8:8787"},
 	}
 	return f
 }
