@@ -58,15 +58,12 @@ shyake/
 In progress:
 
 - lib/go F15: IPv4 hosts only in the loopback and private blocks (SPEC.md §4.1.1, D37). Suite
-  follow-up 9 then tests the hosts it refuses.
+  follow-up 10 then tests the hosts it refuses.
+- Suite follow-up 9: rewritten request targets (SPEC.md §9.1, D38).
 
 Then, in this order:
 
-1. **server/cf.** Storage, waiting requests, export, ML-DSA, and the address checks are decided
-   (D34 to D37). One question remains before the prompt:
-   - SPEC.md §9.1 on Workers. The runtime resolves `.` and `..` segments before the Worker sees the
-     target, and Cloudflare merges `//`, so server/cf cannot see the raw target that §9.1 checks.
-
+1. **server/cf.** Every design question is decided (D34 to D38).
    Then two sessions build it to compare ([docs/WORKFLOW.md](docs/WORKFLOW.md)).
 2. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
 3. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
