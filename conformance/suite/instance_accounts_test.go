@@ -158,6 +158,21 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET mail repeated param: %v", err)
 		}
 		resp.AssertError(t, http.StatusBadRequest, "bad_request")
+
+		// SPEC.md §9.1: '%' is not in pchar and platforms do not decode %40,
+		// so a percent-encoded '@' in an existing account path MUST answer
+		// 400 bad_request rather than 200.
+		t.Run("percent_encoded_at", func(t *testing.T) {
+			target := "accounts/" + acct.Address.Local() + "%40" + acct.Address.Host()
+			respAt, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				target, c.Host, nil, nil,
+			)
+			if err != nil {
+				t.Fatalf("GET %s: %v", target, err)
+			}
+			respAt.AssertError(t, http.StatusBadRequest, "bad_request")
+		})
 	})
 
 	// SPEC.md §9.1: A body is a JSON object in UTF-8; invalid UTF-8, escaped
@@ -727,6 +742,24 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET non-canonical account: %v", err)
 		}
 		respBadAddr.AssertError(t, http.StatusBadRequest, "address_invalid")
+
+		// SPEC.md §4.1.1, §9.2: invalid IPv4 host in path address segment
+		// MUST answer 400 address_invalid even on a validly signed request.
+		t.Run("InvalidIPv4Host", func(t *testing.T) {
+			for _, tc := range invalidIPv4Hosts {
+				t.Run(tc.name, func(t *testing.T) {
+					target := "accounts/salmon@" + tc.host
+					r, err := c.DoSigned(
+						context.Background(), http.MethodGet,
+						target, acct, shyake.KeyIdentity, 0, "", nil,
+					)
+					if err != nil {
+						t.Fatalf("GET %s: %v", target, err)
+					}
+					r.AssertError(t, http.StatusBadRequest, "address_invalid")
+				})
+			}
+		})
 	})
 
 	// SPEC.md §7.2, §9.4, §9.5.4: endorsement rotation only replaces when

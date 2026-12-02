@@ -161,9 +161,25 @@ func CraftEnvelope(
 	recipSlot, senderSlot shyake.KeySlot,
 	sealedContent []byte,
 ) ([]byte, error) {
+	return CraftEnvelopeRawRecipient(
+		signer, sender, recipient.String(), createdAt,
+		recipSlot, senderSlot, sealedContent,
+	)
+}
+
+// CraftEnvelopeRawRecipient encodes and signs an Envelope with a raw recipient
+// string, so tests can craft envelopes with a non-canonical recipient address
+// (SPEC.md §6.2, §6.5).
+func CraftEnvelopeRawRecipient(
+	signer *shyake.SigningKey,
+	sender shyake.Address,
+	recipient string,
+	createdAt uint64,
+	recipSlot, senderSlot shyake.KeySlot,
+	sealedContent []byte,
+) ([]byte, error) {
 	sStr := sender.String()
-	rStr := recipient.String()
-	total := 4 + 1 + 1 + len(sStr) + 1 + len(rStr) + 8 +
+	total := 4 + 1 + 1 + len(sStr) + 1 + len(recipient) + 8 +
 		2*shyake.KeySlotSize + 4 + len(sealedContent) + shyake.DSASignatureSize
 
 	buf := make([]byte, 0, total)
@@ -173,7 +189,7 @@ func CraftEnvelope(
 	if buf, err = appendVar8(buf, sStr); err != nil {
 		return nil, err
 	}
-	if buf, err = appendVar8(buf, rStr); err != nil {
+	if buf, err = appendVar8(buf, recipient); err != nil {
 		return nil, err
 	}
 	buf = binary.BigEndian.AppendUint64(buf, createdAt)
