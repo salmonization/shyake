@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-01
+- Updated: 2026-12-02
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -1139,9 +1139,10 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   length, is a member of the wrong type.
 - A body, where there is one, is a JSON object in UTF-8. Member names are case-sensitive. A
   receiver MUST reject a body that is not valid UTF-8, that has a string with an escaped unpaired
-  surrogate, that repeats a member name in one object, or that has a member of the wrong type.
-  The first three rules hold for the whole body, member names and members the receiver does not
-  know included. An instance answers such a request `400 bad_request`.
+  surrogate, that repeats a member name in one object, that nests arrays and objects more than 64
+  deep, that has a member of the wrong type, or that lacks a REQUIRED member. The body's object is
+  at depth 1. The first four rules hold for the whole body, member names and members the receiver
+  does not know included. An instance answers such a request `400 bad_request`.
 - A receiver MUST ignore members it does not know, and MUST NOT reject a body for the size of a
   number in one of them.
 - An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
@@ -1261,7 +1262,10 @@ A client MUST NOT sign a `method` or `path` outside these rules. An instance ref
 before it checks the signature (Section 9.1).
 
 An instance MUST verify the following. When the request needs a proof of work, the instance checks
-that first (Section 13.1).
+that first (Section 13.1). Before check 1, every header of the table is present and has its form:
+`Shyake-Time` is decimal digits without a leading zero, and `Shyake-Signature` decodes to a
+signature. A request that fails this is `auth_failed`, except for the `Shyake-Address` of a
+registration (Section 9.5.3).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
@@ -1399,8 +1403,8 @@ Registers an account. `Shyake-Address` is the new address. The signature is chec
 ```
 
 - The instance MUST verify the endorsement with the account's identity key. It MUST reject one
-  whose `not_after` has passed, whose `not_before` is more than 300 seconds in the future, or whose
-  validity period is longer than `max_validity` (Section 7.2).
+  whose `not_after` is more than 300 seconds in the past, whose `not_before` is more than 300
+  seconds in the future, or whose validity period is longer than `max_validity` (Section 7.2).
 - The instance then stores it as Section 7.2 says. Answers `200` with `{}`.
 - Errors: `malformed_object`, `time_out_of_window`, `auth_failed`.
 
@@ -1496,6 +1500,9 @@ Used between instances only. Section 10.4 and Section 11 describe them.
 {"envelope": "<b64>", "pow": "<b64>"}
 ```
 
+Both members are REQUIRED, and a missing or undecodable one is `400 bad_request` (Section 9.1).
+`pow` is the nonce of Section 13.1. A nonce that is not 16 bytes fails step 2 of Section 10.4.
+
 ```json
 {"statement": "<b64>"}
 ```
@@ -1580,8 +1587,9 @@ When an instance receives `POST relay`, it MUST check, in this order:
 8. The instance fetches the sender's identity from the sender's host (`GET accounts/<sender>`),
    and the envelope's signature is valid for that identity key. It MAY cache the identity for up to
    300 seconds. A host that Section 10.5 refuses is `403 federation_refused`, and the instance does
-   not connect. An answer other than `2xx`, or none, is `502 identity_unavailable`. A signature
-   that does not verify is `400 malformed_object`.
+   not connect. An answer other than `2xx`, a `2xx` answer that a client would reject
+   (Section 9.5.2), or none, is `502 identity_unavailable`. A signature that does not verify is
+   `400 malformed_object`.
 
 Then it stores the `inbox` entry, if it does not hold the mail yet, and answers `201` with the Mail
 ID. A full mailbox answers `507 mailbox_full`.
@@ -1600,6 +1608,7 @@ come from addresses that anyone can write. An instance MUST therefore:
 - Connect only to an address it checked, so that a second resolution cannot lead elsewhere.
 - Not follow HTTP redirects.
 - Use HTTPS, on port 443 or on the port in the address.
+- Wait at most 15 seconds for each answer, and treat a later answer as none.
 
 A reserved address is an IPv4 address in a block of the table below, an IPv6 address outside
 `2000::/3`, or an IPv6 address in a block of the table below. An IPv4-mapped IPv6 address
@@ -1664,8 +1673,9 @@ a mail, and burning removes it for both.
    other party is local.
 
 When the relay fails, the client MAY send the same statement with `POST burn` again later. The
-instance relays it again from its burn record. Burn Statements do not expire, because burning twice
-changes nothing.
+instance relays it again from its burn record. It sends `POST relay/burn` on every `POST burn`,
+also when the record is already marked as relayed. Burn Statements do not expire, because burning
+twice changes nothing.
 
 ### 11.2 Receiving a Burn
 
@@ -1678,9 +1688,9 @@ When an instance receives `POST relay/burn`, it MUST:
    (`403 federation_refused`).
 4. Fetch the actor's identity from the actor's host (Section 10.5), and check that the statement's
    signature is valid for that identity key. A host that Section 10.5 refuses is
-   `403 federation_refused`, and the instance does not connect. An answer other than `2xx`, or
-   none, is `502 identity_unavailable`. A signature that does not verify is
-   `400 malformed_object`.
+   `403 federation_refused`, and the instance does not connect. An answer other than `2xx`, a
+   `2xx` answer that a client would reject (Section 9.5.2), or none, is
+   `502 identity_unavailable`. A signature that does not verify is `400 malformed_object`.
 5. Delete every entry of the mail, keep a burn record, and answer `200` with `{}`.
 
 ### 11.3 Burn Records
@@ -2108,7 +2118,8 @@ An importer MUST check all of these, and MUST reject the whole export if any fai
 
 1. The header's `host` is the importing instance's host. Every object decodes strictly
    (Section 6.1). The `address` of every account, destroyed address, entry, and block has that
-   host.
+   host. No time in the export, an envelope's `created_at` included, is above 2^53 − 1, the
+   largest integer of Section 9.1.
 2. No address appears in two records of kind `1` or `2`.
 3. Each account's endorsement verifies with its `identity_key`. Its statements, at most 64, pass
    the checks of Section 14.3 step 4 with the account's address, `identity_key`, and

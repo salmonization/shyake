@@ -18,55 +18,66 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### How long an instance waits for an identity
 
 - Section: SPEC.md §9.5.2, §10.4 step 8, §11.2 step 4
 - Found by: server/cf, outbound requests
-- Question: §10.3 and §11.1 give a relay 15 seconds. No section says how long an instance waits
-  for `GET accounts/<address>` on another host, for the proxy of §9.5.2 or for the sender's
-  identity of §10.4 step 8. A relay of a mail is one client request that waits for both the
-  identity lookup and its own answer.
-- Options: 15 seconds, as for relays (server/cf does this). A shorter limit, so that an inbound
-  relay answers within the sending instance's 15 seconds. No limit (the platform's).
-- Blocks: nothing. The suite tests a timeout only for relays.
+- Resolution: §10.5 limits every outbound request to 15 seconds, and a later answer counts as none.
 
 ### An identity answer that does not parse
 
 - Section: SPEC.md §10.4 step 8, §11.2 step 4, §9.5.2
 - Found by: server/cf, inbound relay
-- Question: "An answer other than `2xx`, or none, is `502 identity_unavailable`." A `2xx` answer
-  whose body is not a valid identity answer (not JSON, a member missing, an `address` that is not
-  the sender, an `identity_key` of the wrong length) has no code. §9.5.2 says what a client
-  rejects, not what an instance does.
-- Options: `502 identity_unavailable`, as for no answer (server/cf does this, and checks the whole
-  answer as a client does). `400 malformed_object`. Read only `identity_key` and ignore the rest.
-- Blocks: nothing.
+- Resolution: a `2xx` answer that a client would reject is `502 identity_unavailable`, as no answer
+  is. The proxy of §9.5.2 still returns a `2xx` answer unchanged.
 
 ### Times above 2^53 − 1 in an instance export
 
-- Section: SPEC.md §16.3, §9.1, §9.5.8, §9.5.9
+- Section: SPEC.md §16.3, §9.1
 - Found by: server/cf, instance data import
-- Question: `created_at`, `received_at`, and `burned_at` are `u64` in an export. `GET mail` and
-  `GET mail/<mail_id>` answer `created_at` and `received_at` as JSON integers, which §9.1 limits to
-  2^53 − 1. An envelope can carry a larger `created_at` only through an import, since submission
-  checks the time window. Import check 1 does not say whether such an export is valid.
-- Options: reject the import (server/cf does this). Accept it and answer a larger number. Add a
-  check to §16.3.
-- Blocks: nothing.
+- Resolution: import check 1 rejects an export with a time above 2^53 − 1.
 
 ### The code for a malformed request authentication header
 
 - Section: SPEC.md §9.3, §9.2
 - Found by: server/cf, request authentication
-- Question: §9.2 maps a failure of check 1 to `time_out_of_window` and the rest to `auth_failed`.
-  A `Shyake-Time` that is not a decimal number, a `Shyake-Key` other than `identity` and
-  `recovery`, a `Shyake-Address` that is not canonical, and a `Shyake-Signature` that is not
-  base64url of 4627 bytes are not named. A `Shyake-Time` of `+5` or `1e3` could count as check 1.
-- Options: `401 auth_failed` for every malformed header, before check 1 (server/cf does this).
-  `400 bad_request`. `time_out_of_window` for a malformed time.
-- Blocks: nothing.
+- Resolution: §9.3 checks that every header is present and has its form before check 1, and a
+  failure is `auth_failed`. `Shyake-Time` is decimal digits without a leading zero. The
+  `Shyake-Address` of a registration keeps `address_invalid` (§9.5.3).
 
-## Resolved
+### A repeated `POST burn` after a relay that worked
+
+- Section: SPEC.md §11.1, §11.3
+- Found by: server/cf (neon session), burn handling
+- Resolution: the instance sends `POST relay/burn` on every `POST burn`, also when the record is
+  marked as relayed. The mark is only for the export.
+
+### A missing or undecodable `pow` in `POST relay`
+
+- Section: SPEC.md §9.5.11, §10.4, §9.1
+- Found by: server/cf (neon session), inbound relay
+- Resolution: both members of `POST relay` are REQUIRED. A missing or undecodable one is
+  `400 bad_request` by §9.1, before the checks of §10.4. A nonce that is not 16 bytes fails step 2
+  (`403 pow_invalid`).
+
+### The `not_after` of an uploaded endorsement
+
+- Section: SPEC.md §9.5.4, §7.2
+- Found by: server/cf (neon session), endorsement upload
+- Resolution: §7.2 allows 300 seconds of clock difference, so the upload rejects an endorsement
+  whose `not_after` is more than 300 seconds in the past.
+
+### How deep a JSON body nests
+
+- Section: SPEC.md §9.1
+- Found by: review of server/cf
+- Resolution: a body that nests arrays and objects more than 64 deep is rejected, with the body's
+  object at depth 1. lib/go and server/go already did this. Both server/cf implementations accepted
+  an empty array at depth 65.
 
 ### One `received_at` per mail, one per entry in an export
 
