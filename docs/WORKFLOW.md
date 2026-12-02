@@ -46,6 +46,16 @@ A report holds what changed, the test and suite results, the mutation results fo
 CI link and its real result, and every choice a test or the code makes that SPEC.md does not state.
 A choice SPEC.md does not state is an issue, not a guess.
 
+The suite passes on small inputs, so a passing suite says nothing about the limits of a platform.
+Before it reports, an implementation session also:
+
+- Writes down the limits of its platform that the task touches, from the platform's documents:
+  CPU time, memory, message and body sizes, quotas, and the defaults of logging and networking.
+- Runs the largest input SPEC.md allows through the whole request, and an export larger than any
+  one message the platform carries, and reports what it measured.
+- Breaks each test of concurrency, logging, or a limit on purpose once, and checks that it fails.
+- Injects a storage failure, and checks that nothing in memory or on disk is left half written.
+
 ## Review
 
 A report is a claim. The design session checks it by running things, on a checkout that has the
