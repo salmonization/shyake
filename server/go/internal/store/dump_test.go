@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"testing"
 
@@ -423,6 +424,29 @@ var importCases = []importCase{
 	}},
 	{"entry of another host", 1, func(_ *testing.T, d *dump, w *world) []byte {
 		d.entries[2].addr = w.remote.addr.String()
+		return nil
+	}},
+	{"exported_at above 2^53 - 1", 1, func(t *testing.T, d *dump, _ *world) []byte {
+		raw := d.bytes(t)
+		at := len("SHYI") + 2 + len(d.host)
+		binary.BigEndian.PutUint64(raw[at:], export.MaxTime+1)
+		return raw
+	}},
+	{"envelope created_at above 2^53 - 1", 1, func(_ *testing.T, d *dump, w *world) []byte {
+		at := len("SHYE") + 3 + len(w.salmon.addr.String()) + len(w.flat.addr.String())
+		binary.BigEndian.PutUint64(d.envelopes[0][at:], export.MaxTime+1)
+		return nil
+	}},
+	{"received_at above 2^53 - 1", 1, func(_ *testing.T, d *dump, _ *world) []byte {
+		d.entries[2].receivedAt = export.MaxTime + 1 - dumpNow
+		return nil
+	}},
+	{"burn created_at above 2^53 - 1", 1, func(_ *testing.T, d *dump, _ *world) []byte {
+		d.burns[2].CreatedAt = export.MaxTime + 1
+		return nil
+	}},
+	{"burned_at above 2^53 - 1", 1, func(_ *testing.T, d *dump, _ *world) []byte {
+		d.burns[2].BurnedAt = export.MaxTime + 1
 		return nil
 	}},
 	{"account twice", 2, func(_ *testing.T, d *dump, _ *world) []byte {

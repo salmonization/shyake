@@ -48,6 +48,10 @@ const (
 	// conforming instance can write, an account with 64 statements, is
 	// below 1 MiB (SPEC.md §6.4, §6.8, §8.4).
 	MaxBody = 8 << 20
+
+	// MaxTime is the largest time an export holds, the largest integer of
+	// SPEC.md §9.1 (§16.3 check 1).
+	MaxTime = 1<<53 - 1
 )
 
 // Error is an import check of SPEC.md §16.3 that failed. Check is its

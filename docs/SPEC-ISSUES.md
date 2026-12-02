@@ -18,7 +18,22 @@ Template:
 
 ## Open
 
-None yet.
+### Which times import check 1 bounds
+
+- Section: SPEC.md §16.3 check 1, §6.5, §6.7, §6.8, §11.1
+- Found by: server/go, instance data import
+- Question: check 1 rejects an export with a time above 2^53 − 1, "an envelope's `created_at`
+  included". The record fields `exported_at`, `received_at`, `created_at`, and `burned_at` are
+  times, and so is the `created_at` inside an envelope. Are the times inside other signed objects
+  also bounded: an endorsement's `not_before` and `not_after`, and the `issued_at` of a Burn
+  Statement and of an Identity Replacement Statement? §11.1 sets no limit on a Burn Statement's
+  `issued_at`, so an instance can keep one above 2^53 − 1 in a burn record. If check 1 bounds it,
+  that instance's own export does not import.
+- Options: (a) bound only the record fields and an envelope's `created_at`. (b) bound every time
+  of every object, and have §11.1 and §9.5.5 reject a statement whose `issued_at` is above
+  2^53 − 1, so that an instance never holds an export that fails check 1. (c) bound every time of
+  every object as check 1 reads now, and accept that such an export does not import.
+- Blocks: nothing. server/go does (a) until this is decided.
 
 ## Resolved
 
