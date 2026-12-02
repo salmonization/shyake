@@ -63,8 +63,18 @@ In progress:
 
 Then, in this order:
 
-1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
-2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
+1. **Notification channel (SPEC.md design), once server/cf is stable.** An optional WebSocket
+   endpoint that tells a client when a folder has a new entry. The client then lists with
+   `GET mail` as now, and falls back to `wait` (§9.5.8) where the instance has no such endpoint.
+   - Why: a waiting request costs one Worker request and two Durable Object requests every 30
+     seconds, so the Free plan holds about 17 clients that always wait (D34). A Durable Object
+     sleeps with WebSockets open under Cloudflare's WebSocket Hibernation API. Its messages out are
+     free and pings do not wake it, so a client that stays connected costs a few requests a day.
+   - Open: how the instance descriptor says it has the endpoint, how a client authenticates when
+     a browser cannot set the signature headers, what a message holds, and what server/go uses to
+     serve WebSockets.
+2. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
+3. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts.
 
 Before v1.0.0-alpha.1:
