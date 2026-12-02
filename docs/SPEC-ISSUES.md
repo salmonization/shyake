@@ -18,7 +18,51 @@ Template:
 
 ## Open
 
-None yet.
+### Repeated `POST burn` when a burn record is already relayed
+
+- Section: SPEC.md §11.1, §11.3
+- Found by: server/cf, burn handling
+- Question: When an instance receives `POST burn` for a mail it no longer holds and its burn record
+  already marks the relay as succeeded (`relay = 2`), does it answer `200 {"relay": "done"}` from
+  the record or send `POST relay/burn` to the other host again? If the other host is later offline
+  or the federation policy changed, the two choices answer differently (`done` vs `failed`).
+- Options:
+  1. Answer `200 {"relay": "done"}` from the record when `relay = 2`, and contact the other host
+     only when the relay has not yet succeeded. This matches why §11.3 and §16.3 store the relay
+     state.
+  2. Always send `POST relay/burn` again in §11.1 step 6 regardless of stored relay state.
+- Blocks: Nothing. server/cf implements option 1.
+
+### Missing or malformed `pow` in `POST relay` relative to step 1 size check
+
+- Section: SPEC.md §9.1, §9.2, §9.5.11, §10.4
+- Found by: server/cf, inbound relay
+- Question: In `POST relay` (`{"envelope": "<b64>", "pow": "<b64>"}`), §9.1 makes a missing member
+  or undecodable base64url `400 bad_request`, while §9.2 defines `pow_invalid` as a missing or too
+  weak proof of work and §10.4 orders envelope size (`413 envelope_too_large`, step 1) ahead of
+  proof of work (`403 pow_invalid`, step 2). When `pow` is missing, invalid base64url, or not 16
+  bytes (especially with an oversized `envelope`), which error code applies?
+- Options:
+  1. Reject a non-string `pow` as `400 bad_request`, check envelope size first (`413
+     envelope_too_large`), and treat an omitted, undecodable, or wrong-length `pow` as
+     `403 pow_invalid` in step 2 (matching `Shyake-Pow` in `POST mail`).
+  2. Reject an omitted or undecodable `pow` as `400 bad_request` before step 1, and return
+     `403 pow_invalid` only for a 16-byte nonce that fails the difficulty check.
+- Blocks: Nothing. server/cf implements option 1.
+
+### Exact boundary for `not_after` on endorsement upload
+
+- Section: SPEC.md §9.5.4, §7.2
+- Found by: server/cf, endorsement upload
+- Question: §9.5.4 rejects an endorsement "whose `not_after` has passed" (`401 time_out_of_window`),
+  without stating whether `not_after == now` is accepted or whether the 300-second clock tolerance
+  of §7.2 applies to `not_after` at upload.
+- Options:
+  1. Reject `not_after < now` (consistent with `at_not_after` in `endorsement.json`, with no past
+     clock-skew grace at upload).
+  2. Reject `not_after <= now`.
+  3. Apply the 300-second clock tolerance of §7.2 (`not_after + 300 < now`).
+- Blocks: Nothing. server/cf implements option 1.
 
 ## Resolved
 
