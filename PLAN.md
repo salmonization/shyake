@@ -57,15 +57,14 @@ shyake/
 
 In progress:
 
-- Suite follow-up 10: the IPv4 hosts that SPEC.md §4.1.1 refuses (D37), and an encoded `@` in a
-  path segment (SPEC.md §9.1).
+- **server/cf.** Two sessions build it from the same prompt, on `shyake-server-cf-opus` and
+  `shyake-server-cf-neon`, to compare ([docs/WORKFLOW.md](docs/WORKFLOW.md)). Its design is
+  D34 to D38.
 
 Then, in this order:
 
-1. **server/cf.** Every design question is decided (D34 to D38).
-   Then two sessions build it to compare ([docs/WORKFLOW.md](docs/WORKFLOW.md)).
-2. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
-3. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
+1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
+2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts.
 
 Before v1.0.0-alpha.1:

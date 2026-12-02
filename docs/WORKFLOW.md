@@ -19,6 +19,7 @@ component code only for small fixes that a review finds, and names them in the m
 | `lib/go`, `conformance/vectors` | `refactor-go-lib` |
 | `conformance/suite` | `refactor-conformance-suite` |
 | `server/go` | `shyake-server-go-opus` |
+| `server/cf`, compared | `shyake-server-cf-opus`, `shyake-server-cf-neon` |
 
 A session for a new component gets a new branch. Implementation sessions do not edit SPEC.md or
 DECISIONS.md. A question about SPEC.md goes into SPEC-ISSUES.md, and the session continues with the
