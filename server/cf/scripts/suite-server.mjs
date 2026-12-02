@@ -30,8 +30,9 @@ function vars() {
     SHYAKE_MAX_ENVELOPE_SIZE: String(cfg.max_envelope_size),
     SHYAKE_DEV_ALLOW_HOSTS: list(cfg.dev_allow_hosts),
     SHYAKE_RATE_LIMIT: '0',
-    SHYAKE_ADMIN_SECRET: secret,
   };
+  if (action === 'export' || action === 'import')
+    v.SHYAKE_ADMIN_SECRET = secret;
   if (cfg.max_mailbox_bytes) {
     v.SHYAKE_MAX_MAILBOX_BYTES = String(cfg.max_mailbox_bytes);
   }

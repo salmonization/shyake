@@ -107,12 +107,12 @@ describe('concurrent requests', () => {
   it('never store past the mailbox quota', async () => {
     const [from, to] = [await registered(), await registered()];
     const envs = await Promise.all(
-      Array.from({length: 6}, () => envelope(from, to.address)),
+      Array.from({length: 6}, () => envelope(from, to.address, now(), 786432)),
     );
     const size = envs[0].length;
     const prepared = await Promise.all(envs.map(e => prepareSend(from, e)));
     const answers = await Promise.all(prepared.map(go => go()));
-    const fit = Math.floor(40000 / size);
+    const fit = Math.floor(4_000_000 / size);
     expect(count(answers, 201)).toBe(fit);
     expect(count(answers, 507)).toBe(6 - fit);
     expect((await inbox(to)).length).toBe(fit);

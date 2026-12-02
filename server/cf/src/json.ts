@@ -30,6 +30,7 @@ export class JsonError extends Error {
   }
 }
 
+/** SPEC.md §9.1: the body's object is at depth 1. */
 const MAX_DEPTH = 64;
 const numberRe = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 
@@ -88,7 +89,6 @@ class Parser {
   }
 
   value(depth: number): JsonValue {
-    if (depth > MAX_DEPTH) throw new JsonError('json_syntax');
     switch (this.s[this.pos]) {
       case '{':
         return this.object(depth + 1);
@@ -111,6 +111,7 @@ class Parser {
   }
 
   object(depth: number): JsonObject {
+    if (depth > MAX_DEPTH) throw new JsonError('json_syntax');
     const m: JsonObject = new Map();
     this.pos++;
     this.ws();
@@ -137,6 +138,7 @@ class Parser {
   }
 
   array(depth: number): JsonValue[] {
+    if (depth > MAX_DEPTH) throw new JsonError('json_syntax');
     const a: JsonValue[] = [];
     this.pos++;
     this.ws();

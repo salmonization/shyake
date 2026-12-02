@@ -72,7 +72,8 @@ configuration with the suite's settings as variables, so several instances run s
   sends the Worker's `fetch` through them, and the suite's peers are on `127.0.0.1`.
 - passes `--inspector-port 0`, so the debugger takes a free port instead of 9229.
 - for `SHYAKE_SUITE_ACTION=export` or `import`, starts `wrangler dev` on a free port with a random
-  admin secret, calls the admin entry, and stops. It exits `0` on success and `1` otherwise.
+  admin secret, calls the admin entry, and stops. It exits `0` on success and `1` otherwise. A
+  normal start sets no secret, so the admin entry is off and answers `404`, as in production.
 
 `wrangler dev` is ready in about 2 seconds. It exits on `SIGTERM`.
 
@@ -93,6 +94,7 @@ Settings are Worker variables. Set them in `wrangler.jsonc` under `vars`, in the
 | `SHYAKE_MAX_ENVELOPE_SIZE` | `262144` | 65536 to 786432 bytes (§12.4) |
 | `SHYAKE_MAX_MAILBOX_BYTES` | `67108864` | The quota of each inbox: the sum of the sizes of the envelopes in it. A mail that does not fit answers `507 mailbox_full`. Sent mail does not count |
 | `SHYAKE_RATE_LIMIT` | `600` | Requests per minute from one client network address, in one Worker isolate. `0` turns it off |
+| `SHYAKE_ACCOUNT_RATE_LIMIT` | `300` | Signed requests per minute of one account, in one Worker isolate, counted after the signature verifies. `0` turns it off |
 | `SHYAKE_DEV_ALLOW_HOSTS` | empty | Development only (§10.5). Hosts, separated by commas, that the instance may reach at reserved addresses and over plain HTTP. It widens nothing for any other host |
 | `SHYAKE_ADMIN_SECRET` | empty | Secret. Turns on the admin entry for export and import when it has at least 32 characters |
 
@@ -128,7 +130,7 @@ Worker to the object is a Durable Object request.
 | `GET instance` | 1 | 0 |
 | `GET accounts/<address>`, local | 1 | 1 |
 | `POST accounts` | 1 | 1 |
-| A signed read: list, fetch, blocks | 1 | 2 (the key, then the read) |
+| A signed read: list, fetch, blocks | 1 | 2 (the key, then the read). A list with `wait` is a `fetch` to the object instead of an RPC call, which counts the same |
 | `POST mail`, local | 1 | 2 |
 | `POST mail`, relayed | 1 | 3 |
 | `POST relay` | 1 | 2 |
@@ -138,7 +140,10 @@ A client that waits for mail with `wait=30` all day sends 2,880 requests, so 5,7
 Ten such clients use about 29,000 Worker requests and 58,000 object requests a day, with room for
 some thousands of mails. The object stays in memory while a request waits, and is billed for that
 time at 128 MB: one object for a whole day is 0.128 GB × 86,400 s ≈ 11,060 GB-s, inside the 13,000
-GB-s. This is why the instance uses one object and not one per account (D34). About 17 clients
+GB-s. When a client disconnects during a wait, the object ends that wait at once, so a client that
+goes away does not keep the object in memory until `wait` runs out. This needs the compatibility
+flag `enable_request_signal`, which `wrangler.jsonc` sets. A wait on the inbox wakes only for a new
+inbox entry of that account, and a wait on `sent` only for a new sent entry. This is why the instance uses one object and not one per account (D34). About 17 clients
 that always wait reach the object request limit first. A client that waits less often, or uses a
 shorter `wait`, costs proportionally more requests.
 
@@ -164,6 +169,34 @@ same order of checks. Every other signature is checked in the Worker. The most a
 verifies is three signatures (a replacement). The first call of a new isolate is slower, while the
 JavaScript is compiled. Durable Objects have 30 seconds of CPU time for each request, and an import
 runs entirely inside the object.
+
+`test/limits.test.ts` runs the largest inputs through the whole request in local workerd:
+
+- The largest envelope that `max_envelope_size` 786432 allows is 778004 bytes, because of Padmé
+  (§6.6). `POST mail` with it took 54 ms of wall time in all, Worker, object, and storage, and
+  `GET mail/<mail_id>` returns it byte for byte.
+- A body of `ceil(786432 × 4 / 3) + 4096` bytes is read, and one byte more answers `413`.
+- 45 such envelopes give an export of 36 MB, above the 32 MiB limit of one RPC message. It streams
+  out of one object and into another in under a second.
+
+### Platform limits
+
+From Cloudflare's documentation, for the Free plan:
+
+| Limit | Value | How the instance stays within it |
+|---|---|---|
+| CPU time per Worker request | 10 ms | Measured above. The envelope signature is checked in the object (D40) |
+| CPU time per Durable Object request | 30 s | An import of one account with 64 statements takes 16 ms |
+| Memory per isolate | 128 MB | Bodies are at most about 1 MiB. Export and import stream |
+| Request body | 100 MB | Only the admin import comes near it |
+| One RPC message | 32 MiB | Export and import stream through the object (D39) |
+| Subrequests per request | 50 | A request makes at most one outbound request and three object calls |
+| Worker requests per day | 100,000 | See above |
+| Durable Object requests per day | 100,000 | See above |
+| Durable Object duration per day | 13,000 GB-s | One object, and a wait ends when its client goes |
+| Stored data | 5 GB | Mailbox quota per inbox |
+| Workers Logs | Off in `wrangler.jsonc` | See Logs |
+| Outbound network | Public Internet only | See Outbound requests |
 
 ## Admin Entry: Export and Import
 
@@ -205,8 +238,8 @@ Risks:
   limited to that size. A larger instance imports through self-hosted workerd, or `wrangler dev`
   with `--persist-to`, as the suite wrapper does.
 
-While an export streams, the instance refuses changes with `500 internal_error`, so the export is
-one state (§16.3). An import refuses every request until it ends. An import checks the whole export
+While an export streams, every request that would write answers `500 internal_error`, so the
+export is one state (§16.3). Reads go on as usual. An import refuses every request until it ends. An import checks the whole export
 as §16.3 says, inside the object. When any check fails, it deletes what it wrote and the instance is
 empty again. If the object stops during an import, it deletes the partial import when it starts.
 After an import, cursors carry a new random value, so cursors from before answer `400 bad_request`
@@ -270,19 +303,25 @@ Before the Worker runs:
 
 - workerd resolves `.` and `..` segments, as for any URL, and turns `\` into `/`. This happens on
   Cloudflare, in `wrangler dev`, and on self-hosted workerd.
-- Cloudflare's URL normalization, on by default for a zone ("Normalize incoming URLs"), of type
-  RFC 3986 by default: it decodes percent-encoded letters, digits, `-`, `.`, `_`, and `~`, and writes
-  the remaining hex digits in uppercase. Type "Cloudflare" also merges `//` into `/` and turns `\`
-  into `/`.
+- Cloudflare's URL normalization, "Normalize incoming URLs", is on by default for a zone. It has
+  two types:
+  - RFC 3986, the default: decodes percent-encoded letters, digits, `-`, `.`, `_`, and `~`, writes
+    the hex digits of the remaining percent-encodings in uppercase, and resolves `.` and `..`
+    segments.
+  - Cloudflare: all of the above, and before it, turns `\` into `/` and merges successive slashes.
 - Cloudflare always merges adjacent slashes for proxied traffic, even with normalization off.
 
 What this means for operators: `GET inst%61nce` answers as `GET instance`, and `GET a/../instance`
 as `GET instance`, where a server that sees the raw target answers `400 bad_request`. Only
 malformed targets change. No client sends them (§9.1), and a signed request covers the target the
-client sent, so a rewritten signed request fails its signature check. A zone's normalization is
-set under Rules > Settings > URL Normalization, and the documentation lists it for every plan. It
-does not say how `workers.dev` normalizes, so expect the default there. The rewrites by workerd and
-the merging of slashes cannot be turned off. Leaving normalization on is fine.
+client sent, so a rewritten signed request fails its signature check.
+
+On a custom domain, the operator can turn off "Normalize incoming URLs" under Rules > Settings for
+the zone, or choose its type there. Cloudflare's documentation lists URL normalization for every
+plan. The decoding of percent-encodings and the uppercase hex then stop. The rewrites by workerd
+and the merging of adjacent slashes stay. For `workers.dev`, no documentation says whether
+normalization can be turned off. Its settings are those of a zone, and `workers.dev` is not the
+operator's zone. Either setting is fine for clients.
 
 ### Logs (§13.4, D33)
 
@@ -314,9 +353,13 @@ The platform keeps logs of its own:
 - `pow_bits` and `max_envelope_size`: the settings above.
 - Invite codes: created by the operator in `SHYAKE_INVITES`, with a use count and an expiry.
 - Federation allowlist: `SHYAKE_FEDERATION_ALLOWLIST`.
-- Rate limits: `SHYAKE_RATE_LIMIT` per client network address and minute, in each isolate. A Worker
-  runs in many isolates, so this is a loose limit. Use Cloudflare's rate limiting rules for a
-  stronger one. There is no limit per account or per remote host.
+- Rate limits: `SHYAKE_RATE_LIMIT` per client network address, before anything else is checked,
+  and `SHYAKE_ACCOUNT_RATE_LIMIT` per account, once the request signature verifies. Both count
+  requests in fixed one-minute windows, in each isolate. Over the limit, the answer is
+  `429 rate_limited` with `Retry-After` set to the seconds until the window ends. Each table keeps
+  at most 10,000 keys, and a new key past that drops the oldest. A Worker runs in many isolates, so
+  these are loose limits. Use Cloudflare's rate limiting rules for a stronger one. There is no limit
+  per remote host.
 - Mailbox quota: `SHYAKE_MAX_MAILBOX_BYTES` per inbox. Retention: none. Mail stays until it is
   burned or its account is destroyed. Burn records stay until the envelope's `created_at` is 300
   seconds past, and records whose relay failed stay 7 days (§11.3).

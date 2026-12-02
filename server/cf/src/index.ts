@@ -32,7 +32,7 @@ import {
   requestSigningBytes,
 } from './protocol';
 import {RateLimiter} from './ratelimit';
-import {Auth, InstanceStore, Mail} from './store';
+import {Auth, Entry, InstanceStore, Mail} from './store';
 
 export {InstanceStore};
 
@@ -75,9 +75,10 @@ function json(status: number, value: unknown): Response {
 function errorResponse(
   code: ErrorCode,
   status: number = ERRORS[code][0],
+  retryAfter?: number,
 ): Response {
   const headers: Record<string, string> = {'content-type': 'application/json'};
-  if (code === 'rate_limited') headers['retry-after'] = '60';
+  if (retryAfter !== undefined) headers['retry-after'] = String(retryAfter);
   return new Response(JSON.stringify({error: code, message: ERRORS[code][1]}), {
     status,
     headers,
@@ -120,6 +121,15 @@ function within(t: bigint | number, now: number): boolean {
   return d >= -WINDOW && d <= WINDOW;
 }
 
+/** SPEC.md §9.3: `Shyake-Time` is an integer of §9.1, without a leading zero. */
+function isTime(t: string | null): t is string {
+  return (
+    t !== null &&
+    /^(?:0|[1-9][0-9]{0,15})$/.test(t) &&
+    Number.isSafeInteger(Number(t))
+  );
+}
+
 function pathAddress(s: string): string {
   if (!isAddress(s)) fail('address_invalid');
   return s;
@@ -140,8 +150,7 @@ async function authenticate(
     address === null ||
     !isAddress(address) ||
     (kind !== 'identity' && kind !== 'recovery') ||
-    time === null ||
-    !/^(?:0|[1-9][0-9]{0,15})$/.test(time) ||
+    !isTime(time) ||
     sig === null ||
     sig.length !== SIGNATURE_SIZE
   ) {
@@ -156,6 +165,7 @@ async function authenticate(
   const key = kind === 'identity' ? account.identityKey : account.recoveryKey;
   await checkSignature(c, address, kind, BigInt(time), key, sig);
   if (kind !== want) fail('auth_failed');
+  limit(accounts, address, c.cfg.accountRateLimit);
   return {address, kind, key};
 }
 
@@ -257,7 +267,7 @@ async function register(c: Ctx): Promise<Response> {
   const sig = fromBase64url(c.req.headers.get('shyake-signature') ?? '!');
   if (
     (kind !== 'identity' && kind !== 'recovery') ||
-    !/^(?:0|[1-9][0-9]{0,15})$/.test(time) ||
+    !isTime(time) ||
     sig === null ||
     sig.length !== SIGNATURE_SIZE
   ) {
@@ -273,7 +283,7 @@ async function register(c: Ctx): Promise<Response> {
       identityKey,
       recoveryKey,
       endorsement,
-      notBefore: Number(e.notBefore),
+      notBefore: e.notBefore,
       invite,
     }),
   );
@@ -287,7 +297,7 @@ async function putEndorsement(c: Ctx): Promise<Response> {
   const raw = member(() => binary(m.string('endorsement')));
   const auth = await authenticate(c, 'identity', address);
   const e = await checkEndorsement(c, raw, auth.key);
-  unwrap(await c.store.putEndorsement(auth, raw, Number(e.notBefore)));
+  unwrap(await c.store.putEndorsement(auth, raw, e.notBefore));
   return json(200, {});
 }
 
@@ -317,7 +327,7 @@ async function replaceIdentity(c: Ctx): Promise<Response> {
       newIdentityKey: s.newIdentityKey,
       newRecoveryKey: s.newRecoveryKey,
       endorsement,
-      notBefore: Number(e.notBefore),
+      notBefore: e.notBefore,
     }),
   );
   return json(200, {});
@@ -331,10 +341,8 @@ async function destroyAccount(c: Ctx): Promise<Response> {
   return json(200, {});
 }
 
-function envelopeMember(c: Ctx, m: Members): Uint8Array {
-  const env = member(() => binary(m.string('envelope')));
+function checkSize(c: Ctx, env: Uint8Array): void {
   if (env.length > c.cfg.maxEnvelopeSize) fail('envelope_too_large');
-  return env;
 }
 
 async function decodeMail(env: Uint8Array, mailId: Uint8Array) {
@@ -352,7 +360,8 @@ async function decodeMail(env: Uint8Array, mailId: Uint8Array) {
 /** SPEC.md §10.1 to §10.3. */
 async function submitMail(c: Ctx): Promise<Response> {
   const m = body(c);
-  const env = envelopeMember(c, m);
+  const env = member(() => binary(m.string('envelope')));
+  checkSize(c, env);
   const mailId = await sha256(env);
   await checkPow(c, mailId, pow(c.req.headers.get('shyake-pow')));
   const auth = await authenticate(c, 'identity');
@@ -425,8 +434,27 @@ async function listMail(c: Ctx): Promise<Response> {
   const limit = intParam(c, 'limit', 100, 1, 500);
   const wait = intParam(c, 'wait', 0, 0, 30);
   const auth = await authenticate(c, 'identity');
-  const r = unwrap(await c.store.listMail(auth, folder, after, limit, wait));
-  return json(200, r);
+  if (wait === 0) {
+    return json(
+      200,
+      unwrap(await c.store.listMail(auth, folder, after, limit, 0)),
+    );
+  }
+  const res = await c.store.fetch('https://store/list', {
+    method: 'POST',
+    body: JSON.stringify({
+      address: auth.address,
+      kind: auth.kind,
+      key: toBase64url(auth.key),
+      folder,
+      after: after ?? null,
+      limit,
+      wait,
+    }),
+    signal: c.req.signal,
+  });
+  const r = (await res.json()) as Result<{entries: Entry[]; cursor: string}>;
+  return json(200, unwrap(r));
 }
 
 /** SPEC.md §9.5.9. */
@@ -517,10 +545,11 @@ async function remoteIdentityKey(c: Ctx, address: string) {
 /** SPEC.md §10.4, checks in order. */
 async function receiveRelay(c: Ctx): Promise<Response> {
   const m = body(c);
-  const env = envelopeMember(c, m);
-  const powText = member(() => m.string('pow'));
+  const env = member(() => binary(m.string('envelope')));
+  const nonce = member(() => binary(m.string('pow')));
+  checkSize(c, env);
   const mailId = await sha256(env);
-  await checkPow(c, mailId, pow(powText));
+  await checkPow(c, mailId, nonce);
   const {e, mail} = await decodeMail(env, mailId);
   if (hostOf(e.recipient) !== c.cfg.host) fail('account_not_found');
   const checks = unwrap(
@@ -617,7 +646,15 @@ function splitUrl(url: string): {host: string; path: string} {
   return {host: url.slice(start, slash), path: url.slice(slash)};
 }
 
-const limiter = new RateLimiter();
+const clients = new RateLimiter();
+const accounts = new RateLimiter();
+
+/** SPEC.md §13.4: `429 rate_limited` with the seconds until the next window. */
+function limit(limiter: RateLimiter, key: string, perMinute: number): void {
+  if (perMinute === 0) return;
+  const wait = limiter.wait(key, perMinute);
+  if (wait > 0) throw new ApiError('rate_limited', 429, wait);
+}
 
 async function api(
   req: Request,
@@ -636,14 +673,11 @@ async function api(
     if (!r.params?.includes(name)) fail('bad_request');
   }
   if (target.duplicateParam) fail('bad_request');
-  if (cfg.rateLimit > 0) {
-    const client = req.headers.get('cf-connecting-ip') ?? '';
-    if (!limiter.allow(client, cfg.rateLimit)) fail('rate_limited');
-  }
-  const limit = r.mailBody
+  limit(clients, req.headers.get('cf-connecting-ip') ?? '', cfg.rateLimit);
+  const bodyLimit = r.mailBody
     ? Math.ceil((cfg.maxEnvelopeSize * 4) / 3) + 4096
     : SMALL_BODY;
-  const body = await readLimited(req, limit);
+  const body = await readLimited(req, bodyLimit);
   if (body === null) fail(r.mailBody ? 'envelope_too_large' : 'bad_request');
   const id = env.SHYAKE_STORE.idFromName('instance');
   return r.handler({
@@ -732,7 +766,7 @@ export default {
       res = await handle(req, env, log);
     } catch (e) {
       if (e instanceof ApiError) {
-        res = errorResponse(e.code, e.status);
+        res = errorResponse(e.code, e.status, e.retryAfter);
       } else {
         console.error(
           `${log.endpoint}: ${e instanceof Error ? e.name : 'error'}`,
