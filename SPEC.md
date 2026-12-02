@@ -2119,8 +2119,9 @@ An importer MUST check all of these, and MUST reject the whole export if any fai
 
 1. The header's `host` is the importing instance's host. Every object decodes strictly
    (Section 6.1). The `address` of every account, destroyed address, entry, and block has that
-   host. No time in the export, an envelope's `created_at` included, is above 2^53 − 1, the
-   largest integer of Section 9.1.
+   host. No time field of a record, and no envelope's `created_at`, is above 2^53 − 1, the
+   largest integer of Section 9.1. The times inside endorsements and statements have no such
+   bound, since no answer carries them as JSON integers.
 2. No address appears in two records of kind `1` or `2`.
 3. Each account's endorsement verifies with its `identity_key`. Its statements, at most 64, pass
    the checks of Section 14.3 step 4 with the account's address, `identity_key`, and
