@@ -18,6 +18,20 @@ Template:
 
 ## Open
 
+### The body checks of §9.1 and request authentication
+
+- Section: SPEC.md §9.1, §9.3
+- Found by: server/cf, follow-up 1
+- Question: §9.1 answers a malformed body `400 bad_request` "before the checks of the endpoint
+  (Sections 9.5, 10, and 11)". It does not say whether that is also before §9.3. A signed request
+  with a bad signature and a malformed body gets `400` from server/cf, which parses the body
+  first, and `401 auth_failed` from server/go, which authenticates first on `PUT endorsement`.
+  The same holds for a path address that is not canonical (`400 address_invalid`, §9.2) against a
+  malformed body.
+- Options: body first, before §9.3 (server/cf). §9.3 first, then the body (server/go on some
+  endpoints). Leave it open, since only a broken client sends both.
+- Blocks: nothing. The suite sends no request that fails both.
+
 None yet.
 
 ## Resolved
