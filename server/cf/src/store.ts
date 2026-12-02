@@ -648,11 +648,13 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     const start = this.run(false, () => {
       const row = this.authed(auth);
       const epoch = this.meta('epoch')!;
-      let seq = row.last_seq as number;
+      let seq = 0;
       if (after !== undefined) {
         const m = /^([0-9a-f]{16})\.(0|[1-9][0-9]{0,15})$/.exec(after);
-        if (!m || m[1] !== epoch || Number(m[2]) > seq) fail('bad_request');
-        seq = Number(m[2]);
+        seq = m ? Number(m[2]) : -1;
+        if (!m || m[1] !== epoch || seq > (row.last_seq as number)) {
+          fail('bad_request');
+        }
       }
       return {epoch, seq, rows: this.listOnce(auth.address, f, seq, limit)};
     });
