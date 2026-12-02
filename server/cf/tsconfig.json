@@ -13,5 +13,10 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "vitest.config.ts",
+    "node_modules/@cloudflare/vitest-plugin/types/cloudflare-test.d.ts"
+  ]
 }
