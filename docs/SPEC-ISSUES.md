@@ -46,8 +46,9 @@ None yet.
 - Section: SPEC.md §9.3, §9.2
 - Found by: server/cf, request authentication
 - Resolution: §9.3 checks that every header is present and has its form before check 1, and a
-  failure is `auth_failed`. `Shyake-Time` is decimal digits without a leading zero. The
-  `Shyake-Address` of a registration keeps `address_invalid` (§9.5.3).
+  failure is `auth_failed`. `Shyake-Time` is decimal digits without a leading zero, at most
+  2^53 − 1 as every integer of §9.1. The `Shyake-Address` of a registration keeps `address_invalid`
+  (§9.5.3).
 
 ### A repeated `POST burn` after a relay that worked
 

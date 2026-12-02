@@ -1263,9 +1263,9 @@ before it checks the signature (Section 9.1).
 
 An instance MUST verify the following. When the request needs a proof of work, the instance checks
 that first (Section 13.1). Before check 1, every header of the table is present and has its form:
-`Shyake-Time` is decimal digits without a leading zero, and `Shyake-Signature` decodes to a
-signature. A request that fails this is `auth_failed`, except for the `Shyake-Address` of a
-registration (Section 9.5.3).
+`Shyake-Time` is an integer of Section 9.1 in decimal digits without a leading zero, and
+`Shyake-Signature` decodes to a signature. A request that fails this is `auth_failed`, except for
+the `Shyake-Address` of a registration (Section 9.5.3).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
