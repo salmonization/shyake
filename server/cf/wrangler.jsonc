@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shyake",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": [
+    "webcrypto_modern_algorithms",
+    "global_fetch_strictly_public"
+  ],
+  "workers_dev": true,
+  "observability": {"enabled": false},
+  "durable_objects": {
+    "bindings": [{"name": "SHYAKE_STORE", "class_name": "InstanceStore"}]
+  },
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["InstanceStore"]}],
+  "vars": {
+    "SHYAKE_HOST": "",
+    "SHYAKE_REGISTRATION": "closed",
+    "SHYAKE_FEDERATION": "open",
+    "SHYAKE_POW_BITS": "22",
+    "SHYAKE_MAX_ENVELOPE_SIZE": "262144"
+  }
+}
