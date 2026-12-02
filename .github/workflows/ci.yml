@@ -132,6 +132,93 @@ jobs:
             exit 1
           fi
 
+  cf:
+    name: server/cf
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: server/cf
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/cf/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint (gts, eslint, tsc)
+        run: npm run lint
+
+      - name: Tests in workerd
+        run: npm test
+
+  suite-server-cf:
+    name: suite (server/cf)
+    runs-on: ubuntu-24.04
+    env:
+      CF_SERVER: ${{ github.workspace }}/server/cf/scripts/suite-server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go/go.mod
+          cache-dependency-path: |
+            server/go/go.sum
+            conformance/suite/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/cf/package-lock.json
+
+      - name: Install server/cf
+        working-directory: server/cf
+        run: npm ci
+
+      - name: Build server/go with the race detector, the federation peer
+        working-directory: server/go
+        run: go build -race -o "$RUNNER_TEMP/shyake-server-go" ./cmd/shyake-server
+
+      - name: Run the instance and federation suites
+        working-directory: conformance/suite
+        env:
+          SHYAKE_SUITE_SERVER: ${{ env.CF_SERVER }}
+        run: go test -count=1 -timeout 20m -v ./...
+
+      - name: Federation from server/cf to server/go
+        working-directory: conformance/suite
+        env:
+          SHYAKE_SUITE_SERVER: ${{ env.CF_SERVER }}
+          SHYAKE_SUITE_PEER: ${{ runner.temp }}/shyake-server-go
+          GORACE: log_path=${{ runner.temp }}/race/server
+        run: |
+          mkdir -p "$RUNNER_TEMP/race"
+          go test -count=1 -timeout 20m -v -run TestFederation ./...
+
+      - name: Federation from server/go to server/cf
+        working-directory: conformance/suite
+        env:
+          SHYAKE_SUITE_SERVER: ${{ runner.temp }}/shyake-server-go
+          SHYAKE_SUITE_PEER: ${{ env.CF_SERVER }}
+          GORACE: log_path=${{ runner.temp }}/race/server
+        run: |
+          mkdir -p "$RUNNER_TEMP/race"
+          go test -count=1 -timeout 20m -v -run TestFederation ./...
+
+      - name: Check server/go for data races
+        if: always()
+        run: |
+          if ls "$RUNNER_TEMP"/race/server.* > /dev/null 2>&1; then
+            cat "$RUNNER_TEMP"/race/server.*
+            exit 1
+          fi
+
   commits:
     name: commit messages
     if: github.ref_type == 'branch' || github.event_name == 'pull_request'

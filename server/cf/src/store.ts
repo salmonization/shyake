@@ -1,0 +1,1368 @@
+import {DurableObject} from 'cloudflare:workers';
+import {hostOf, isAddress, isHost} from './address';
+import {equal, toHex} from './bytes';
+import {Config, ConfigEnv, loadConfig} from './config';
+import {fingerprint, sha256} from './crypto';
+import {ApiError, Result, fail} from './errors';
+import {
+  DecodedRecord,
+  ExportParser,
+  encodeHeader,
+  encodeRecord,
+} from './exportfmt';
+import {StoredIdentity} from './identity';
+import {
+  decodeEnvelope,
+  verifyEndorsement,
+  verifyEnvelope,
+  verifyReplacement,
+} from './objects';
+import {KeyKind} from './protocol';
+
+/** The key that verified a signed request, for the object to check again. */
+export interface Auth {
+  address: string;
+  kind: KeyKind;
+  key: Uint8Array;
+}
+
+/** An envelope the Worker has decoded and checked. */
+export interface Mail {
+  mailId: Uint8Array;
+  envelope: Uint8Array;
+  sender: string;
+  recipient: string;
+  createdAt: number;
+}
+
+export type Lookup =
+  | {state: 'active'; identityKey: Uint8Array; recoveryKey: Uint8Array}
+  | {state: 'destroyed' | 'none'};
+
+export interface Entry {
+  mail_id: string;
+  sender: string;
+  recipient: string;
+  created_at: number;
+  received_at: number;
+  size: number;
+}
+
+export type Folder = 'inbox' | 'sent';
+
+const INBOX = 1;
+const SENT = 2;
+const BURN_RELAY_DAYS = 7;
+const WINDOW = 300;
+
+type Row = Record<string, SqlStorageValue>;
+
+function blob(b: Uint8Array): ArrayBuffer {
+  return b.slice().buffer;
+}
+
+function bytes(v: SqlStorageValue): Uint8Array {
+  return new Uint8Array(v as ArrayBuffer);
+}
+
+function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function safe(v: bigint): number {
+  if (v > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new ImportError('a time above 2^53 - 1');
+  }
+  return Number(v);
+}
+
+class ImportError extends Error {}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (
+  address TEXT PRIMARY KEY,
+  identity_key BLOB NOT NULL,
+  recovery_key BLOB NOT NULL,
+  endorsement BLOB NOT NULL,
+  not_before INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  inbox_bytes INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS statements (
+  address TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  statement BLOB NOT NULL,
+  replaced_key BLOB NOT NULL,
+  PRIMARY KEY (address, idx)
+);
+CREATE TABLE IF NOT EXISTS destroyed (address TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS envelopes (
+  mail_id BLOB PRIMARY KEY,
+  envelope BLOB NOT NULL,
+  sender TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entries (
+  address TEXT NOT NULL,
+  folder INTEGER NOT NULL,
+  seq INTEGER NOT NULL,
+  mail_id BLOB NOT NULL,
+  received_at INTEGER NOT NULL,
+  PRIMARY KEY (address, folder, seq),
+  UNIQUE (address, folder, mail_id)
+);
+CREATE INDEX IF NOT EXISTS entries_mail ON entries (mail_id);
+CREATE TABLE IF NOT EXISTS blocks (
+  address TEXT NOT NULL,
+  target TEXT NOT NULL,
+  PRIMARY KEY (address, target)
+);
+CREATE TABLE IF NOT EXISTS burns (
+  mail_id BLOB PRIMARY KEY,
+  sender TEXT NOT NULL,
+  recipient TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  burned_at INTEGER NOT NULL,
+  relay INTEGER NOT NULL,
+  statement BLOB
+);
+CREATE TABLE IF NOT EXISTS invite_uses (code TEXT PRIMARY KEY, uses INTEGER NOT NULL);
+`;
+
+const DATA_TABLES = [
+  'accounts',
+  'statements',
+  'destroyed',
+  'envelopes',
+  'entries',
+  'blocks',
+  'burns',
+];
+
+/**
+ * All state of one instance (D34). Every method that changes state runs as
+ * one transaction, and repeats the checks its writes depend on.
+ */
+export class InstanceStore extends DurableObject<ConfigEnv> {
+  private readonly sql: SqlStorage;
+  private readonly waiters = new Map<string, Set<() => void>>();
+  private exporting = 0;
+  private importing = false;
+
+  constructor(ctx: DurableObjectState, env: ConfigEnv) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(SCHEMA);
+    ctx.storage.transactionSync(() => {
+      if (this.meta('importing') !== null) this.wipe();
+      if (this.meta('epoch') === null) this.newEpoch();
+    });
+  }
+
+  private get cfg(): Config {
+    return loadConfig(this.env);
+  }
+
+  private rows(query: string, ...args: SqlStorageValue[]): Row[] {
+    return this.sql.exec(query, ...args).toArray();
+  }
+
+  private row(query: string, ...args: SqlStorageValue[]): Row | undefined {
+    return this.rows(query, ...args)[0];
+  }
+
+  private meta(key: string): string | null {
+    const r = this.row('SELECT value FROM meta WHERE key = ?', key);
+    return r ? (r.value as string) : null;
+  }
+
+  private setMeta(key: string, value: string): void {
+    this.sql.exec(
+      'INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+      key,
+      value,
+    );
+  }
+
+  private newEpoch(): void {
+    this.setMeta('epoch', toHex(crypto.getRandomValues(new Uint8Array(8))));
+  }
+
+  private wipe(): void {
+    for (const t of DATA_TABLES) this.sql.exec(`DELETE FROM ${t}`);
+    this.sql.exec("DELETE FROM meta WHERE key = 'importing'");
+  }
+
+  private run<T>(write: boolean, fn: () => T): Result<T> {
+    try {
+      if (this.importing || (write && this.exporting > 0)) {
+        fail('internal_error');
+      }
+      return {ok: this.ctx.storage.transactionSync(fn)};
+    } catch (e) {
+      if (e instanceof ApiError) return {error: e.code};
+      throw e;
+    }
+  }
+
+  private authed(a: Auth): Row {
+    const row = this.row('SELECT * FROM accounts WHERE address = ?', a.address);
+    if (!row) {
+      if (this.isDestroyed(a.address)) fail('account_destroyed');
+      fail('auth_failed');
+    }
+    const key = a.kind === 'identity' ? row.identity_key : row.recovery_key;
+    if (!equal(bytes(key), a.key)) fail('auth_failed');
+    return row;
+  }
+
+  private isDestroyed(address: string): boolean {
+    return !!this.row('SELECT 1 FROM destroyed WHERE address = ?', address);
+  }
+
+  private wake(address: string): void {
+    const set = this.waiters.get(address);
+    if (!set) return;
+    this.waiters.delete(address);
+    for (const resolve of set) resolve();
+  }
+
+  private waitFor(address: string, ms: number): Promise<void> {
+    return new Promise(resolve => {
+      let set = this.waiters.get(address);
+      if (!set) {
+        set = new Set();
+        this.waiters.set(address, set);
+      }
+      const done = () => {
+        clearTimeout(timer);
+        set.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      set.add(done);
+    });
+  }
+
+  lookup(address: string): Result<Lookup> {
+    return this.run(false, (): Lookup => {
+      const row = this.row(
+        'SELECT identity_key, recovery_key FROM accounts WHERE address = ?',
+        address,
+      );
+      if (row) {
+        return {
+          state: 'active',
+          identityKey: bytes(row.identity_key),
+          recoveryKey: bytes(row.recovery_key),
+        };
+      }
+      return {state: this.isDestroyed(address) ? 'destroyed' : 'none'};
+    });
+  }
+
+  identity(address: string): Result<StoredIdentity> {
+    return this.run(false, () => {
+      const row = this.row('SELECT * FROM accounts WHERE address = ?', address);
+      if (!row) {
+        fail(
+          this.isDestroyed(address) ? 'account_destroyed' : 'account_not_found',
+        );
+      }
+      return {
+        address,
+        identityKey: bytes(row.identity_key),
+        recoveryKey: bytes(row.recovery_key),
+        endorsement: bytes(row.endorsement),
+        replacements: this.rows(
+          'SELECT statement FROM statements WHERE address = ? ORDER BY idx',
+          address,
+        ).map(r => bytes(r.statement)),
+      };
+    });
+  }
+
+  /** SPEC.md §9.5.3 checks 6 to 9, and the new account. */
+  register(r: {
+    address: string;
+    identityKey: Uint8Array;
+    recoveryKey: Uint8Array;
+    endorsement: Uint8Array;
+    notBefore: number;
+    invite: string | undefined;
+  }): Result<null> {
+    return this.run(true, () => {
+      const cfg = this.cfg;
+      const row = this.row(
+        'SELECT identity_key, recovery_key FROM accounts WHERE address = ?',
+        r.address,
+      );
+      if (
+        row &&
+        equal(bytes(row.identity_key), r.identityKey) &&
+        equal(bytes(row.recovery_key), r.recoveryKey)
+      ) {
+        return null;
+      }
+      if (cfg.registration === 'closed') fail('registration_closed');
+      const local = r.address.slice(0, r.address.indexOf('@'));
+      if (row || this.isDestroyed(r.address) || cfg.reservedLocals.has(local)) {
+        fail('address_taken');
+      }
+      if (cfg.registration === 'invite') {
+        if (r.invite === undefined) fail('invite_required');
+        const invite = cfg.invites.get(r.invite);
+        const used = this.row(
+          'SELECT uses FROM invite_uses WHERE code = ?',
+          r.invite,
+        );
+        const uses = used ? (used.uses as number) : 0;
+        if (
+          !invite ||
+          (invite.expiresAt > 0 && now() >= invite.expiresAt) ||
+          uses >= invite.maxUses
+        ) {
+          fail('invite_invalid');
+        }
+        this.sql.exec(
+          'INSERT OR REPLACE INTO invite_uses (code, uses) VALUES (?, ?)',
+          r.invite,
+          uses + 1,
+        );
+      }
+      this.sql.exec(
+        `INSERT INTO accounts (address, identity_key, recovery_key, endorsement,
+           not_before) VALUES (?, ?, ?, ?, ?)`,
+        r.address,
+        blob(r.identityKey),
+        blob(r.recoveryKey),
+        blob(r.endorsement),
+        r.notBefore,
+      );
+      return null;
+    });
+  }
+
+  /** SPEC.md §7.2: replace only with a greater `not_before`. */
+  putEndorsement(
+    auth: Auth,
+    endorsement: Uint8Array,
+    notBefore: number,
+  ): Result<null> {
+    return this.run(true, () => {
+      const row = this.authed(auth);
+      if (notBefore > (row.not_before as number)) {
+        this.sql.exec(
+          'UPDATE accounts SET endorsement = ?, not_before = ? WHERE address = ?',
+          blob(endorsement),
+          notBefore,
+          auth.address,
+        );
+      }
+      return null;
+    });
+  }
+
+  /** SPEC.md §9.5.5, after the Worker verified the statement. */
+  replace(
+    auth: Auth,
+    r: {
+      oldIdentityKey: Uint8Array;
+      statement: Uint8Array;
+      newIdentityKey: Uint8Array;
+      newRecoveryKey: Uint8Array;
+      endorsement: Uint8Array;
+      notBefore: number;
+    },
+  ): Result<null> {
+    return this.run(true, () => {
+      const row = this.authed(auth);
+      if (!equal(bytes(row.identity_key), r.oldIdentityKey)) {
+        fail('malformed_object');
+      }
+      const previous = this.rows(
+        'SELECT replaced_key FROM statements WHERE address = ? ORDER BY idx',
+        auth.address,
+      ).map(x => bytes(x.replaced_key));
+      if (previous.length >= 64) fail('bad_request');
+      previous.push(r.oldIdentityKey);
+      if (previous.some(k => equal(k, r.newIdentityKey))) {
+        fail('malformed_object');
+      }
+      this.sql.exec(
+        `INSERT INTO statements (address, idx, statement, replaced_key)
+         VALUES (?, ?, ?, ?)`,
+        auth.address,
+        previous.length - 1,
+        blob(r.statement),
+        blob(r.oldIdentityKey),
+      );
+      this.sql.exec(
+        `UPDATE accounts SET identity_key = ?, recovery_key = ?, endorsement = ?,
+           not_before = ? WHERE address = ?`,
+        blob(r.newIdentityKey),
+        blob(r.newRecoveryKey),
+        blob(r.endorsement),
+        r.notBefore,
+        auth.address,
+      );
+      return null;
+    });
+  }
+
+  /** SPEC.md §7.6. */
+  destroy(auth: Auth): Result<null> {
+    const result = this.run(true, () => {
+      this.authed(auth);
+      const a = auth.address;
+      const ids = this.rows(
+        'SELECT DISTINCT mail_id FROM entries WHERE address = ?',
+        a,
+      );
+      this.sql.exec('DELETE FROM entries WHERE address = ?', a);
+      for (const r of ids) this.dropIfUnreferenced(r.mail_id);
+      this.sql.exec('DELETE FROM statements WHERE address = ?', a);
+      this.sql.exec('DELETE FROM blocks WHERE address = ?', a);
+      this.sql.exec('DELETE FROM accounts WHERE address = ?', a);
+      this.sql.exec('INSERT INTO destroyed (address) VALUES (?)', a);
+      return null;
+    });
+    this.wake(auth.address);
+    return result;
+  }
+
+  private dropIfUnreferenced(mailId: SqlStorageValue): void {
+    this.sql.exec(
+      `DELETE FROM envelopes WHERE mail_id = ?
+         AND NOT EXISTS (SELECT 1 FROM entries WHERE mail_id = ?)`,
+      mailId,
+      mailId,
+    );
+  }
+
+  blocks(auth: Auth): Result<string[]> {
+    return this.run(false, () => {
+      this.authed(auth);
+      return this.rows(
+        'SELECT target FROM blocks WHERE address = ? ORDER BY target',
+        auth.address,
+      ).map(r => r.target as string);
+    });
+  }
+
+  setBlock(auth: Auth, target: string, blocked: boolean): Result<null> {
+    return this.run(true, () => {
+      this.authed(auth);
+      this.sql.exec(
+        blocked
+          ? 'INSERT OR IGNORE INTO blocks (address, target) VALUES (?, ?)'
+          : 'DELETE FROM blocks WHERE address = ? AND target = ?',
+        auth.address,
+        target,
+      );
+      return null;
+    });
+  }
+
+  private isBlocked(recipient: string, sender: string): boolean {
+    return !!this.row(
+      'SELECT 1 FROM blocks WHERE address = ? AND target IN (?, ?)',
+      recipient,
+      sender,
+      hostOf(sender),
+    );
+  }
+
+  private isBurned(mailId: Uint8Array): boolean {
+    return !!this.row('SELECT 1 FROM burns WHERE mail_id = ?', blob(mailId));
+  }
+
+  private holds(mailId: Uint8Array): boolean {
+    return !!this.row(
+      'SELECT 1 FROM envelopes WHERE mail_id = ?',
+      blob(mailId),
+    );
+  }
+
+  private recipientRow(address: string): Row {
+    const row = this.row('SELECT * FROM accounts WHERE address = ?', address);
+    if (!row) {
+      fail(
+        this.isDestroyed(address) ? 'account_destroyed' : 'account_not_found',
+      );
+    }
+    return row;
+  }
+
+  private nextSeq(address: string): number {
+    const r = this.row(
+      'UPDATE accounts SET last_seq = last_seq + 1 WHERE address = ? RETURNING last_seq',
+      address,
+    );
+    return r!.last_seq as number;
+  }
+
+  private store(m: Mail, folders: [string, number][]): void {
+    const t = now();
+    if (!this.holds(m.mailId)) {
+      this.sql.exec(
+        `INSERT INTO envelopes (mail_id, envelope, sender, recipient, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        blob(m.mailId),
+        blob(m.envelope),
+        m.sender,
+        m.recipient,
+        m.createdAt,
+      );
+    }
+    const seqs = new Map<string, number>();
+    for (const [address, folder] of folders) {
+      let seq = seqs.get(address);
+      if (seq === undefined) {
+        seq = this.nextSeq(address);
+        seqs.set(address, seq);
+      }
+      this.sql.exec(
+        `INSERT INTO entries (address, folder, seq, mail_id, received_at)
+         VALUES (?, ?, ?, ?, ?)`,
+        address,
+        folder,
+        seq,
+        blob(m.mailId),
+        t,
+      );
+      if (folder === INBOX) {
+        this.sql.exec(
+          'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
+          m.envelope.length,
+          address,
+        );
+      }
+    }
+  }
+
+  private checkSpace(recipient: Row, size: number): void {
+    if ((recipient.inbox_bytes as number) + size > this.cfg.maxMailboxBytes) {
+      fail('mailbox_full');
+    }
+  }
+
+  /**
+   * The envelope signature, checked here rather than in the Worker: for a
+   * large envelope it is most of the CPU time of a request, and the Worker
+   * has 10 ms of it on the Free plan.
+   */
+  private async signed(m: Mail, key: Uint8Array): Promise<boolean> {
+    return verifyEnvelope(decodeEnvelope(m.envelope), key);
+  }
+
+  /** SPEC.md §10.1 steps 7 and 8, and the check for a mail already held. */
+  async submission(auth: Auth, m: Mail): Promise<Result<{held: boolean}>> {
+    if (!(await this.signed(m, auth.key))) return {error: 'malformed_object'};
+    return this.run(false, () => {
+      this.authed(auth);
+      if (this.isBurned(m.mailId)) fail('burned');
+      return {held: this.holds(m.mailId)};
+    });
+  }
+
+  /** SPEC.md §10.1 steps 7 and 8, and §10.2. */
+  async deliverLocal(auth: Auth, m: Mail): Promise<Result<{held: boolean}>> {
+    if (!(await this.signed(m, auth.key))) return {error: 'malformed_object'};
+    const result = this.run(true, () => {
+      this.authed(auth);
+      if (this.isBurned(m.mailId)) fail('burned');
+      if (this.holds(m.mailId)) return {held: true};
+      const recipient = this.recipientRow(m.recipient);
+      if (this.isBlocked(m.recipient, m.sender)) fail('blocked');
+      this.checkSpace(recipient, m.envelope.length);
+      this.store(m, [
+        [m.sender, SENT],
+        [m.recipient, INBOX],
+      ]);
+      return {held: false};
+    });
+    if ('ok' in result && !result.ok.held) {
+      this.wake(m.sender);
+      this.wake(m.recipient);
+    }
+    return result;
+  }
+
+  /** SPEC.md §10.3 step 3. */
+  storeSent(auth: Auth, m: Mail): Result<null> {
+    const result = this.run(true, () => {
+      this.authed(auth);
+      if (this.isBurned(m.mailId)) fail('burned');
+      if (!this.holds(m.mailId)) this.store(m, [[m.sender, SENT]]);
+      return null;
+    });
+    this.wake(m.sender);
+    return result;
+  }
+
+  /** The stored checks of SPEC.md §10.4, in order: steps 4, 6, and 7. */
+  relayChecks(
+    recipient: string,
+    sender: string,
+    mailId: Uint8Array,
+  ): Result<{burned: boolean; blocked: boolean}> {
+    return this.run(false, () => {
+      this.recipientRow(recipient);
+      return {
+        burned: this.isBurned(mailId),
+        blocked: this.isBlocked(recipient, sender),
+      };
+    });
+  }
+
+  /** SPEC.md §10.4 step 8 with the sender's key, and the new entry. */
+  async storeInbox(m: Mail, senderKey: Uint8Array): Promise<Result<null>> {
+    if (!(await this.signed(m, senderKey))) return {error: 'malformed_object'};
+    const result = this.run(true, () => {
+      const recipient = this.recipientRow(m.recipient);
+      if (this.isBurned(m.mailId)) fail('burned');
+      if (this.isBlocked(m.recipient, m.sender)) fail('blocked');
+      if (this.holds(m.mailId)) return null;
+      this.checkSpace(recipient, m.envelope.length);
+      this.store(m, [[m.recipient, INBOX]]);
+      return null;
+    });
+    this.wake(m.recipient);
+    return result;
+  }
+
+  private listOnce(
+    address: string,
+    folder: number,
+    after: number,
+    limit: number,
+  ): Row[] {
+    return this.rows(
+      `SELECT e.seq, e.mail_id, e.received_at, v.sender, v.recipient,
+         v.created_at, length(v.envelope) AS size
+       FROM entries e JOIN envelopes v ON v.mail_id = e.mail_id
+       WHERE e.address = ? AND e.folder = ? AND e.seq > ?
+       ORDER BY e.seq LIMIT ?`,
+      address,
+      folder,
+      after,
+      limit,
+    );
+  }
+
+  /** SPEC.md §9.5.8, holding the request while the list is empty. */
+  async listMail(
+    auth: Auth,
+    folder: Folder,
+    after: string | undefined,
+    limit: number,
+    wait: number,
+  ): Promise<Result<{entries: Entry[]; cursor: string}>> {
+    const f = folder === 'inbox' ? INBOX : SENT;
+    const start = this.run(false, () => {
+      const row = this.authed(auth);
+      const epoch = this.meta('epoch')!;
+      let seq = 0;
+      if (after !== undefined) {
+        const m = /^([0-9a-f]{16})\.(0|[1-9][0-9]{0,15})$/.exec(after);
+        seq = m ? Number(m[2]) : -1;
+        if (!m || m[1] !== epoch || seq > (row.last_seq as number)) {
+          fail('bad_request');
+        }
+      }
+      return {epoch, seq, rows: this.listOnce(auth.address, f, seq, limit)};
+    });
+    if ('error' in start) return start;
+    const {epoch, seq} = start.ok;
+    let rows = start.ok.rows;
+    const deadline = Date.now() + wait * 1000;
+    while (rows.length === 0 && Date.now() < deadline) {
+      await this.waitFor(auth.address, deadline - Date.now());
+      const again = this.run(false, () => {
+        this.authed(auth);
+        return this.listOnce(auth.address, f, seq, limit);
+      });
+      if ('error' in again) return again;
+      rows = again.ok;
+    }
+    const last = rows.length ? (rows[rows.length - 1].seq as number) : seq;
+    const cursor =
+      rows.length === 0 && after !== undefined ? after : `${epoch}.${last}`;
+    return {
+      ok: {
+        cursor,
+        entries: rows.map(r => ({
+          mail_id: toHex(bytes(r.mail_id)),
+          sender: r.sender as string,
+          recipient: r.recipient as string,
+          created_at: r.created_at as number,
+          received_at: r.received_at as number,
+          size: r.size as number,
+        })),
+      },
+    };
+  }
+
+  /** SPEC.md §9.5.9. */
+  getMail(
+    auth: Auth,
+    mailId: Uint8Array,
+  ): Result<{envelope: Uint8Array; folders: Folder[]; receivedAt: number}> {
+    return this.run(false, () => {
+      this.authed(auth);
+      const rows = this.rows(
+        `SELECT folder, received_at FROM entries
+         WHERE address = ? AND mail_id = ? ORDER BY folder`,
+        auth.address,
+        blob(mailId),
+      );
+      if (rows.length === 0) fail('mail_not_found');
+      const env = this.row(
+        'SELECT envelope FROM envelopes WHERE mail_id = ?',
+        blob(mailId),
+      );
+      return {
+        envelope: bytes(env!.envelope),
+        folders: rows.map(r => (r.folder === INBOX ? 'inbox' : 'sent')),
+        receivedAt: rows[0].received_at as number,
+      };
+    });
+  }
+
+  private dropExpiredBurns(t: number): void {
+    this.sql.exec(
+      `DELETE FROM burns WHERE created_at + ? < ?
+         AND (relay != 1 OR burned_at + ? < ?)`,
+      WINDOW,
+      t,
+      BURN_RELAY_DAYS * 86400,
+      t,
+    );
+  }
+
+  private deleteMail(mailId: Uint8Array): void {
+    const id = blob(mailId);
+    const env = this.row(
+      'SELECT length(envelope) AS size FROM envelopes WHERE mail_id = ?',
+      id,
+    );
+    for (const r of this.rows(
+      'SELECT address FROM entries WHERE mail_id = ? AND folder = ?',
+      id,
+      INBOX,
+    )) {
+      this.sql.exec(
+        'UPDATE accounts SET inbox_bytes = inbox_bytes - ? WHERE address = ?',
+        env!.size,
+        r.address,
+      );
+    }
+    this.sql.exec('DELETE FROM entries WHERE mail_id = ?', id);
+    this.sql.exec('DELETE FROM envelopes WHERE mail_id = ?', id);
+  }
+
+  /**
+   * SPEC.md §11.1 steps 4 and 5. Answers the host to relay the statement to,
+   * or null when the other party is local.
+   */
+  burn(
+    auth: Auth,
+    statement: Uint8Array,
+    mailId: Uint8Array,
+  ): Result<{relayTo: string | null}> {
+    return this.run(true, () => {
+      this.authed(auth);
+      const t = now();
+      this.dropExpiredBurns(t);
+      const actor = auth.address;
+      const id = blob(mailId);
+      const held = this.row(
+        'SELECT sender, recipient, created_at FROM envelopes WHERE mail_id = ?',
+        id,
+      );
+      const record = this.row('SELECT * FROM burns WHERE mail_id = ?', id);
+      const parties = held ?? record;
+      if (!parties) fail('mail_not_found');
+      const sender = parties.sender as string;
+      const recipient = parties.recipient as string;
+      if (actor !== sender && actor !== recipient) fail('not_a_party');
+      const other = actor === sender ? recipient : sender;
+      const relayTo = hostOf(other) === this.cfg.host ? null : hostOf(other);
+      if (held) {
+        this.deleteMail(mailId);
+        this.sql.exec(
+          `INSERT INTO burns (mail_id, sender, recipient, created_at, burned_at,
+             relay, statement) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          id,
+          sender,
+          recipient,
+          held.created_at,
+          t,
+          relayTo === null ? 0 : 1,
+          relayTo === null ? null : blob(statement),
+        );
+      } else if (relayTo !== null && record!.relay === 0) {
+        this.sql.exec(
+          'UPDATE burns SET relay = 1, statement = ? WHERE mail_id = ?',
+          blob(statement),
+          id,
+        );
+      }
+      return {relayTo};
+    });
+  }
+
+  burnRelayed(mailId: Uint8Array): Result<null> {
+    return this.run(true, () => {
+      this.sql.exec(
+        'UPDATE burns SET relay = 2 WHERE mail_id = ? AND relay = 1',
+        blob(mailId),
+      );
+      return null;
+    });
+  }
+
+  /** SPEC.md §11.2 step 2: the parties of a held mail, or null. */
+  heldParties(
+    mailId: Uint8Array,
+  ): Result<{sender: string; recipient: string} | null> {
+    return this.run(false, () => {
+      const r = this.row(
+        'SELECT sender, recipient FROM envelopes WHERE mail_id = ?',
+        blob(mailId),
+      );
+      return r
+        ? {sender: r.sender as string, recipient: r.recipient as string}
+        : null;
+    });
+  }
+
+  /** SPEC.md §11.2 step 5. */
+  burnRelayedIn(mailId: Uint8Array, actor: string): Result<null> {
+    return this.run(true, () => {
+      const t = now();
+      this.dropExpiredBurns(t);
+      const id = blob(mailId);
+      const held = this.row(
+        'SELECT sender, recipient, created_at FROM envelopes WHERE mail_id = ?',
+        id,
+      );
+      if (!held) return null;
+      if (actor !== held.sender && actor !== held.recipient) {
+        fail('not_a_party');
+      }
+      this.deleteMail(mailId);
+      this.sql.exec(
+        `INSERT OR REPLACE INTO burns (mail_id, sender, recipient, created_at,
+           burned_at, relay, statement) VALUES (?, ?, ?, ?, ?, 0, NULL)`,
+        id,
+        held.sender,
+        held.recipient,
+        held.created_at,
+        t,
+      );
+      return null;
+    });
+  }
+
+  /**
+   * Streams an Instance Data Export (SPEC.md §16.3). Changes wait with
+   * `internal_error` until the stream ends, so the export is one state.
+   */
+  exportData(): ReadableStream<Uint8Array> {
+    if (this.importing) throw new ApiError('internal_error');
+    this.exporting++;
+    let released = false;
+    const release = () => {
+      if (!released) this.exporting--;
+      released = true;
+    };
+    const chunks = this.exportChunks();
+    return new ReadableStream({
+      pull: async ctrl => {
+        try {
+          const {value, done} = await chunks.next();
+          if (done) {
+            release();
+            ctrl.close();
+          } else {
+            ctrl.enqueue(value);
+          }
+        } catch (e) {
+          release();
+          ctrl.error(e);
+        }
+      },
+      cancel: release,
+    });
+  }
+
+  private *exportRecords(): Generator<Uint8Array> {
+    let key: SqlStorageValue = '';
+    for (;;) {
+      const page = this.rows(
+        'SELECT * FROM accounts WHERE address > ? ORDER BY address LIMIT 16',
+        key,
+      );
+      if (page.length === 0) break;
+      for (const a of page) {
+        const st = this.rows(
+          `SELECT statement, replaced_key FROM statements WHERE address = ?
+           ORDER BY idx`,
+          a.address,
+        );
+        yield encodeRecord({
+          kind: 1,
+          address: a.address as string,
+          identityKey: bytes(a.identity_key),
+          recoveryKey: bytes(a.recovery_key),
+          endorsement: bytes(a.endorsement),
+          statements: st.map(s => bytes(s.statement)),
+          replacedKeys: st.map(s => bytes(s.replaced_key)),
+        });
+        key = a.address;
+      }
+    }
+    key = '';
+    for (;;) {
+      const page = this.rows(
+        'SELECT address FROM destroyed WHERE address > ? ORDER BY address LIMIT 256',
+        key,
+      );
+      if (page.length === 0) break;
+      for (const d of page) {
+        yield encodeRecord({kind: 2, address: d.address as string});
+        key = d.address;
+      }
+    }
+    key = new ArrayBuffer(0);
+    for (;;) {
+      const page = this.rows(
+        'SELECT mail_id, envelope FROM envelopes WHERE mail_id > ? ORDER BY mail_id LIMIT 8',
+        key,
+      );
+      if (page.length === 0) break;
+      for (const e of page) {
+        yield encodeRecord({kind: 3, envelope: bytes(e.envelope)});
+        key = e.mail_id;
+      }
+    }
+    let pos: SqlStorageValue[] = ['', 0, 0];
+    for (;;) {
+      const page = this.rows(
+        `SELECT * FROM entries WHERE (address, folder, seq) > (?, ?, ?)
+         ORDER BY address, folder, seq LIMIT 256`,
+        ...pos,
+      );
+      if (page.length === 0) break;
+      for (const e of page) {
+        yield encodeRecord({
+          kind: 4,
+          address: e.address as string,
+          folder: e.folder as 1 | 2,
+          mailId: bytes(e.mail_id),
+          receivedAt: BigInt(e.received_at as number),
+        });
+        pos = [e.address, e.folder, e.seq];
+      }
+    }
+    pos = ['', ''];
+    for (;;) {
+      const page = this.rows(
+        `SELECT * FROM blocks WHERE (address, target) > (?, ?)
+         ORDER BY address, target LIMIT 256`,
+        ...pos,
+      );
+      if (page.length === 0) break;
+      for (const b of page) {
+        yield encodeRecord({
+          kind: 5,
+          address: b.address as string,
+          target: b.target as string,
+        });
+        pos = [b.address, b.target];
+      }
+    }
+    key = new ArrayBuffer(0);
+    for (;;) {
+      const page = this.rows(
+        'SELECT * FROM burns WHERE mail_id > ? ORDER BY mail_id LIMIT 256',
+        key,
+      );
+      if (page.length === 0) break;
+      for (const b of page) {
+        yield encodeRecord({
+          kind: 6,
+          mailId: bytes(b.mail_id),
+          sender: b.sender as string,
+          recipient: b.recipient as string,
+          createdAt: BigInt(b.created_at as number),
+          burnedAt: BigInt(b.burned_at as number),
+          relay: b.relay as 0 | 1 | 2,
+          statement: b.statement === null ? null : bytes(b.statement),
+        });
+        key = b.mail_id;
+      }
+    }
+  }
+
+  private async *exportChunks(): AsyncGenerator<Uint8Array> {
+    const digest = new crypto.DigestStream('SHA-256');
+    const hash = digest.getWriter();
+    const header = encodeHeader(this.cfg.host, BigInt(now()));
+    await hash.write(header);
+    yield header;
+    let count = 0n;
+    let parts: Uint8Array[] = [];
+    let size = 0;
+    for (const rec of this.exportRecords()) {
+      count++;
+      await hash.write(rec);
+      parts.push(rec);
+      size += rec.length;
+      if (size >= 1 << 18) {
+        yield concatParts(parts);
+        parts = [];
+        size = 0;
+      }
+    }
+    await hash.close();
+    parts.push(
+      encodeRecord({
+        kind: 7,
+        records: count,
+        hash: new Uint8Array(await digest.digest),
+      }),
+    );
+    yield concatParts(parts);
+  }
+
+  /**
+   * Imports an Instance Data Export into empty storage (SPEC.md §16.3). On
+   * any failure the storage is empty again.
+   */
+  async importData(
+    stream: ReadableStream<Uint8Array>,
+  ): Promise<{ok: number} | {rejected: string}> {
+    if (this.importing || this.exporting > 0) {
+      return {rejected: 'another export or import is running'};
+    }
+    const empty = DATA_TABLES.every(
+      t => !this.row(`SELECT 1 FROM ${t} LIMIT 1`),
+    );
+    if (!empty) return {rejected: 'the instance is not empty'};
+    this.importing = true;
+    this.setMeta('importing', '1');
+    try {
+      const n = await this.importRecords(stream);
+      this.ctx.storage.transactionSync(() => {
+        this.newEpoch();
+        this.sql.exec("DELETE FROM meta WHERE key = 'importing'");
+      });
+      return {ok: n};
+    } catch (e) {
+      this.ctx.storage.transactionSync(() => this.wipe());
+      if (e instanceof ImportError) return {rejected: e.message};
+      return {rejected: `the export does not decode (${String(e)})`};
+    } finally {
+      this.importing = false;
+    }
+  }
+
+  private async importRecords(stream: ReadableStream<Uint8Array>) {
+    const reader = stream.getReader();
+    const parser = new ExportParser();
+    const digest = new crypto.DigestStream('SHA-256');
+    const hash = digest.getWriter();
+    let header = false;
+    let lastKind = 0;
+    let count = 0n;
+    let end = false;
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (value) parser.push(value);
+      if (!header) {
+        const h = parser.header();
+        if (h !== null) {
+          if (h.host !== this.cfg.host) {
+            throw new ImportError('the export is for another host');
+          }
+          await hash.write(h.raw);
+          header = true;
+        }
+      }
+      for (
+        let next = header ? parser.next() : null;
+        next;
+        next = parser.next()
+      ) {
+        const {record, raw} = next;
+        if (end) throw new ImportError('bytes after the end record');
+        if (record.kind < lastKind)
+          throw new ImportError('records out of order');
+        lastKind = record.kind;
+        if (record.kind === 7) {
+          await hash.close();
+          const h = new Uint8Array(await digest.digest);
+          if (record.records !== count || !equal(record.hash, h)) {
+            throw new ImportError('the end record does not match');
+          }
+          end = true;
+          continue;
+        }
+        await hash.write(raw);
+        count++;
+        await this.importRecord(record);
+      }
+      if (done) break;
+    }
+    if (!end || parser.pending > 0)
+      throw new ImportError('the export is cut short');
+    const orphan = this.row(
+      `SELECT 1 FROM envelopes v
+       WHERE NOT EXISTS (SELECT 1 FROM entries e WHERE e.mail_id = v.mail_id)`,
+    );
+    if (orphan) throw new ImportError('an envelope without an entry');
+    return Number(count);
+  }
+
+  private local(address: string): void {
+    if (hostOf(address) !== this.cfg.host) {
+      throw new ImportError('an address of another host');
+    }
+  }
+
+  private known(address: string): boolean {
+    return !!this.row('SELECT 1 FROM accounts WHERE address = ?', address);
+  }
+
+  private async importRecord(rec: DecodedRecord): Promise<void> {
+    switch (rec.kind) {
+      case 1:
+        this.local(rec.address);
+        if (this.known(rec.address) || this.isDestroyed(rec.address)) {
+          throw new ImportError('an address appears twice');
+        }
+        if (!(await verifyEndorsement(rec.endorsementObj, rec.identityKey))) {
+          throw new ImportError('an endorsement does not verify');
+        }
+        await checkChain(rec);
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec(
+            `INSERT INTO accounts (address, identity_key, recovery_key,
+               endorsement, not_before) VALUES (?, ?, ?, ?, ?)`,
+            rec.address,
+            blob(rec.identityKey),
+            blob(rec.recoveryKey),
+            blob(rec.endorsement),
+            safe(rec.endorsementObj.notBefore),
+          );
+          rec.statements.forEach((s, i) =>
+            this.sql.exec(
+              `INSERT INTO statements (address, idx, statement, replaced_key)
+               VALUES (?, ?, ?, ?)`,
+              rec.address,
+              i,
+              blob(s),
+              blob(rec.replacedKeys[i]),
+            ),
+          );
+        });
+        return;
+      case 2:
+        this.local(rec.address);
+        if (this.known(rec.address) || this.isDestroyed(rec.address)) {
+          throw new ImportError('an address appears twice');
+        }
+        this.sql.exec(
+          'INSERT INTO destroyed (address) VALUES (?)',
+          rec.address,
+        );
+        return;
+      case 3: {
+        const mailId = await sha256(rec.envelope);
+        if (this.holds(mailId))
+          throw new ImportError('an envelope appears twice');
+        const e = rec.envelopeObj;
+        this.store(
+          {
+            mailId,
+            envelope: rec.envelope,
+            sender: e.sender,
+            recipient: e.recipient,
+            createdAt: safe(e.createdAt),
+          },
+          [],
+        );
+        return;
+      }
+      case 4:
+        this.importEntry(rec);
+        return;
+      case 5:
+        this.local(rec.address);
+        if (!this.known(rec.address)) {
+          throw new ImportError('a block of an unknown account');
+        }
+        if (!isAddress(rec.target) && !isHost(rec.target)) {
+          throw new ImportError('a block target is not canonical');
+        }
+        if (
+          this.row(
+            'SELECT 1 FROM blocks WHERE address = ? AND target = ?',
+            rec.address,
+            rec.target,
+          )
+        ) {
+          throw new ImportError('a block appears twice');
+        }
+        this.sql.exec(
+          'INSERT INTO blocks (address, target) VALUES (?, ?)',
+          rec.address,
+          rec.target,
+        );
+        return;
+      case 6: {
+        const host = this.cfg.host;
+        if (hostOf(rec.sender) !== host && hostOf(rec.recipient) !== host) {
+          throw new ImportError('a burn record of two other hosts');
+        }
+        if (this.isBurned(rec.mailId) || this.holds(rec.mailId)) {
+          throw new ImportError('a burn record repeats a Mail ID');
+        }
+        const s = rec.statementObj;
+        if ((s === null) !== (rec.relay === 0)) {
+          throw new ImportError('a burn record statement does not match relay');
+        }
+        if (
+          s &&
+          (!equal(s.mailId, rec.mailId) ||
+            (s.actor !== rec.sender && s.actor !== rec.recipient))
+        ) {
+          throw new ImportError('a burn statement does not match its record');
+        }
+        this.sql.exec(
+          `INSERT INTO burns (mail_id, sender, recipient, created_at, burned_at,
+             relay, statement) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          blob(rec.mailId),
+          rec.sender,
+          rec.recipient,
+          safe(rec.createdAt),
+          safe(rec.burnedAt),
+          rec.relay,
+          rec.statement === null ? null : blob(rec.statement),
+        );
+        return;
+      }
+    }
+  }
+
+  private importEntry(rec: Extract<DecodedRecord, {kind: 4}>): void {
+    this.local(rec.address);
+    if (!this.known(rec.address)) {
+      throw new ImportError('an entry of an unknown account');
+    }
+    const env = this.row(
+      'SELECT sender, recipient, length(envelope) AS size FROM envelopes WHERE mail_id = ?',
+      blob(rec.mailId),
+    );
+    if (!env) throw new ImportError('an entry before its envelope');
+    const party = rec.folder === INBOX ? env.recipient : env.sender;
+    if (party !== rec.address) {
+      throw new ImportError('an entry in a folder of another party');
+    }
+    const receivedAt = safe(rec.receivedAt);
+    const same = this.rows(
+      'SELECT folder, received_at FROM entries WHERE address = ? AND mail_id = ?',
+      rec.address,
+      blob(rec.mailId),
+    );
+    for (const s of same) {
+      if (s.folder === rec.folder)
+        throw new ImportError('an entry appears twice');
+      if (s.received_at !== receivedAt) {
+        throw new ImportError('a mail to oneself with two received_at');
+      }
+    }
+    this.sql.exec(
+      `INSERT INTO entries (address, folder, seq, mail_id, received_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      rec.address,
+      rec.folder,
+      this.nextSeq(rec.address),
+      blob(rec.mailId),
+      receivedAt,
+    );
+    if (rec.folder === INBOX) {
+      this.sql.exec(
+        'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
+        env.size,
+        rec.address,
+      );
+    }
+  }
+}
+
+function concatParts(parts: Uint8Array[]): Uint8Array {
+  if (parts.length === 1) return parts[0];
+  let n = 0;
+  for (const p of parts) n += p.length;
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}
+
+/** SPEC.md §16.3 check 3: the statements and replaced keys of an account. */
+export async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
+  const st = rec.statementObjs;
+  const bad = (what: string) => new ImportError(`an account ${what}`);
+  if (st.length > 64) throw bad('has more than 64 statements');
+  if (rec.replacedKeys.length !== st.length) {
+    throw bad('has one replaced key per statement');
+  }
+  const fps = new Set<string>();
+  const keys = new Set<string>([toHex(rec.identityKey)]);
+  for (const k of rec.replacedKeys) keys.add(toHex(k));
+  if (keys.size !== rec.replacedKeys.length + 1) {
+    throw bad('repeats an identity key');
+  }
+  const newKeys = new Set<string>();
+  for (let i = 0; i < st.length; i++) {
+    const s = st[i];
+    if (s.address !== rec.address)
+      throw bad('has a statement of another address');
+    if (i === 0) fps.add(toHex(s.oldFingerprint));
+    else {
+      const prev = st[i - 1];
+      const fp = await fingerprint(prev.newIdentityKey, prev.newRecoveryKey);
+      if (!equal(s.oldFingerprint, fp)) throw bad('has a broken chain');
+      if (!(await verifyReplacement(s, prev.newRecoveryKey))) {
+        throw bad('has a statement that does not verify');
+      }
+      if (!equal(rec.replacedKeys[i], prev.newIdentityKey)) {
+        throw bad('has a replaced key that is not in its chain');
+      }
+    }
+    fps.add(toHex(await fingerprint(s.newIdentityKey, s.newRecoveryKey)));
+    newKeys.add(toHex(s.newIdentityKey));
+  }
+  if (fps.size !== st.length + (st.length > 0 ? 1 : 0)) {
+    throw bad('repeats a fingerprint');
+  }
+  if (newKeys.size !== st.length) throw bad('repeats a new identity key');
+  const last = st[st.length - 1];
+  if (
+    last &&
+    (!equal(last.newIdentityKey, rec.identityKey) ||
+      !equal(last.newRecoveryKey, rec.recoveryKey))
+  ) {
+    throw bad('chain does not end at its identity');
+  }
+}
