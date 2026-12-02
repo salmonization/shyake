@@ -11,6 +11,17 @@ import (
 var (
 	zeroSignature = shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize))
 	zeroPow       = shyake.EncodeBase64(make([]byte, shyake.PowNonceSize))
+
+	// SPEC.md §4.1.1: IPv4 hosts outside 10/8, 127/8, 172.16/12, 192.168/16,
+	// or with leading zeros in any octet, are invalid.
+	invalidIPv4Hosts = []struct {
+		name string
+		host string
+	}{
+		{"public_ipv4", "203.0.113.5"},
+		{"link_local_ipv4", "169.254.169.254"},
+		{"leading_zero_ipv4", "010.0.0.1"},
+	}
 )
 
 type instanceEnv struct {

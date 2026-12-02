@@ -119,6 +119,25 @@ func testInstanceSubmissionOrder(t *testing.T, env *instanceEnv) {
 		}
 		c.SubmitEnvelope(t, sender, badPadEnv, c.PowBits).
 			AssertError(t, http.StatusBadRequest, "malformed_object")
+
+		// SPEC.md §4.1.1, §6.2, §10.1 step 4: an envelope whose recipient host
+		// is an invalid IPv4 address MUST be rejected with 400 malformed_object.
+		t.Run("InvalidIPv4Recipient", func(t *testing.T) {
+			for _, tc := range invalidIPv4Hosts {
+				t.Run(tc.name, func(t *testing.T) {
+					rawEnv, err := CraftEnvelopeRawRecipient(
+						sender.Identity, sender.Address, "salmon@"+tc.host,
+						NowUnix(), DummyKeySlot(), DummyKeySlot(),
+						CraftValidPaddedSealedContent(1024),
+					)
+					if err != nil {
+						t.Fatalf("CraftEnvelopeRawRecipient: %v", err)
+					}
+					r := c.SubmitEnvelope(t, sender, rawEnv, c.PowBits)
+					r.AssertError(t, http.StatusBadRequest, "malformed_object")
+				})
+			}
+		})
 	})
 
 	// SPEC.md §10.1 step 5: envelope sender != authenticated account -> 400 malformed_object.
@@ -662,4 +681,32 @@ func testInstanceBlocks(t *testing.T, env *instanceEnv) {
 		t.Fatalf("PUT bad block target: %v", err)
 	}
 	respBad.AssertError(t, http.StatusBadRequest, "address_invalid")
+
+	// SPEC.md §4.1.1, §9.5.10: invalid IPv4 host, whether bare or in an
+	// address, MUST answer 400 address_invalid.
+	t.Run("InvalidIPv4Host", func(t *testing.T) {
+		for _, tc := range invalidIPv4Hosts {
+			t.Run(tc.name+"/host", func(t *testing.T) {
+				respIP, err := c.DoSigned(
+					context.Background(), http.MethodPut,
+					"blocks/"+tc.host, acct, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("PUT blocks/%s: %v", tc.host, err)
+				}
+				respIP.AssertError(t, http.StatusBadRequest, "address_invalid")
+			})
+			t.Run(tc.name+"/address", func(t *testing.T) {
+				target := "blocks/salmon@" + tc.host
+				respIP, err := c.DoSigned(
+					context.Background(), http.MethodPut,
+					target, acct, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("PUT %s: %v", target, err)
+				}
+				respIP.AssertError(t, http.StatusBadRequest, "address_invalid")
+			})
+		}
+	})
 }
