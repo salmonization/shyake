@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shyake-server-cf",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-04-01",
+  "compatibility_flags": ["webcrypto_modern_algorithms"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "INSTANCE",
+        "class_name": "ShyakeInstance"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["ShyakeInstance"]
+    }
+  ],
+  "vars": {
+    "SHYAKE_HOST": "localhost:8787",
+    "SHYAKE_REGISTRATION": "open",
+    "SHYAKE_FEDERATION": "open",
+    "SHYAKE_POW_BITS": "22",
+    "SHYAKE_MAX_ENVELOPE_SIZE": "262144"
+  }
+}
