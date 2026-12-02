@@ -55,20 +55,21 @@ export function toBase64url(b: Uint8Array): string {
   return b.toBase64({alphabet: 'base64url', omitPadding: true});
 }
 
-const b64Last2 = /[AQgw]$/;
-const b64Last3 = /[AEIMQUYcgkosw048]$/;
-
-/** SPEC.md §6.2: base64url without padding, and zero unused bits. */
+/**
+ * SPEC.md §6.2: base64url without padding, and zero unused bits. A text is
+ * accepted only when it is the one text of the bytes it decodes to.
+ */
 export function fromBase64url(s: string): Uint8Array | null {
-  if (!/^[A-Za-z0-9_-]*$/.test(s)) return null;
-  const rem = s.length % 4;
-  if (rem === 1) return null;
-  if (rem === 2 && !b64Last2.test(s)) return null;
-  if (rem === 3 && !b64Last3.test(s)) return null;
-  return Uint8Array.fromBase64(s, {
-    alphabet: 'base64url',
-    lastChunkHandling: 'loose',
-  });
+  let b: Uint8Array;
+  try {
+    b = Uint8Array.fromBase64(s, {
+      alphabet: 'base64url',
+      lastChunkHandling: 'loose',
+    });
+  } catch {
+    return null;
+  }
+  return toBase64url(b) === s ? b : null;
 }
 
 const MAX_U64 = (1n << 64n) - 1n;

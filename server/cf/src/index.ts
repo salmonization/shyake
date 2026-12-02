@@ -21,7 +21,6 @@ import {
   endorsementCurrent,
   verifyBurn,
   verifyEndorsement,
-  verifyEnvelope,
   verifyReplacement,
 } from './objects';
 import {contact, mayContact, outboundAllowed, readLimited} from './outbound';
@@ -360,14 +359,13 @@ async function submitMail(c: Ctx): Promise<Response> {
   const {e, mail} = await decodeMail(env, mailId);
   if (e.sender !== auth.address) fail('malformed_object');
   if (!within(e.createdAt, c.now)) fail('time_out_of_window');
-  if (!(await verifyEnvelope(e, auth.key))) fail('malformed_object');
   const answer = {mail_id: toHex(mailId)};
   const host = hostOf(e.recipient);
   if (host === c.cfg.host) {
     const r = unwrap(await c.store.deliverLocal(auth, mail));
     return json(r.held ? 200 : 201, answer);
   }
-  if (unwrap(await c.store.submission(auth, mailId)).held) {
+  if (unwrap(await c.store.submission(auth, mail)).held) {
     return json(200, answer);
   }
   if (!mayContact(c.cfg, host)) fail('federation_refused');
@@ -536,8 +534,7 @@ async function receiveRelay(c: Ctx): Promise<Response> {
   if (checks.burned) fail('burned');
   if (checks.blocked) fail('blocked');
   const key = await remoteIdentityKey(c, e.sender);
-  if (!(await verifyEnvelope(e, key))) fail('malformed_object');
-  unwrap(await c.store.storeInbox(mail));
+  unwrap(await c.store.storeInbox(mail, key));
   return json(201, {mail_id: toHex(mailId)});
 }
 

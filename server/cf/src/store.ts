@@ -11,7 +11,12 @@ import {
   encodeRecord,
 } from './exportfmt';
 import {StoredIdentity} from './identity';
-import {verifyEndorsement, verifyReplacement} from './objects';
+import {
+  decodeEnvelope,
+  verifyEndorsement,
+  verifyEnvelope,
+  verifyReplacement,
+} from './objects';
 import {KeyKind} from './protocol';
 
 /** The key that verified a signed request, for the object to check again. */
@@ -544,17 +549,28 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     }
   }
 
-  /** SPEC.md §10.1 step 8 and the check for a mail already held. */
-  submission(auth: Auth, mailId: Uint8Array): Result<{held: boolean}> {
+  /**
+   * The envelope signature, checked here rather than in the Worker: for a
+   * large envelope it is most of the CPU time of a request, and the Worker
+   * has 10 ms of it on the Free plan.
+   */
+  private async signed(m: Mail, key: Uint8Array): Promise<boolean> {
+    return verifyEnvelope(decodeEnvelope(m.envelope), key);
+  }
+
+  /** SPEC.md §10.1 steps 7 and 8, and the check for a mail already held. */
+  async submission(auth: Auth, m: Mail): Promise<Result<{held: boolean}>> {
+    if (!(await this.signed(m, auth.key))) return {error: 'malformed_object'};
     return this.run(false, () => {
       this.authed(auth);
-      if (this.isBurned(mailId)) fail('burned');
-      return {held: this.holds(mailId)};
+      if (this.isBurned(m.mailId)) fail('burned');
+      return {held: this.holds(m.mailId)};
     });
   }
 
-  /** SPEC.md §10.1 step 8 and §10.2. */
-  deliverLocal(auth: Auth, m: Mail): Result<{held: boolean}> {
+  /** SPEC.md §10.1 steps 7 and 8, and §10.2. */
+  async deliverLocal(auth: Auth, m: Mail): Promise<Result<{held: boolean}>> {
+    if (!(await this.signed(m, auth.key))) return {error: 'malformed_object'};
     const result = this.run(true, () => {
       this.authed(auth);
       if (this.isBurned(m.mailId)) fail('burned');
@@ -602,8 +618,9 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §10.4, after the Worker verified the envelope. */
-  storeInbox(m: Mail): Result<null> {
+  /** SPEC.md §10.4 step 8 with the sender's key, and the new entry. */
+  async storeInbox(m: Mail, senderKey: Uint8Array): Promise<Result<null>> {
+    if (!(await this.signed(m, senderKey))) return {error: 'malformed_object'};
     const result = this.run(true, () => {
       const recipient = this.recipientRow(m.recipient);
       if (this.isBurned(m.mailId)) fail('burned');
@@ -1303,7 +1320,7 @@ function concatParts(parts: Uint8Array[]): Uint8Array {
 }
 
 /** SPEC.md §16.3 check 3: the statements and replaced keys of an account. */
-async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
+export async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
   const st = rec.statementObjs;
   const bad = (what: string) => new ImportError(`an account ${what}`);
   if (st.length > 64) throw bad('has more than 64 statements');

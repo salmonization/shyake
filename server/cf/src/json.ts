@@ -40,6 +40,11 @@ const numberRe = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 export function parseJson(body: Uint8Array): JsonValue {
   const text = decodeUtf8(body);
   if (text === null) throw new JsonError('json_syntax');
+  try {
+    JSON.parse(text);
+  } catch {
+    throw new JsonError('json_syntax');
+  }
   const p = new Parser(text);
   p.ws();
   const v = p.value(0);
@@ -162,6 +167,13 @@ class Parser {
   string(): string {
     const s = this.s;
     let i = this.pos + 1;
+    const quote = s.indexOf('"', i);
+    if (quote < 0) this.fail();
+    const plain = s.slice(i, quote);
+    if (!plain.includes('\\')) {
+      this.pos = quote + 1;
+      return plain;
+    }
     let out = '';
     let start = i;
     for (;;) {
