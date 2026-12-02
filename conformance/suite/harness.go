@@ -99,22 +99,37 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// AllocPort returns an available TCP port on 127.0.0.1.
+// Ports below the ephemeral ranges of Linux (from 32768) and macOS (from
+// 49152), so that no process that binds port 0 takes one before its instance
+// starts.
+const (
+	portFirst = 20000
+	portCount = 12000
+)
+
+var (
+	portMu   sync.Mutex
+	portNext = portFirst + os.Getpid()%portCount
+)
+
+// AllocPort returns a TCP port on 127.0.0.1 that is free now and that it has
+// not returned before.
 func AllocPort() (int, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return 0, fmt.Errorf("allocate port: %w", err)
+	portMu.Lock()
+	defer portMu.Unlock()
+	for range portCount {
+		port := portNext
+		portNext = portFirst + (portNext-portFirst+1)%portCount
+		ln, err := net.Listen("tcp", LoopbackHost(port))
+		if err != nil {
+			continue
+		}
+		if err := ln.Close(); err != nil {
+			return 0, fmt.Errorf("close port probe: %w", err)
+		}
+		return port, nil
 	}
-	addr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok {
-		_ = ln.Close()
-		return 0, errors.New("allocate port: unexpected listener address type")
-	}
-	port := addr.Port
-	if err := ln.Close(); err != nil {
-		return 0, fmt.Errorf("close port probe: %w", err)
-	}
-	return port, nil
+	return 0, errors.New("allocate port: no free port below the ephemeral range")
 }
 
 // LoopbackHost formats a canonical loopback host for port (SPEC.md §4.1.1).
