@@ -125,10 +125,13 @@ func inWindow(t, now uint64) bool {
 	return now-t <= shyake.ClockSkew
 }
 
-// parseDecimal reads an unsigned decimal integer: digits only, with no sign
-// and no leading zero.
+// maxInteger is the largest integer of SPEC.md §9.1.
+const maxInteger = 1<<53 - 1
+
+// parseDecimal reads an integer of SPEC.md §9.1 in decimal: digits only, with
+// no sign and no leading zero, at most maxInteger.
 func parseDecimal(s string) (uint64, bool) {
-	if s == "" || len(s) > 19 || (len(s) > 1 && s[0] == '0') {
+	if s == "" || len(s) > 16 || (len(s) > 1 && s[0] == '0') {
 		return 0, false
 	}
 	var n uint64
@@ -138,7 +141,7 @@ func parseDecimal(s string) (uint64, bool) {
 		}
 		n = n*10 + uint64(s[i]-'0')
 	}
-	return n, true
+	return n, n <= maxInteger
 }
 
 // checkPow checks a proof of work against the instance's pow_bits (SPEC.md

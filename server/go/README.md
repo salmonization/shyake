@@ -170,6 +170,9 @@ Then start the server as usual. The import:
 - Refuses storage that already holds state: accounts, mail, blocks, burn records, or invite uses.
 - Runs every check of SPEC.md §16.3 and refuses the whole export when one fails. It runs in one
   write transaction, so after a failure the storage is still empty, and the error names the check.
+- Refuses, by check 1, a time above 2^53 − 1 in the header's `exported_at`, an envelope's
+  `created_at`, an entry's `received_at`, or a burn record's `created_at` and `burned_at`. It does
+  not check the times inside endorsements and statements (docs/SPEC-ISSUES.md).
 - Stores every envelope and entry, even above `max_envelope_size` or `max_mailbox_bytes`. Those
   limits apply to new mail.
 - Keeps destroyed addresses reserved, and keeps burn records as SPEC.md §11.3 says, counted from

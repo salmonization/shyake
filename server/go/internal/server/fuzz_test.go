@@ -80,12 +80,13 @@ func FuzzServe(f *testing.F) {
 func FuzzParseDecimal(f *testing.F) {
 	for _, s := range []string{
 		"0", "7", "100", "01", "+1", "18446744073709551615", "9999999999999999999",
+		"9007199254740991", "9007199254740992",
 	} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		n, ok := parseDecimal(s)
-		if ok && strconv.FormatUint(n, 10) != s {
+		if ok && (n > maxInteger || strconv.FormatUint(n, 10) != s) {
 			t.Fatalf("parseDecimal(%q) = %d, which is not the same text", s, n)
 		}
 	})

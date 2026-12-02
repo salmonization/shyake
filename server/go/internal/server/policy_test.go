@@ -417,25 +417,37 @@ func TestRefusedHosts(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.1, §13.1: the pow member of a relay is a text form. Text that
-// does not decode is a member of the wrong type. A nonce that is not 16
-// bytes is pow_invalid.
+// SPEC.md §9.1, §9.5.11, §13.1: pow is a REQUIRED member of a relay. A
+// missing or undecodable one is bad_request, before the size check of §10.4
+// step 1. A nonce that is not 16 bytes is pow_invalid.
 func TestRelayPowMember(t *testing.T) {
 	in := newInstance(t, nil)
-	raw := []byte("not an envelope")
-	for _, tc := range []struct{ pow, code string }{
-		{"@@@", "bad_request"},
-		{"AAAA", "pow_invalid"},
+	small := []byte("not an envelope")
+	large := make([]byte, shyake.MinEnvelopeSize+1)
+	nonce := shyake.EncodeBase64(make([]byte, len(shyake.PowNonce{})))
+	for _, tc := range []struct {
+		name     string
+		envelope []byte
+		pow      *string
+		status   int
+		code     string
+	}{
+		{"missing", small, nil, http.StatusBadRequest, "bad_request"},
+		{"undecodable", small, ptr("@@@"), http.StatusBadRequest, "bad_request"},
+		{"not 16 bytes", small, ptr("AAAA"), http.StatusForbidden, "pow_invalid"},
+		{"missing, large", large, nil, http.StatusBadRequest, "bad_request"},
+		{"undecodable, large", large, ptr("@@@"), http.StatusBadRequest, "bad_request"},
+		{"16 bytes, large", large, &nonce, http.StatusRequestEntityTooLarge, ""},
 	} {
-		if ans := in.relay(t, raw, tc.pow); ans.code() != tc.code {
-			t.Errorf("pow %q: %d %s, want %s", tc.pow, ans.status, ans.body, tc.code)
+		body := map[string]string{"envelope": shyake.EncodeBase64(tc.envelope)}
+		if tc.pow != nil {
+			body["pow"] = *tc.pow
+		}
+		ans := in.do(t, http.MethodPost, "relay", nil, jsonBody(t, body))
+		if ans.status != tc.status || (tc.code != "" && ans.code() != tc.code) {
+			t.Errorf("%s: %d %s, want %d", tc.name, ans.status, ans.body, tc.status)
 		}
 	}
-	ans := in.do(
-		t, http.MethodPost, "relay", nil,
-		jsonBody(t, map[string]string{"envelope": shyake.EncodeBase64(raw)}),
-	)
-	if ans.code() != "pow_invalid" {
-		t.Errorf("missing pow: %d %s", ans.status, ans.body)
-	}
 }
+
+func ptr(s string) *string { return &s }

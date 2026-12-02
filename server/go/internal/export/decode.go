@@ -54,6 +54,9 @@ func NewDecoder(r io.Reader, host string) (*Decoder, error) {
 		return nil, err
 	}
 	d.ExportedAt = binary.BigEndian.Uint64(t)
+	if d.ExportedAt > MaxTime {
+		return nil, Reject(1, "a time is above 2^53 - 1")
+	}
 	return d, nil
 }
 
@@ -224,6 +227,9 @@ func envelope(p *parser) (*Envelope, error) {
 	if err != nil {
 		return nil, Reject(1, "an envelope does not decode")
 	}
+	if env.Header.CreatedAt > MaxTime {
+		return nil, Reject(1, "a time is above 2^53 - 1")
+	}
 	return &Envelope{Raw: raw, ID: shyake.MailIDOf(raw), Header: env.Header}, nil
 }
 
@@ -233,7 +239,7 @@ func (d *Decoder) entry(p *parser) (*Entry, error) {
 		p.fail("unknown folder")
 	}
 	copy(e.MailID[:], p.next(len(e.MailID)))
-	e.ReceivedAt = p.u64()
+	e.ReceivedAt = p.time()
 	return e, p.finish()
 }
 
@@ -255,8 +261,8 @@ func (d *Decoder) burn(p *parser) (*Burn, error) {
 	copy(r.MailID[:], p.next(len(r.MailID)))
 	r.Sender = p.address()
 	r.Recipient = p.address()
-	r.CreatedAt = p.u64()
-	r.BurnedAt = p.u64()
+	r.CreatedAt = p.time()
+	r.BurnedAt = p.time()
 	r.Relay = p.u8()
 	if p.ok() && r.Relay > RelayDone {
 		p.fail("unknown relay state")
@@ -333,6 +339,14 @@ func (p *parser) u64() uint64 {
 		return binary.BigEndian.Uint64(b)
 	}
 	return 0
+}
+
+func (p *parser) time() uint64 {
+	t := p.u64()
+	if t > MaxTime {
+		p.fail("a time is above 2^53 - 1")
+	}
+	return t
 }
 
 func (p *parser) var32() []byte {

@@ -96,9 +96,9 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	nonce, _, err := o.OptionalBinary("pow")
+	nonce, err := binary(o, "pow")
 	if err != nil {
-		return nil, badRequest("The member pow is not base64url text.")
+		return nil, err
 	}
 	if len(raw) > s.cfg.MaxEnvelopeSize {
 		return nil, errTooLarge
