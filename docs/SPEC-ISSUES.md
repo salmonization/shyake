@@ -62,8 +62,8 @@ None yet.
 - Section: SPEC.md §9.5.11, §10.4, §9.1
 - Found by: server/cf (neon session), inbound relay
 - Resolution: both members of `POST relay` are REQUIRED. A missing or undecodable one is
-  `400 bad_request` by §9.1, before the checks of §10.4. A nonce that is not 16 bytes fails step 2
-  (`403 pow_invalid`).
+  `400 bad_request` by §9.1, which now says that the body is checked before the checks of the
+  endpoint, so before §10.4 step 1. A nonce that is not 16 bytes fails step 2 (`403 pow_invalid`).
 
 ### The `not_after` of an uploaded endorsement
 

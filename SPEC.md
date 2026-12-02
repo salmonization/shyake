@@ -1142,7 +1142,8 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   surrogate, that repeats a member name in one object, that nests arrays and objects more than 64
   deep, that has a member of the wrong type, or that lacks a REQUIRED member. The body's object is
   at depth 1. The first four rules hold for the whole body, member names and members the receiver
-  does not know included. An instance answers such a request `400 bad_request`.
+  does not know included. An instance answers such a request `400 bad_request`, before the checks
+  of the endpoint (Sections 9.5, 10, and 11).
 - A receiver MUST ignore members it does not know, and MUST NOT reject a body for the size of a
   number in one of them.
 - An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
