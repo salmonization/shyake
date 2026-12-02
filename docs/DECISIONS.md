@@ -398,3 +398,47 @@ so that they are not proposed again without a new reason.
   `ServeMux` still does.
 - **Rejected alternatives:** a suite setting that skips these cases for an implementation that
   declares such a platform (more machinery for requests no client sends).
+
+### D39. shyake-server-cf exports through an admin entry that is off by default
+
+- **Decision:** shyake-server-cf serves the instance data export and import of SPEC.md §16.3 at
+  `/_shyake-admin/export` and `/_shyake-admin/import`, outside the API's base URL. The entry is off
+  unless the operator sets the Worker secret `SHYAKE_ADMIN_SECRET` to at least 32 characters. A
+  request then carries the secret as a bearer token, compared in constant time over SHA-256
+  digests. The export streams out of the Durable Object, which refuses writes until the stream
+  ends. The import streams into empty storage, and a failed import leaves it empty.
+- **Why:** only the Worker's code can read a Durable Object (D34), so the operator's way in is an
+  HTTP request. D32 keeps export out of the protocol, so the entry is not under `/_shyake/v1/`.
+  Streaming keeps an export of any size within the 32 MiB limit of one RPC message and the memory
+  of one isolate.
+- **Gives up:** while the secret is set, an entry that reads every stored byte is on the Internet.
+  The README tells the operator to set it only for a migration. Writes answer `internal_error`
+  while an export runs.
+- **Rejected alternatives:** the whole export in one RPC call (the neon implementation did this,
+  and it fails above 32 MiB). A separate Worker or a Cloudflare Access policy (more setup for each
+  operator than one secret).
+
+### D40. shyake-server-cf checks the envelope signature in its Durable Object
+
+- **Decision:** shyake-server-cf checks the envelope signature of SPEC.md §10.1 step 7 and §10.4
+  step 8 in its Durable Object. Every other signature and every proof of work is checked in the
+  Worker before it calls the object, as D34 says. The order of the checks is the one SPEC.md gives.
+- **Why:** ML-DSA hashes the whole message, so the signature of a 768 KiB envelope takes about
+  3 ms, most of the CPU time of a large submission. A Worker has 10 ms of CPU time on the Free plan,
+  and a Durable Object request has 30 seconds.
+- **Gives up:** the one object of the instance spends that time, and it serves one request at a
+  time.
+- **Rejected alternatives:** every check in the Worker (a large envelope comes within a few
+  milliseconds of the limit). Every check in the object (the object works for every request of
+  the instance).
+
+### D41. shyake-server-cf fetches through the public Internet only
+
+- **Decision:** shyake-server-cf turns on the `global_fetch_strictly_public` compatibility flag.
+- **Why:** without it, a Worker's `fetch` to a host of its own Cloudflare zone goes straight to the
+  zone's origin server. An address on the operator's own domain could then reach an origin that is
+  not public. With the flag, the request goes through Cloudflare's public front, like any other
+  request from the Internet (SPEC.md §10.5).
+- **Gives up:** a relay between two instances on one zone takes the longer way.
+- **Rejected alternatives:** none that the code controls. The operator could keep every origin of
+  the zone public, but nothing checks that.

@@ -57,9 +57,9 @@ shyake/
 
 In progress:
 
-- **server/cf.** Two sessions build it from the same prompt, on `shyake-server-cf-opus` and
-  `shyake-server-cf-neon`, to compare ([docs/WORKFLOW.md](docs/WORKFLOW.md)). Its design is
-  D34 to D38.
+- Follow-ups to the SPEC.md changes of 2026-12-02 (JSON depth, header forms, relay `pow`,
+  repeated burns, identity answers, import times): server/go and server/cf, the vectors, and the
+  suite.
 
 Then, in this order:
 
