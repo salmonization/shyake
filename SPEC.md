@@ -1755,8 +1755,11 @@ register, so that they can ask for an invite code when one is needed.
 - Mailbox quotas and retention are implementation-defined. An instance with a retention period
   MUST document it. A full mailbox answers `507 mailbox_full`.
 
-Design note: the ceiling of 786432 bytes fits in one row of Cloudflare D1, so every implementation
-can store any envelope that another accepts.
+Design note: the limit counts the envelope, the bytes an instance receives, because an instance
+never sees the plaintext. The envelope adds about 8 KB to the padded plaintext of Section 6.6, so
+an envelope of 786432 bytes carries at most 770048 bytes of padded plaintext, and one of 262144
+bytes at most 253952. At the ceiling the body of `POST mail` stays near 1 MiB, and an instance on
+the Cloudflare Workers Free plan can still check the envelope within its CPU time.
 
 ## 13. Abuse Resistance
 
