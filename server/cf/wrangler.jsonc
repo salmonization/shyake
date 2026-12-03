@@ -5,7 +5,8 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": [
     "webcrypto_modern_algorithms",
-    "global_fetch_strictly_public"
+    "global_fetch_strictly_public",
+    "enable_request_signal"
   ],
   "workers_dev": true,
   "observability": {"enabled": false},

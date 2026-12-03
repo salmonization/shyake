@@ -21,6 +21,7 @@ export interface Config {
   maxMailboxBytes: number;
   devAllowHosts: Set<string>;
   rateLimit: number;
+  accountRateLimit: number;
   adminSecret: string;
 }
 
@@ -139,6 +140,7 @@ export function loadConfig(env: ConfigEnv): Config {
     ),
     devAllowHosts: list(env, 'SHYAKE_DEV_ALLOW_HOSTS', isHost),
     rateLimit: int(env, 'SHYAKE_RATE_LIMIT', 600, 0, 1e9),
+    accountRateLimit: int(env, 'SHYAKE_ACCOUNT_RATE_LIMIT', 300, 0, 1e9),
     adminSecret: text(env, 'SHYAKE_ADMIN_SECRET', ''),
   };
   cache.set(env, cfg);

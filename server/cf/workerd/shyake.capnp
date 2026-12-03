@@ -16,7 +16,9 @@ const config :Workerd.Config = (
 const shyake :Workerd.Worker = (
   modules = [(name = "index.js", esModule = embed "../dist/index.js")],
   compatibilityDate = "2026-11-01",
-  compatibilityFlags = ["webcrypto_modern_algorithms", "global_fetch_strictly_public"],
+  compatibilityFlags = [
+    "webcrypto_modern_algorithms", "global_fetch_strictly_public", "enable_request_signal",
+  ],
   bindings = [
     (name = "SHYAKE_STORE", durableObjectNamespace = "InstanceStore"),
     (name = "SHYAKE_HOST", text = "eee.coffee"),

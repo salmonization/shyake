@@ -37,6 +37,7 @@ export class ApiError extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly status: number = ERRORS[code][0] as number,
+    readonly retryAfter?: number,
   ) {
     super(code);
   }

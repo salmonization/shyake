@@ -1,6 +1,7 @@
 import {SELF} from 'cloudflare:test';
 import {Writer, toBase64url, utf8} from '../src/bytes';
 import {fingerprint, sha256} from '../src/crypto';
+import {padme} from '../src/objects';
 import {leadingZeroBits, powHash, requestSigningBytes} from '../src/protocol';
 import keys from '../../../conformance/vectors/keys.json';
 
@@ -71,12 +72,21 @@ export async function endorsement(
   return new Writer().bytes(body).bytes(sig).finish();
 }
 
+/** The largest padded length P of SPEC.md §6.5 in an envelope of size bytes. */
+export function sealedFor(size: number, from: string, to: string): number {
+  let p = size - (15 + from.length + to.length + 3248 + 4 + 16 + 4627);
+  while (p > 1024 && padme(p) !== p) p--;
+  return Math.max(p, 1024) + 16;
+}
+
 export async function envelope(
   from: Account,
   to: string,
   createdAt = now(),
+  size = 0,
 ): Promise<Uint8Array> {
-  const sealed = crypto.getRandomValues(new Uint8Array(1024 + 16));
+  const sealed = new Uint8Array(sealedFor(size, from.address, to));
+  crypto.getRandomValues(sealed.subarray(0, 1024));
   const body = new Writer()
     .magic('SHYE')
     .ascii8(from.address)
@@ -116,6 +126,7 @@ export async function mintPow(challenge: Uint8Array, bits = 16) {
 export interface Answer {
   status: number;
   body: Record<string, unknown>;
+  retryAfter: string | null;
 }
 
 export async function call(
@@ -126,6 +137,7 @@ export async function call(
     key?: 'identity' | 'recovery';
     body?: unknown;
     pow?: Uint8Array;
+    signal?: AbortSignal;
   } = {},
 ): Promise<Answer> {
   const body =
@@ -157,8 +169,13 @@ export async function call(
     method,
     headers,
     body: method === 'GET' || method === 'HEAD' ? undefined : body,
+    signal: opts.signal,
   });
-  return {status: res.status, body: await res.json()};
+  return {
+    status: res.status,
+    body: await res.json(),
+    retryAfter: res.headers.get('retry-after'),
+  };
 }
 
 /** A registration with its proof of work done, to send later. */

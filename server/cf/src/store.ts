@@ -1,6 +1,6 @@
 import {DurableObject} from 'cloudflare:workers';
 import {hostOf, isAddress, isHost} from './address';
-import {equal, toHex} from './bytes';
+import {Reader, Writer, equal, fromBase64url, toHex} from './bytes';
 import {Config, ConfigEnv, loadConfig} from './config';
 import {fingerprint, sha256} from './crypto';
 import {ApiError, Result, fail} from './errors';
@@ -12,6 +12,7 @@ import {
 } from './exportfmt';
 import {StoredIdentity} from './identity';
 import {
+  MAX_VALIDITY,
   decodeEnvelope,
   verifyEndorsement,
   verifyEnvelope,
@@ -57,6 +58,10 @@ const WINDOW = 300;
 
 type Row = Record<string, SqlStorageValue>;
 
+function waitKey(address: string, folder: number): string {
+  return `${folder} ${address}`;
+}
+
 function blob(b: Uint8Array): ArrayBuffer {
   return b.slice().buffer;
 }
@@ -67,6 +72,16 @@ function bytes(v: SqlStorageValue): Uint8Array {
 
 function now(): number {
   return Math.floor(Date.now() / 1000);
+}
+
+/** A u64 as 8 bytes, big-endian, so that every value of SPEC.md §6.1 fits. */
+function u64(v: bigint): ArrayBuffer {
+  return blob(new Writer().u64(v).finish());
+}
+
+function fromU64(v: SqlStorageValue): bigint {
+  if (typeof v === 'number') return BigInt(v);
+  return new Reader(bytes(v)).u64();
 }
 
 function safe(v: bigint): number {
@@ -85,7 +100,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   identity_key BLOB NOT NULL,
   recovery_key BLOB NOT NULL,
   endorsement BLOB NOT NULL,
-  not_before INTEGER NOT NULL,
+  not_before BLOB NOT NULL,
   last_seq INTEGER NOT NULL DEFAULT 0,
   inbox_bytes INTEGER NOT NULL DEFAULT 0
 );
@@ -148,6 +163,7 @@ const DATA_TABLES = [
 export class InstanceStore extends DurableObject<ConfigEnv> {
   private readonly sql: SqlStorage;
   private readonly waiters = new Map<string, Set<() => void>>();
+  private stored: string[] = [];
   private exporting = 0;
   private importing = false;
 
@@ -196,14 +212,19 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
   }
 
   private run<T>(write: boolean, fn: () => T): Result<T> {
+    this.stored = [];
     try {
       if (this.importing || (write && this.exporting > 0)) {
         fail('internal_error');
       }
-      return {ok: this.ctx.storage.transactionSync(fn)};
+      const ok = this.ctx.storage.transactionSync(fn);
+      for (const key of this.stored) this.wake(key);
+      return {ok};
     } catch (e) {
       if (e instanceof ApiError) return {error: e.code};
       throw e;
+    } finally {
+      this.stored = [];
     }
   }
 
@@ -222,26 +243,36 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return !!this.row('SELECT 1 FROM destroyed WHERE address = ?', address);
   }
 
-  private wake(address: string): void {
-    const set = this.waiters.get(address);
+  private wake(key: string): void {
+    const set = this.waiters.get(key);
     if (!set) return;
-    this.waiters.delete(address);
+    this.waiters.delete(key);
     for (const resolve of set) resolve();
   }
 
-  private waitFor(address: string, ms: number): Promise<void> {
-    return new Promise(resolve => {
-      let set = this.waiters.get(address);
+  /**
+   * Waits until an entry for key is stored, ms pass, or signal aborts. The
+   * caller queries and calls this in one synchronous step, so no entry can
+   * arrive unseen between the two.
+   */
+  private waitFor(key: string, ms: number, signal?: AbortSignal) {
+    return new Promise<void>(resolve => {
+      let set = this.waiters.get(key);
       if (!set) {
         set = new Set();
-        this.waiters.set(address, set);
+        this.waiters.set(key, set);
       }
       const done = () => {
         clearTimeout(timer);
+        signal?.removeEventListener('abort', done);
         set.delete(done);
+        if (set.size === 0 && this.waiters.get(key) === set) {
+          this.waiters.delete(key);
+        }
         resolve();
       };
       const timer = setTimeout(done, ms);
+      signal?.addEventListener('abort', done);
       set.add(done);
     });
   }
@@ -290,7 +321,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     identityKey: Uint8Array;
     recoveryKey: Uint8Array;
     endorsement: Uint8Array;
-    notBefore: number;
+    notBefore: bigint;
     invite: string | undefined;
   }): Result<null> {
     return this.run(true, () => {
@@ -339,7 +370,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         blob(r.identityKey),
         blob(r.recoveryKey),
         blob(r.endorsement),
-        r.notBefore,
+        u64(r.notBefore),
       );
       return null;
     });
@@ -349,15 +380,15 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
   putEndorsement(
     auth: Auth,
     endorsement: Uint8Array,
-    notBefore: number,
+    notBefore: bigint,
   ): Result<null> {
     return this.run(true, () => {
       const row = this.authed(auth);
-      if (notBefore > (row.not_before as number)) {
+      if (notBefore > fromU64(row.not_before)) {
         this.sql.exec(
           'UPDATE accounts SET endorsement = ?, not_before = ? WHERE address = ?',
           blob(endorsement),
-          notBefore,
+          u64(notBefore),
           auth.address,
         );
       }
@@ -374,7 +405,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       newIdentityKey: Uint8Array;
       newRecoveryKey: Uint8Array;
       endorsement: Uint8Array;
-      notBefore: number;
+      notBefore: bigint;
     },
   ): Result<null> {
     return this.run(true, () => {
@@ -405,7 +436,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         blob(r.newIdentityKey),
         blob(r.newRecoveryKey),
         blob(r.endorsement),
-        r.notBefore,
+        u64(r.notBefore),
         auth.address,
       );
       return null;
@@ -429,7 +460,8 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       this.sql.exec('INSERT INTO destroyed (address) VALUES (?)', a);
       return null;
     });
-    this.wake(auth.address);
+    this.wake(waitKey(auth.address, INBOX));
+    this.wake(waitKey(auth.address, SENT));
     return result;
   }
 
@@ -533,6 +565,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         blob(m.mailId),
         t,
       );
+      this.stored.push(waitKey(address, folder));
       if (folder === INBOX) {
         this.sql.exec(
           'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
@@ -584,10 +617,6 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       ]);
       return {held: false};
     });
-    if ('ok' in result && !result.ok.held) {
-      this.wake(m.sender);
-      this.wake(m.recipient);
-    }
     return result;
   }
 
@@ -599,7 +628,6 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       if (!this.holds(m.mailId)) this.store(m, [[m.sender, SENT]]);
       return null;
     });
-    this.wake(m.sender);
     return result;
   }
 
@@ -630,7 +658,6 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       this.store(m, [[m.recipient, INBOX]]);
       return null;
     });
-    this.wake(m.recipient);
     return result;
   }
 
@@ -653,6 +680,32 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     );
   }
 
+  /**
+   * A list that waits (SPEC.md §9.5.8) comes as a fetch rather than an RPC
+   * call, so that the request's signal ends the wait when the client goes.
+   */
+  async fetch(request: Request): Promise<Response> {
+    const q = (await request.json()) as {
+      address: string;
+      kind: KeyKind;
+      key: string;
+      folder: Folder;
+      after: string | null;
+      limit: number;
+      wait: number;
+    };
+    const auth = {address: q.address, kind: q.kind, key: fromBase64url(q.key)!};
+    const r = await this.listMail(
+      auth,
+      q.folder,
+      q.after ?? undefined,
+      q.limit,
+      q.wait,
+      request.signal,
+    );
+    return Response.json(r);
+  }
+
   /** SPEC.md §9.5.8, holding the request while the list is empty. */
   async listMail(
     auth: Auth,
@@ -660,6 +713,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     after: string | undefined,
     limit: number,
     wait: number,
+    signal?: AbortSignal,
   ): Promise<Result<{entries: Entry[]; cursor: string}>> {
     const f = folder === 'inbox' ? INBOX : SENT;
     const start = this.run(false, () => {
@@ -679,8 +733,9 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     const {epoch, seq} = start.ok;
     let rows = start.ok.rows;
     const deadline = Date.now() + wait * 1000;
-    while (rows.length === 0 && Date.now() < deadline) {
-      await this.waitFor(auth.address, deadline - Date.now());
+    const key = waitKey(auth.address, f);
+    while (rows.length === 0 && Date.now() < deadline && !signal?.aborted) {
+      await this.waitFor(key, deadline - Date.now(), signal);
       const again = this.run(false, () => {
         this.authed(auth);
         return this.listOnce(auth.address, f, seq, limit);
@@ -1146,7 +1201,11 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         if (this.known(rec.address) || this.isDestroyed(rec.address)) {
           throw new ImportError('an address appears twice');
         }
-        if (!(await verifyEndorsement(rec.endorsementObj, rec.identityKey))) {
+        if (
+          !(await verifyEndorsement(rec.endorsementObj, rec.identityKey)) ||
+          rec.endorsementObj.notAfter - rec.endorsementObj.notBefore >
+            MAX_VALIDITY
+        ) {
           throw new ImportError('an endorsement does not verify');
         }
         await checkChain(rec);
@@ -1158,7 +1217,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
             blob(rec.identityKey),
             blob(rec.recoveryKey),
             blob(rec.endorsement),
-            safe(rec.endorsementObj.notBefore),
+            u64(rec.endorsementObj.notBefore),
           );
           rec.statements.forEach((s, i) =>
             this.sql.exec(
