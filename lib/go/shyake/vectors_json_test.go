@@ -180,6 +180,41 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 			1, "shyake-latte.workers.dev", "open", "allowlist", 786432, 28, nil,
 		},
 	)
+	nest := func(depth int, inner string) string {
+		x := strings.Repeat("[", depth-1) + inner + strings.Repeat("]", depth-1)
+		return r(`"protocol": 1,`, `"protocol": 1, "x": `+x+`,`)
+	}
+	mixed := func(depth int) string {
+		open, closing := "", ""
+		for i := 2; i <= depth; i++ {
+			if i%2 == 0 {
+				open, closing = open+`[`, `]`+closing
+			} else {
+				open, closing = open+`{"a": `, `}`+closing
+			}
+		}
+		return r(`"protocol": 1,`, `"protocol": 1, "x": `+open+`null`+closing+`,`)
+	}
+	const depthRule = "The body's object is depth 1, and each array or object inside " +
+		"another adds 1 (§9.1). "
+	dv(
+		"depth_64_value",
+		depthRule+"The unknown member x holds 63 nested arrays, so the innermost is "+
+			"at depth 64. It holds the number 1.",
+		nest(64, `1`), baseFields,
+	)
+	dv(
+		"depth_64_empty",
+		depthRule+"The unknown member x holds 63 nested arrays, so the innermost is "+
+			"at depth 64. It is empty.",
+		nest(64, ``), baseFields,
+	)
+	dv(
+		"depth_64_mixed",
+		depthRule+"The unknown member x holds arrays and objects in turn, an array at "+
+			"depth 2 and an array at depth 64, which holds null.",
+		mixed(64), baseFields,
+	)
 
 	di := func(name, desc, body, reason string) {
 		f.DescriptorInvalid = append(
@@ -278,6 +313,26 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		`An object nested in an unknown member holds \ud83d alone.`,
 		r(`"protocol": 1,`, `"protocol": 1, "x": {"y": [{"z": "\ud83d"}]},`),
 		ReasonJSONSyntax,
+	)
+	di(
+		"depth_65_empty",
+		depthRule+"The unknown member x holds 64 nested arrays, so the innermost is "+
+			"at depth 65. It is empty, and an empty array is still a level. "+
+			"The reason is json_syntax.",
+		nest(65, ``), ReasonJSONSyntax,
+	)
+	di(
+		"depth_65_value",
+		depthRule+"The unknown member x holds 64 nested arrays, so the innermost is "+
+			"at depth 65. It holds the number 1. The reason is json_syntax.",
+		nest(65, `1`), ReasonJSONSyntax,
+	)
+	di(
+		"depth_65_mixed",
+		depthRule+"The unknown member x holds arrays and objects in turn, an array at "+
+			"depth 2 and an object at depth 65, which holds null. The reason is "+
+			"json_syntax.",
+		mixed(65), ReasonJSONSyntax,
 	)
 	di("protocol_2", "protocol 2.", r(`"protocol": 1`, `"protocol": 2`), ReasonDescriptorValue)
 	di(
