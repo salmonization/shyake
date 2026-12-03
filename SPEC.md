@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-02
+- Updated: 2026-12-03
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -1142,8 +1142,9 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   surrogate, that repeats a member name in one object, that nests arrays and objects more than 64
   deep, that has a member of the wrong type, or that lacks a REQUIRED member. The body's object is
   at depth 1. The first four rules hold for the whole body, member names and members the receiver
-  does not know included. An instance answers such a request `400 bad_request`, before the checks
-  of the endpoint (Sections 9.5, 10, and 11).
+  does not know included. An instance answers such a request `400 bad_request`. It checks the
+  body after an address in the path and before the proof of work, the request authentication of
+  Section 9.3, and the checks of the endpoint (Sections 9.5, 10, and 11).
 - A receiver MUST ignore members it does not know, and MUST NOT reject a body for the size of a
   number in one of them.
 - An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
@@ -1262,11 +1263,11 @@ Example: for `GET https://eee.coffee/_shyake/v1/mail?folder=inbox&limit=50`, `pa
 A client MUST NOT sign a `method` or `path` outside these rules. An instance refuses such a request
 before it checks the signature (Section 9.1).
 
-An instance MUST verify the following. When the request needs a proof of work, the instance checks
-that first (Section 13.1). Before check 1, every header of the table is present and has its form:
-`Shyake-Time` is an integer of Section 9.1 in decimal digits without a leading zero, and
-`Shyake-Signature` decodes to a signature. A request that fails this is `auth_failed`, except for
-the `Shyake-Address` of a registration (Section 9.5.3).
+An instance MUST verify the following, after the body (Section 9.1) and, when the request needs
+one, the proof of work (Section 13.1). Before check 1, every header of the table is present and
+has its form: `Shyake-Time` is an integer of Section 9.1 in decimal digits without a leading zero,
+and `Shyake-Signature` decodes to a signature. A request that fails this is `auth_failed`, except
+for the `Shyake-Address` of a registration (Section 9.5.3).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
