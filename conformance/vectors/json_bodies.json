@@ -129,6 +129,48 @@
         "pow_bits": 28,
         "implementation": null
       }
+    },
+    {
+      "name": "depth_64_value",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds 63 nested arrays, so the innermost is at depth 64. It holds the number 1.",
+      "body": "{\"protocol\": 1, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "implementation": "shyake-server-go v1.0.0"
+      }
+    },
+    {
+      "name": "depth_64_empty",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds 63 nested arrays, so the innermost is at depth 64. It is empty.",
+      "body": "{\"protocol\": 1, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "implementation": "shyake-server-go v1.0.0"
+      }
+    },
+    {
+      "name": "depth_64_mixed",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds arrays and objects in turn, an array at depth 2 and an array at depth 64, which holds null.",
+      "body": "{\"protocol\": 1, \"x\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [null]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "implementation": "shyake-server-go v1.0.0"
+      }
     }
   ],
   "descriptor_invalid": [
@@ -298,6 +340,24 @@
       "name": "nested_lone_surrogate",
       "description": "An object nested in an unknown member holds \\ud83d alone.",
       "body": "{\"protocol\": 1, \"x\": {\"y\": [{\"z\": \"\\ud83d\"}]}, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_syntax"
+    },
+    {
+      "name": "depth_65_empty",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds 64 nested arrays, so the innermost is at depth 65. It is empty, and an empty array is still a level. The reason is json_syntax.",
+      "body": "{\"protocol\": 1, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_syntax"
+    },
+    {
+      "name": "depth_65_value",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds 64 nested arrays, so the innermost is at depth 65. It holds the number 1. The reason is json_syntax.",
+      "body": "{\"protocol\": 1, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_syntax"
+    },
+    {
+      "name": "depth_65_mixed",
+      "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds arrays and objects in turn, an array at depth 2 and an object at depth 65, which holds null. The reason is json_syntax.",
+      "body": "{\"protocol\": 1, \"x\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": [{\"a\": null}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
       "reason": "json_syntax"
     },
     {
