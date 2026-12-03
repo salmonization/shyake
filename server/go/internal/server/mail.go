@@ -74,8 +74,8 @@ func (s *Server) submit(q *request) (*reply, error) {
 	if held {
 		return ok(answer)
 	}
-	s.waiters.notify(e.Sender)
-	s.waiters.notify(e.Recipient)
+	s.waiters.notify(e.Sender, store.FolderSent)
+	s.waiters.notify(e.Recipient, store.FolderInbox)
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
@@ -158,22 +158,35 @@ func (s *Server) list(q *request) (*reply, error) {
 		return nil, err
 	}
 	addr := p.addr.String()
-	deadline := time.NewTimer(time.Duration(wait) * time.Second)
-	defer deadline.Stop()
-	for {
-		changed := s.waiters.channel(addr)
+	read := func() (*reply, error) {
 		entries, cursor, err := s.st.List(addr, folder, after, hasAfter, limit)
 		if err != nil {
 			return nil, storeError(err)
 		}
-		if len(entries) > 0 || wait == 0 {
+		return ok(s.makeList(entries, cursor))
+	}
+	if wait == 0 {
+		return read()
+	}
+	deadline := time.NewTimer(time.Duration(wait) * time.Second)
+	defer deadline.Stop()
+	for {
+		changed, stop := s.waiters.wait(addr, folder)
+		entries, cursor, err := s.st.List(addr, folder, after, hasAfter, limit)
+		if err != nil || len(entries) > 0 {
+			stop()
+			if err != nil {
+				return nil, storeError(err)
+			}
 			return ok(s.makeList(entries, cursor))
 		}
 		select {
 		case <-changed:
 		case <-deadline.C:
-			wait = 0
+			stop()
+			return read()
 		case <-q.r.Context().Done():
+			stop()
 			return ok(s.makeList(entries, cursor))
 		}
 	}
@@ -330,30 +343,45 @@ func (s *Server) changeBlock(q *request, change func(addr, target string) error)
 	return ok(empty{})
 }
 
-// notifier wakes long polls of an account when its mailbox gets an entry.
-// A waiter takes the account's channel before it reads the mailbox, so that
-// an entry stored after the read closes the channel it waits on.
+// notifier wakes the long polls of one account and folder when that folder
+// gets an entry. A waiter takes its channel before it reads the mailbox, so
+// that an entry stored after the read closes the channel it waits on.
 type notifier struct {
 	mu sync.Mutex
-	m  map[string]chan struct{}
+	m  map[mailbox]map[chan struct{}]struct{}
 }
 
-func (n *notifier) channel(addr string) <-chan struct{} {
+type mailbox struct{ addr, folder string }
+
+// wait adds a waiter for the folder of addr. stop removes it, if notify has
+// not, and must be called when the waiter gives up.
+func (n *notifier) wait(addr, folder string) (changed <-chan struct{}, stop func()) {
+	k := mailbox{addr, folder}
+	c := make(chan struct{})
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	c := n.m[addr]
-	if c == nil {
-		c = make(chan struct{})
-		n.m[addr] = c
+	if n.m[k] == nil {
+		n.m[k] = map[chan struct{}]struct{}{}
 	}
-	return c
+	n.m[k][c] = struct{}{}
+	return c, func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		if set := n.m[k]; set != nil {
+			delete(set, c)
+			if len(set) == 0 {
+				delete(n.m, k)
+			}
+		}
+	}
 }
 
-func (n *notifier) notify(addr string) {
+func (n *notifier) notify(addr, folder string) {
+	k := mailbox{addr, folder}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if c := n.m[addr]; c != nil {
+	for c := range n.m[k] {
 		close(c)
-		delete(n.m, addr)
 	}
+	delete(n.m, k)
 }
