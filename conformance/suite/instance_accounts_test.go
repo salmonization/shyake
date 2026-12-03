@@ -302,6 +302,55 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 				t.Fatal("stored endorsement did not update to new endorsement")
 			}
 		})
+
+		// SPEC.md §9.1: JSON nesting depth limit is 64 with the body's object
+		// at depth 1; depth 64 succeeds and depth 65 (empty or with a value)
+		// answers 400 bad_request.
+		t.Run("JSONNestingDepth", func(t *testing.T) {
+			submitWithX := func(t *testing.T, xJSON string) *Resp {
+				t.Helper()
+				rawEnv, mailID := SealMail(t, acct, acct, 0, "depth", "body")
+				pow := MintPowB64(t, shyake.MailChallenge(mailID), c.PowBits)
+				envB64 := shyake.EncodeBase64(rawEnv)
+				body := []byte(`{"envelope":"` + envB64 + `","x":` + xJSON + `}`)
+				r, err := c.DoSigned(
+					context.Background(), http.MethodPost, "mail",
+					acct, shyake.KeyIdentity, 0, pow, body,
+				)
+				if err != nil {
+					t.Fatalf("POST mail depth: %v", err)
+				}
+				return r
+			}
+			nested := func(n int, inner string) string {
+				return strings.Repeat("[", n) + inner + strings.Repeat("]", n)
+			}
+
+			t.Run("depth_64", func(t *testing.T) {
+				submitWithX(t, nested(63, "1")).AssertStatus(t, http.StatusCreated)
+			})
+			t.Run("depth_65_empty", func(t *testing.T) {
+				submitWithX(t, nested(64, "")).
+					AssertError(t, http.StatusBadRequest, "bad_request")
+			})
+			t.Run("depth_65_value", func(t *testing.T) {
+				submitWithX(t, nested(64, "1")).
+					AssertError(t, http.StatusBadRequest, "bad_request")
+			})
+		})
+
+		// SPEC.md §9.1, §9.5.7: missing REQUIRED member envelope on POST mail
+		// answers 400 bad_request.
+		t.Run("missing_envelope", func(t *testing.T) {
+			r, err := c.DoSigned(
+				context.Background(), http.MethodPost, "mail",
+				acct, shyake.KeyIdentity, 0, zeroPow, []byte(`{}`),
+			)
+			if err != nil {
+				t.Fatalf("POST mail missing envelope: %v", err)
+			}
+			r.AssertError(t, http.StatusBadRequest, "bad_request")
+		})
 	})
 
 	// SPEC.md §9.1: SHOULD reject a non-mail request body larger than 65536
@@ -479,6 +528,185 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 			t.Fatalf("DELETE other account: %v", err)
 		}
 		respDel.AssertError(t, http.StatusUnauthorized, "auth_failed")
+	})
+
+	// SPEC.md §9.3: before check 1, every auth header is present and has its
+	// form (Shyake-Time decimal without leading zero <= 2^53-1, Shyake-Key
+	// exact case, Shyake-Signature valid signature bytes), else 401 auth_failed.
+	t.Run("HeaderFormsBeforeCheck1", func(t *testing.T) {
+		now := NowUnix()
+		qNow := &shyake.Request{
+			Method:  http.MethodGet,
+			Host:    c.Host,
+			Path:    "blocks",
+			Address: acct.Address,
+			Key:     shyake.KeyIdentity,
+			Time:    now,
+		}
+		sigNow, err := shyake.SignRequest(acct.Identity, qNow)
+		if err != nil {
+			t.Fatalf("SignRequest: %v", err)
+		}
+		validSig := shyake.EncodeBase64(sigNow[:])
+		staleTime := strconv.FormatUint(now-400, 10)
+		shortSig := shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize-1))
+
+		base := func(timeVal string) map[string]string {
+			return map[string]string{
+				"Shyake-Address":   acct.Address.String(),
+				"Shyake-Key":       shyake.KeyIdentity.String(),
+				"Shyake-Time":      timeVal,
+				"Shyake-Signature": validSig,
+			}
+		}
+
+		cases := []struct {
+			name    string
+			headers map[string]string
+		}{
+			{"time_leading_zero", base("0" + strconv.FormatUint(now, 10))},
+			{"time_plus_sign", base("+5")},
+			{"time_exponent", base("1e3")},
+			{"time_2_53", base("9007199254740992")},
+			{
+				"key_wrong_case",
+				map[string]string{
+					"Shyake-Address":   acct.Address.String(),
+					"Shyake-Key":       "Identity",
+					"Shyake-Time":      staleTime,
+					"Shyake-Signature": validSig,
+				},
+			},
+			{
+				"signature_undecodable",
+				map[string]string{
+					"Shyake-Address":   acct.Address.String(),
+					"Shyake-Key":       shyake.KeyIdentity.String(),
+					"Shyake-Time":      staleTime,
+					"Shyake-Signature": "!!not-base64!!",
+				},
+			},
+			{
+				"signature_wrong_length",
+				map[string]string{
+					"Shyake-Address":   acct.Address.String(),
+					"Shyake-Key":       shyake.KeyIdentity.String(),
+					"Shyake-Time":      staleTime,
+					"Shyake-Signature": shortSig,
+				},
+			},
+			{
+				"missing_address",
+				map[string]string{
+					"Shyake-Key":       shyake.KeyIdentity.String(),
+					"Shyake-Time":      staleTime,
+					"Shyake-Signature": validSig,
+				},
+			},
+			{
+				"missing_key",
+				map[string]string{
+					"Shyake-Address":   acct.Address.String(),
+					"Shyake-Time":      staleTime,
+					"Shyake-Signature": validSig,
+				},
+			},
+			{
+				"missing_time",
+				map[string]string{
+					"Shyake-Address":   acct.Address.String(),
+					"Shyake-Key":       shyake.KeyIdentity.String(),
+					"Shyake-Signature": validSig,
+				},
+			},
+			{
+				"missing_signature",
+				map[string]string{
+					"Shyake-Address": acct.Address.String(),
+					"Shyake-Key":     shyake.KeyIdentity.String(),
+					"Shyake-Time":    staleTime,
+				},
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				r, err := c.DoRaw(
+					context.Background(), http.MethodGet,
+					"blocks", c.Host, tc.headers, nil,
+				)
+				if err != nil {
+					t.Fatalf("GET blocks (%s): %v", tc.name, err)
+				}
+				r.AssertError(t, http.StatusUnauthorized, "auth_failed")
+			})
+		}
+
+		// Contrast: well-formed Shyake-Time 400s off answers time_out_of_window.
+		t.Run("valid_time_400s_off", func(t *testing.T) {
+			r, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				"blocks", c.Host, base(staleTime), nil,
+			)
+			if err != nil {
+				t.Fatalf("GET blocks stale time: %v", err)
+			}
+			r.AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		})
+	})
+
+	// SPEC.md §9.1, §9.3: path address is checked first (400 address_invalid),
+	// then the request body (400 bad_request), then request authentication
+	// (401 auth_failed).
+	t.Run("BodyBeforeAuth", func(t *testing.T) {
+		badSigHeaders := func(kind shyake.KeyKind) map[string]string {
+			return map[string]string{
+				"Shyake-Address":   acct.Address.String(),
+				"Shyake-Key":       kind.String(),
+				"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+				"Shyake-Signature": zeroSignature,
+			}
+		}
+
+		cases := []struct {
+			name     string
+			method   string
+			target   string
+			key      shyake.KeyKind
+			wantCode string
+		}{
+			{
+				"endorsement", http.MethodPut,
+				"accounts/" + acct.Address.String() + "/endorsement",
+				shyake.KeyIdentity, "bad_request",
+			},
+			{
+				"replacement", http.MethodPost,
+				"accounts/" + acct.Address.String() + "/replacement",
+				shyake.KeyRecovery, "bad_request",
+			},
+			{
+				"burn", http.MethodPost,
+				"burn",
+				shyake.KeyIdentity, "bad_request",
+			},
+			{
+				"path_address_before_body", http.MethodPut,
+				"accounts/NotCanonical@" + env.open.Host + "/endorsement",
+				shyake.KeyIdentity, "address_invalid",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				r, err := c.DoRaw(
+					context.Background(), tc.method, tc.target,
+					c.Host, badSigHeaders(tc.key), []byte(`{}`),
+				)
+				if err != nil {
+					t.Fatalf("%s %s: %v", tc.method, tc.target, err)
+				}
+				r.AssertError(t, http.StatusBadRequest, tc.wantCode)
+			})
+		}
 	})
 }
 
@@ -862,6 +1090,77 @@ func testInstanceAccountsLifecycle(t *testing.T, env *instanceEnv) {
 			t.Fatalf("CraftEndorsement wrong sig: %v", err)
 		}
 		putEnd(rawWrongSig).AssertError(t, http.StatusBadRequest, "malformed_object")
+
+		// SPEC.md §7.2, §9.5.4: uploaded endorsement not_after within 300s in
+		// the past is accepted (200) and replaces an older not_before; more
+		// than 300s in the past answers 401 time_out_of_window.
+		t.Run("NotAfterClockSkew", func(t *testing.T) {
+			skewAcct := mustNewAccount(t, env.open.Host, "")
+			initEnd, err := shyake.SignEndorsement(
+				skewAcct.Identity, skewAcct.KEM.PublicKey(), now-1000, now+3600,
+			)
+			if err != nil {
+				t.Fatalf("SignEndorsement init: %v", err)
+			}
+			skewAcct.Endorsement = initEnd
+			c.MustRegister(t, skewAcct, "")
+
+			skewTarget := "accounts/" + skewAcct.Address.String() + "/endorsement"
+			putSkew := func(raw []byte) *Resp {
+				body, _ := json.Marshal(map[string]string{
+					"endorsement": shyake.EncodeBase64(raw),
+				})
+				r, err := c.DoSigned(
+					context.Background(), http.MethodPut, skewTarget,
+					skewAcct, shyake.KeyIdentity, 0, "", body,
+				)
+				if err != nil {
+					t.Fatalf("PUT skew endorsement: %v", err)
+				}
+				return r
+			}
+
+			kemIn, err := shyake.NewKEMKey()
+			if err != nil {
+				t.Fatalf("NewKEMKey: %v", err)
+			}
+			endInSkew, err := shyake.SignEndorsement(
+				skewAcct.Identity, kemIn.PublicKey(), now-500, now-200,
+			)
+			if err != nil {
+				t.Fatalf("SignEndorsement within skew: %v", err)
+			}
+			putSkew(endInSkew.Marshal()).AssertStatus(t, http.StatusOK)
+
+			respCheck, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				"accounts/"+skewAcct.Address.String(), c.Host, nil, nil,
+			)
+			if err != nil {
+				t.Fatalf("GET skew account: %v", err)
+			}
+			respCheck.AssertStatus(t, http.StatusOK)
+			gotID, err := shyake.ParseIdentity(respCheck.Body, skewAcct.Address)
+			if err != nil {
+				t.Fatalf("ParseIdentity skew: %v", err)
+			}
+			if !bytes.Equal(gotID.Endorsement.Marshal(), endInSkew.Marshal()) {
+				t.Fatal("not_after 200s ago did not replace stored endorsement")
+			}
+
+			kemOut, err := shyake.NewKEMKey()
+			if err != nil {
+				t.Fatalf("NewKEMKey: %v", err)
+			}
+			endPastSkew, err := shyake.SignEndorsement(
+				skewAcct.Identity, kemOut.PublicKey(), now-450, now-400,
+			)
+			if err != nil {
+				t.Fatalf("SignEndorsement past skew: %v", err)
+			}
+			putSkew(endPastSkew.Marshal()).
+				AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		})
 	})
 
 	// SPEC.md §7.5, §8.4, §9.4, §9.5.5: identity replacement, idempotent

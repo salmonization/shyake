@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -249,6 +250,71 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 			t.Fatalf("mockPeer recorded %d burns, want 1", got)
 		}
 	})
+
+	// SPEC.md §11.1: every POST burn sends POST relay/burn again, even after
+	// an earlier burn already succeeded.
+	t.Run("RepeatBurnAlwaysRelays", func(t *testing.T) {
+		env.mockPeer.ResetRecords()
+		env.mockPeer.SetRelayHandler(nil)
+		env.mockPeer.SetRelayBurnHandler(nil)
+		defer env.mockPeer.SetRelayBurnHandler(nil)
+
+		sender := mustNewAccount(t, env.open.Host, "")
+		c.MustRegister(t, sender, "")
+		remoteRecip := mustNewAccount(t, env.mockPeer.Host, "")
+		env.mockPeer.AddAccount(remoteRecip)
+
+		_, mailID := c.MustSubmitMail(t, sender, remoteRecip, "repeat burn", "body")
+
+		stmt, err := shyake.SignBurn(sender.Identity, mailID, sender.Address, NowUnix())
+		if err != nil {
+			t.Fatalf("SignBurn: %v", err)
+		}
+		stmtRaw, _ := stmt.Marshal()
+		burnBody, _ := json.Marshal(map[string]string{
+			"statement": shyake.EncodeBase64(stmtRaw),
+		})
+
+		resp1, err := c.DoSigned(
+			context.Background(), http.MethodPost, "burn",
+			sender, shyake.KeyIdentity, 0, "", burnBody,
+		)
+		if err != nil {
+			t.Fatalf("first POST burn: %v", err)
+		}
+		resp1.AssertStatus(t, http.StatusOK)
+		var out1 BurnResponse
+		resp1.DecodeJSON(t, &out1)
+		if out1.Relay != "done" {
+			t.Fatalf("first burn relay = %q, want done", out1.Relay)
+		}
+		if got := len(env.mockPeer.RecordedBurns()); got != 1 {
+			t.Fatalf("mockPeer recorded %d burns after first POST burn, want 1", got)
+		}
+
+		var secondHits atomic.Int64
+		env.mockPeer.SetRelayBurnHandler(func(w http.ResponseWriter, _ *http.Request) {
+			secondHits.Add(1)
+			writeError(w, http.StatusServiceUnavailable, "internal_error", "down")
+		})
+
+		resp2, err := c.DoSigned(
+			context.Background(), http.MethodPost, "burn",
+			sender, shyake.KeyIdentity, 0, "", burnBody,
+		)
+		if err != nil {
+			t.Fatalf("second POST burn: %v", err)
+		}
+		resp2.AssertStatus(t, http.StatusOK)
+		var out2 BurnResponse
+		resp2.DecodeJSON(t, &out2)
+		if out2.Relay != "failed" {
+			t.Fatalf("second burn relay = %q, want failed", out2.Relay)
+		}
+		if got := secondHits.Load(); got != 1 {
+			t.Fatalf("mockPeer received %d second relay/burn requests, want 1", got)
+		}
+	})
 }
 
 func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
@@ -280,6 +346,61 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		}
 		return resp
 	}
+
+	// SPEC.md §9.1, §9.5.11, §10.4: missing or undecodable pow on POST relay
+	// is 400 bad_request (before max_envelope_size); a 15-byte decoded pow
+	// fails step 2 with 403 pow_invalid.
+	t.Run("PostRelayBodyAndPow", func(t *testing.T) {
+		recip := mustNewAccount(t, env.open.Host, "")
+		c.MustRegister(t, recip, "")
+		remoteSender := mustNewAccount(t, env.mockPeer.Host, "")
+		env.mockPeer.AddAccount(remoteSender)
+		rawValid, _ := SealMail(t, remoteSender, recip, 0, "relay pow", "body")
+		validB64 := shyake.EncodeBase64(rawValid)
+		bigB64 := shyake.EncodeBase64(make([]byte, defaultMaxEnvelopeSize+1))
+		shortPow := shyake.EncodeBase64(make([]byte, 15))
+		shortBody := []byte(`{"envelope":"` + validB64 + `","pow":"` + shortPow + `"}`)
+
+		cases := []struct {
+			name       string
+			body       []byte
+			wantStatus int
+			wantCode   string
+		}{
+			{
+				"missing_pow",
+				[]byte(`{"envelope":"` + validB64 + `"}`),
+				http.StatusBadRequest, "bad_request",
+			},
+			{
+				"undecodable_pow",
+				[]byte(`{"envelope":"` + validB64 + `","pow":"!!"}`),
+				http.StatusBadRequest, "bad_request",
+			},
+			{
+				"short_pow_15_bytes",
+				shortBody,
+				http.StatusForbidden, "pow_invalid",
+			},
+			{
+				"oversized_envelope_missing_pow",
+				[]byte(`{"envelope":"` + bigB64 + `"}`),
+				http.StatusBadRequest, "bad_request",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				r, err := c.DoRaw(
+					context.Background(), http.MethodPost,
+					"relay", c.Host, nil, tc.body,
+				)
+				if err != nil {
+					t.Fatalf("POST relay (%s): %v", tc.name, err)
+				}
+				r.AssertError(t, tc.wantStatus, tc.wantCode)
+			})
+		}
+	})
 
 	// SPEC.md §10.4 steps 1–8 in order, plus happy path, idempotency, and quota.
 	t.Run("PostRelayStepsInOrder", func(t *testing.T) {
@@ -410,6 +531,77 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		rawUnavail, unavailID := SealMail(t, unavailSender, recip, 0, "unavail", "body")
 		postRelay(c, rawUnavail, MintPowB64(t, shyake.MailChallenge(unavailID), c.PowBits)).
 			AssertError(t, http.StatusBadGateway, "identity_unavailable")
+
+		// SPEC.md §10.4 step 8, §9.5.2: a 2xx identity answer that a client
+		// would reject (wrong address or missing required members) answers
+		// 502 identity_unavailable.
+		t.Run("Step8_BadIdentityAnswer", func(t *testing.T) {
+			t.Run("wrong_address", func(t *testing.T) {
+				badSender := mustNewAccount(t, env.mockPeer.Host, "")
+				wrongResp := makeIdentityResp(
+					env.mockPeer, badSender, "wrong_user@"+env.mockPeer.Host,
+				)
+				env.mockPeer.SetAccountHandler(
+					badSender.Address.String(),
+					func(w http.ResponseWriter, _ *http.Request) {
+						writeJSON(w, http.StatusOK, wrongResp)
+					},
+				)
+				raw, id := SealMail(t, badSender, recip, 0, "wrong addr", "body")
+				pow := MintPowB64(t, shyake.MailChallenge(id), c.PowBits)
+				r := postRelay(c, raw, pow)
+				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			})
+
+			t.Run("missing_member", func(t *testing.T) {
+				badSender := mustNewAccount(t, env.mockPeer.Host, "")
+				idPub := badSender.Identity.PublicKey()
+				idB64 := shyake.EncodeBase64(idPub[:])
+				env.mockPeer.SetAccountHandler(
+					badSender.Address.String(),
+					func(w http.ResponseWriter, _ *http.Request) {
+						writeJSON(w, http.StatusOK, map[string]string{
+							"address":      badSender.Address.String(),
+							"identity_key": idB64,
+						})
+					},
+				)
+				raw, id := SealMail(t, badSender, recip, 0, "missing", "body")
+				pow := MintPowB64(t, shyake.MailChallenge(id), c.PowBits)
+				r := postRelay(c, raw, pow)
+				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			})
+		})
+
+		// SPEC.md §10.4 step 8, §10.5: outbound GET accounts waits at most 15s
+		// and treats a later answer as none (502 identity_unavailable).
+		t.Run("Step8_IdentityLookupTimeout", func(t *testing.T) {
+			slowSender := mustNewAccount(t, env.mockPeer.Host, "")
+			lateResp := makeIdentityResp(
+				env.mockPeer, slowSender, slowSender.Address.String(),
+			)
+			env.mockPeer.SetAccountHandler(
+				slowSender.Address.String(),
+				func(w http.ResponseWriter, r *http.Request) {
+					timer := time.NewTimer(26 * time.Second)
+					defer timer.Stop()
+					select {
+					case <-timer.C:
+						writeJSON(w, http.StatusOK, lateResp)
+					case <-r.Context().Done():
+					}
+				},
+			)
+			rawSlow, slowID := SealMail(t, slowSender, recip, 0, "slow id", "timeout")
+			powSlow := MintPowB64(t, shyake.MailChallenge(slowID), c.PowBits)
+
+			start := time.Now()
+			postRelay(c, rawSlow, powSlow).
+				AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			if elapsed := time.Since(start); elapsed > 25*time.Second {
+				t.Fatalf("identity timeout took %v, expected <= 25s", elapsed)
+			}
+		})
 
 		// Step 8: envelope signature does not match fetched identity key ->
 		// 400 malformed_object.
@@ -591,6 +783,58 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		unavailRaw, _ := unavailStmt.Marshal()
 		postRelayBurn(c, unavailRaw).
 			AssertError(t, http.StatusBadGateway, "identity_unavailable")
+
+		// SPEC.md §11.2 step 4, §9.5.2: a 2xx actor identity answer that a
+		// client would reject answers 502 identity_unavailable.
+		t.Run("Step4_BadIdentityAnswer", func(t *testing.T) {
+			t.Run("wrong_address", func(t *testing.T) {
+				badRecip := mustNewAccount(t, env.mockPeer.Host, "")
+				_, bid := c.MustSubmitMail(t, localSender, badRecip, "burn", "body")
+				wrongResp := makeIdentityResp(
+					env.mockPeer, badRecip, "wrong_actor@"+env.mockPeer.Host,
+				)
+				env.mockPeer.SetAccountHandler(
+					badRecip.Address.String(),
+					func(w http.ResponseWriter, _ *http.Request) {
+						writeJSON(w, http.StatusOK, wrongResp)
+					},
+				)
+				st, err := shyake.SignBurn(
+					badRecip.Identity, bid, badRecip.Address, NowUnix(),
+				)
+				if err != nil {
+					t.Fatalf("SignBurn: %v", err)
+				}
+				stRaw, _ := st.Marshal()
+				r := postRelayBurn(c, stRaw)
+				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			})
+
+			t.Run("missing_member", func(t *testing.T) {
+				badRecip := mustNewAccount(t, env.mockPeer.Host, "")
+				_, bid := c.MustSubmitMail(t, localSender, badRecip, "burn", "body")
+				idPub := badRecip.Identity.PublicKey()
+				idB64 := shyake.EncodeBase64(idPub[:])
+				env.mockPeer.SetAccountHandler(
+					badRecip.Address.String(),
+					func(w http.ResponseWriter, _ *http.Request) {
+						writeJSON(w, http.StatusOK, map[string]string{
+							"address":      badRecip.Address.String(),
+							"identity_key": idB64,
+						})
+					},
+				)
+				st, err := shyake.SignBurn(
+					badRecip.Identity, bid, badRecip.Address, NowUnix(),
+				)
+				if err != nil {
+					t.Fatalf("SignBurn: %v", err)
+				}
+				stRaw, _ := st.Marshal()
+				r := postRelayBurn(c, stRaw)
+				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			})
+		})
 
 		// Step 4: invalid signature -> 400 malformed_object.
 		forgedStmt, err := CraftBurnStatement(
@@ -963,4 +1207,17 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 		respSlowCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
 	})
+}
+
+func makeIdentityResp(mp *MockPeer, acct *Account, address string) *IdentityResponse {
+	idPub := acct.Identity.PublicKey()
+	recPub := acct.Recovery.PublicKey()
+	return &IdentityResponse{
+		Address:      address,
+		IdentityKey:  shyake.EncodeBase64(idPub[:]),
+		RecoveryKey:  shyake.EncodeBase64(recPub[:]),
+		Endorsement:  shyake.EncodeBase64(acct.Endorsement.Marshal()),
+		Replacements: []string{},
+		Instance:     mp.Descriptor(),
+	}
 }
