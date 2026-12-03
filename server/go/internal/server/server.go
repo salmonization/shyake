@@ -53,7 +53,7 @@ func New(
 		invites:  map[string]store.Invite{},
 		reserved: map[string]bool{},
 		allowed:  map[string]bool{},
-		waiters:  notifier{m: map[string]chan struct{}{}},
+		waiters:  notifier{m: map[mailbox]map[chan struct{}]struct{}{}},
 		clock:    time.Now,
 		desc: descriptor{
 			Protocol:        1,

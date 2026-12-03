@@ -58,7 +58,7 @@ func (s *Server) relayOut(
 	if err := s.st.StoreSent(e, k, q.now); err != nil {
 		return nil, storeError(err)
 	}
-	s.waiters.notify(e.Sender)
+	s.waiters.notify(e.Sender, store.FolderSent)
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
@@ -153,7 +153,7 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 	if err := s.st.DeliverInbound(e, s.cfg.MaxMailboxBytes, q.now); err != nil {
 		return nil, storeError(err)
 	}
-	s.waiters.notify(e.Recipient)
+	s.waiters.notify(e.Recipient, store.FolderInbox)
 	return &reply{status: http.StatusCreated, body: mailIDAnswer{id.String()}}, nil
 }
 

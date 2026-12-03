@@ -280,11 +280,12 @@ Cursors: a cursor is a random value of the state file and a position in the acco
 The random value is chosen when the state file is created and again at each import. A cursor with
 another value answers `400 bad_request` (SPEC.md §9.5.8).
 
-Long polling: `GET mail` with `wait` takes the account's notification channel, reads the mailbox,
-and, when the list is empty, waits on that channel, the `wait` timer, or the end of the request.
-Every delivery closes the channels of the sender and the recipient after its transaction commits.
-Because a waiter takes the channel before it reads, a delivery that commits after the read still
-wakes it.
+Long polling: `GET mail` with `wait` above 0 registers a channel of its own for the account and
+folder, reads the mailbox, and, when the list is empty, waits on that channel, the `wait` timer,
+or the end of the request. A delivery closes the channels of the sender's `sent` folder and the
+recipient's `inbox` after its transaction commits, so sending does not wake a wait on the inbox.
+Because a waiter registers before it reads, a delivery that commits after the read still wakes it.
+A wait that ends any other way removes its channel. `wait=0` registers none.
 
 ## Dependencies
 
