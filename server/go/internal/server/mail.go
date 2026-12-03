@@ -239,15 +239,15 @@ type burnAnswer struct {
 
 // burn is POST burn (SPEC.md §11.1).
 func (s *Server) burn(q *request) (*reply, error) {
-	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
-	if err != nil {
-		return nil, err
-	}
 	o, err := s.object(q)
 	if err != nil {
 		return nil, err
 	}
 	raw, err := binary(o, "statement")
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -351,9 +351,9 @@ func TestCheckTwoScope(t *testing.T) {
 	if _, err := shyake.ParseIdentity(ans.body, remote.addr); err != nil {
 		t.Fatalf("proxied answer: %v", err)
 	}
-	body := jsonBody(t, map[string]string{
-		"endorsement": shyake.EncodeBase64(salmon.end.Marshal()),
-	})
+	end := shyake.EncodeBase64(salmon.end.Marshal())
+	body := jsonBody(t, map[string]string{"endorsement": end})
+	replacement := jsonBody(t, map[string]string{"statement": "AAAA", "endorsement": end})
 	for _, tc := range []struct {
 		method, target string
 		key            shyake.KeyKind
@@ -365,7 +365,7 @@ func TestCheckTwoScope(t *testing.T) {
 		},
 		{
 			http.MethodPost, "accounts/" + other.addr.String() + "/replacement",
-			shyake.KeyRecovery, body,
+			shyake.KeyRecovery, replacement,
 		},
 		{http.MethodDelete, "accounts/" + other.addr.String(), shyake.KeyRecovery, nil},
 	} {
