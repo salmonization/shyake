@@ -62,7 +62,21 @@
     },
     {
       "name": "escapes",
-      "description": "The implementation string uses \\u escapes: é, ☕, a surrogate pair for U+1F600, and an escaped U+FFFD.",
+      "description": "The implementation string is written with \\u escapes: \\u00e9 (é), \\u2615 (☕), the surrogate pair \\ud83d\\ude00 (U+1F600), and \\ufffd.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"caf\\u00e9 \\u2615 \\ud83d\\ude00 \\ufffd\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "implementation": "café ☕ 😀 �"
+      }
+    },
+    {
+      "name": "utf8_literal",
+      "description": "The same implementation string as in escapes, written as UTF-8 without escapes.",
       "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"café ☕ 😀 �\"}",
       "descriptor": {
         "protocol": 1,
@@ -77,7 +91,7 @@
     {
       "name": "escaped_name",
       "description": "A member name written with an escape is the same name: pow\\u005fbits is pow_bits.",
-      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow\\u005fbits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
       "descriptor": {
         "protocol": 1,
         "host": "eee.coffee",
@@ -261,7 +275,7 @@
     {
       "name": "duplicate_after_escape",
       "description": "pow_bits, and pow\\u005fbits, which is the same name.",
-      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"pow\\u005fbits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
       "reason": "json_duplicate_name"
     },
     {
