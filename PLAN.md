@@ -60,8 +60,9 @@ In progress:
 - The order of request checks (SPEC.md §9.1): the target and the body before the proof of work
   and authentication. server/cf follows it. server/go and the suite follow up for the target.
 - The notification channel (SPEC.md §9.6, D42), attachments and files in parts (§6.6, D43), and
-  the share of an inbox per sender (§12.4, D44): the vectors and lib/go, then server/go and
-  server/cf, then the suite.
+  the share of an inbox per sender (§12.4, D44). The vectors, lib/go, and server/cf's channel are
+  in. server/go's channel and the suite's channel tests come next. Neither server limits the share
+  per sender yet.
 
 Then, in this order:
 

@@ -1581,11 +1581,14 @@ the waiting of Section 9.5.8. An instance that serves it sets `notify` to `true`
 Opening:
 
 - The client opens `wss://<host>/_shyake/v1/notify` with no query and no signature headers.
-- An instance that does not serve the channel answers `400 bad_request` (Section 9.1). One that
-  refuses to open it answers with the errors of Section 9.2, for example `429 rate_limited`.
+- An instance answers `400 bad_request` (Section 9.1) when it does not serve the channel, and
+  when the request is not a WebSocket upgrade. One that refuses to open the channel answers with
+  the errors of Section 9.2, for example `429 rate_limited`.
+- An instance MUST NOT refuse a channel for its `Origin` header. The login authenticates the
+  channel, not a cookie, so a page of another origin that opens one gains nothing.
 
 Messages are WebSocket text messages. Each holds one JSON object that follows Section 9.1, except
-`ping` and `pong` below.
+`ping` and `pong` below. A message from the client is at most 8192 bytes.
 
 Login:
 
@@ -1632,9 +1635,17 @@ The instance closes the channel with one of these codes:
 
 Rules:
 
+- The client sends one login. The instance closes the channel with `4000` on any other message
+  from the client except `ping`, on a binary message, on a message longer than 8192 bytes, and on
+  a login that is not a JSON object with the string members `address` and `signature`.
+- A login fails, with `4001`, when its address is not the canonical address of an account of the
+  instance, when the account is destroyed, and when the signature does not decode or does not
+  verify. A login that arrives more than 10 seconds after the channel opened also fails, even if
+  the instance has not closed the channel yet.
 - An instance MUST close every channel of an account with `4002` when it replaces the account's
   identity or destroys the account.
-- An instance MAY limit the channels of one account. It SHOULD allow at least 8, and closes a
+- An instance MAY limit the channels of one account. It SHOULD allow at least 8. The limit counts
+  the channels that have logged in. The instance checks it once a login verifies, and closes a
   channel over the limit with `4003`.
 - Opening a channel counts against the limits of Section 13.4. An instance logs it as
   `GET notify`.
