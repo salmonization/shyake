@@ -148,15 +148,20 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	pair.Implementation = strp("café ☕ 😀 \ufffd")
 	dv(
 		"escapes",
-		"The implementation string uses \\u escapes: é, ☕, a surrogate pair for "+
-			"U+1F600, and an escaped U+FFFD.",
+		"The implementation string is written with \\u escapes: \\u00e9 (é), "+
+			"\\u2615 (☕), the surrogate pair \\ud83d\\ude00 (U+1F600), and \\ufffd.",
+		r(`"shyake-server-go v1.0.0"`, `"caf\u00e9 \u2615 \ud83d\ude00 \ufffd"`), pair,
+	)
+	dv(
+		"utf8_literal",
+		"The same implementation string as in escapes, written as UTF-8 without escapes.",
 		r(`"shyake-server-go v1.0.0"`, "\"café ☕ 😀 \ufffd\""), pair,
 	)
 	dv(
 		"escaped_name",
 		"A member name written with an escape is the same name: "+
 			"pow\\u005fbits is pow_bits.",
-		r(`"pow_bits"`, `"pow_bits"`), baseFields,
+		r(`"pow_bits"`, `"pow\u005fbits"`), baseFields,
 	)
 	dv(
 		"whitespace", "Tabs, line feeds, and carriage returns between tokens.",
@@ -257,7 +262,7 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	)
 	di(
 		"duplicate_after_escape", "pow_bits, and pow\\u005fbits, which is the same name.",
-		r(`"pow_bits": 22`, `"pow_bits": 22, "pow_bits": 22`), ReasonJSONDuplicate,
+		r(`"pow_bits": 22`, `"pow_bits": 22, "pow\u005fbits": 22`), ReasonJSONDuplicate,
 	)
 	di(
 		"duplicate_unknown", "An unknown member twice is a repeated name too.",
