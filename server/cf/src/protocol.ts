@@ -101,3 +101,12 @@ export async function powValid(
   if (nonce.length !== 16) return false;
   return leadingZeroBits(await powHash(challenge, nonce)) >= bits;
 }
+
+/** The bytes a login to the notification channel signs (SPEC.md §9.6). */
+export function notifyLoginBytes(
+  host: string,
+  address: string,
+  challenge: Uint8Array,
+): Uint8Array {
+  return new Writer().ascii8(host).ascii8(address).bytes(challenge).finish();
+}

@@ -587,7 +587,20 @@ async function receiveBurn(c: Ctx): Promise<Response> {
   return json(200, {});
 }
 
-/** The endpoints of SPEC.md §9.5, by method and path shape. */
+/**
+ * SPEC.md §9.6. The object accepts the WebSocket with the Hibernation API, so
+ * that an open channel costs nothing while no mail arrives (D42).
+ */
+async function openChannel(c: Ctx): Promise<Response> {
+  if (c.req.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+    fail('bad_request');
+  }
+  return c.store.fetch('https://store/notify', {
+    headers: {upgrade: 'websocket'},
+  });
+}
+
+/** The endpoints of SPEC.md §9.5 and §9.6, by method and path shape. */
 function route(method: string, segments: string[]): Route | null {
   const [a, b, c] = segments;
   const n = segments.length;
@@ -629,6 +642,8 @@ function route(method: string, segments: string[]): Route | null {
       return {endpoint: 'PUT blocks/<target>', handler: putBlock};
     case 'DELETE blocks/2':
       return {endpoint: 'DELETE blocks/<target>', handler: deleteBlock};
+    case 'GET notify/1':
+      return {endpoint: 'GET notify', handler: openChannel};
     case 'POST relay/1':
       return {endpoint: 'POST relay', handler: receiveRelay, mailBody: true};
     case 'POST relay/2':
@@ -667,7 +682,9 @@ async function api(
   const target = parseTarget(t);
   if (target === null) fail('bad_request');
   const r = route(req.method, target.segments);
-  if (r === null) fail('bad_request');
+  if (r === null || (r.handler === openChannel && !cfg.notify)) {
+    fail('bad_request');
+  }
   log.endpoint = r.endpoint;
   for (const name of target.params.keys()) {
     if (!r.params?.includes(name)) fail('bad_request');

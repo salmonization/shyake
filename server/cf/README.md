@@ -95,6 +95,8 @@ Settings are Worker variables. Set them in `wrangler.jsonc` under `vars`, in the
 | `SHYAKE_MAX_MAILBOX_BYTES` | `67108864` | The quota of each inbox: the sum of the sizes of the envelopes in it. A mail that does not fit answers `507 mailbox_full`. Sent mail does not count |
 | `SHYAKE_RATE_LIMIT` | `600` | Requests per minute from one client network address, in one Worker isolate. `0` turns it off |
 | `SHYAKE_ACCOUNT_RATE_LIMIT` | `300` | Signed requests per minute of one account, in one Worker isolate, counted after the signature verifies. `0` turns it off |
+| `SHYAKE_NOTIFY` | `on` | `on` or `off`: the notification channel (§9.6). When `on`, the descriptor has `"notify": true`. When `off`, `GET notify` answers `400 bad_request` |
+| `SHYAKE_NOTIFY_CHANNELS` | `8` | Channels one account may have logged in at once. A login over it closes with `4003` |
 | `SHYAKE_DEV_ALLOW_HOSTS` | empty | Development only (§10.5). Hosts, separated by commas, that the instance may reach at reserved addresses and over plain HTTP. It widens nothing for any other host |
 | `SHYAKE_ADMIN_SECRET` | empty | Secret. Turns on the admin entry for export and import when it has at least 32 characters |
 
@@ -198,7 +200,106 @@ From Cloudflare's documentation, for the Free plan:
 | Durable Object duration per day | 13,000 GB-s | One object, and a wait ends when its client goes |
 | Stored data | 5 GB | Mailbox quota per inbox |
 | Workers Logs | Off in `wrangler.jsonc` | See Logs |
+| WebSockets per object (Hibernation API) | 32,768 | One object holds every channel. CPU and memory may lower the practical number. `SHYAKE_NOTIFY_CHANNELS` bounds one account |
+| WebSocket attachment | 16,384 bytes | About 150 bytes: tag, challenge, state |
+| Tags per WebSocket | 10, 256 characters each | One tag of 32 hex characters |
+| WebSocket message received | 32 MiB | Every valid message is under 7 KB, and no message is kept |
+| Hibernation | After about 10 seconds idle, with no timer, request, or unfinished I/O | The login timeout is an alarm, not a timer. Hibernated channels stay connected |
+| Deploys | A hibernated object adopts new code and keeps its channels. A forced update, or one that reaches its delay before the object hibernates, closes them | Clients reconnect and list (§9.6) |
+| Shutdown or eviction of the object | Closes every channel | The `channels` table is cleared when the object starts with no WebSockets |
+| Rows written per day | 100,000 | About 4 to 5 for each channel opened |
 | Outbound network | Public Internet only | See Outbound requests |
+
+## Notification Channel (§9.6, D42)
+
+`GET notify` opens a WebSocket that tells a logged-in client when its inbox or sent folder gets a
+new entry. It is on by default. Set `SHYAKE_NOTIFY` to `off` to turn it off: the descriptor then
+has no `notify`, and `GET notify` answers `400 bad_request`, as for any endpoint the instance does
+not serve.
+
+How it runs:
+
+- The Worker checks the target (§9.1: no query), the client's rate limit, and that the request is a
+  WebSocket upgrade (`400 bad_request` otherwise), then passes it to the object.
+- The object accepts it with the Hibernation API (`ctx.acceptWebSocket`), so the object can sleep
+  while the channel stays open. It never calls `accept()`, which would bill duration for the whole
+  life of the connection.
+- The challenge and the login state live in the WebSocket's attachment
+  (`serializeAttachment`, about 150 bytes), so they outlive a hibernation.
+- The object keeps one row per channel in its SQLite table `channels`: a random tag, the address
+  once logged in, and the time it opened. Each WebSocket is accepted with its tag. A new entry
+  looks up the rows of that address through an index, and finds each WebSocket with
+  `ctx.getWebSockets(tag)`. A delivery touches only the channels of the account, never all of
+  them, and deserializes no attachment. The table is not part of an export.
+- The login signature is verified in the object, as the envelope signature is (D40).
+- A notification is sent after the transaction that stored the entry commits, from the same place
+  that wakes a waiting `GET mail`. A failed transaction sends nothing. The runtime also holds
+  outgoing messages until the write is durable.
+- `ping` is answered `pong` by `setWebSocketAutoResponse`, without waking the object.
+- The 10 seconds for the login are an alarm, set when a channel opens and no alarm is set. It
+  closes every channel still not logged in after 10 seconds with `4001`, and sets itself again for
+  the next one. A login that leaves no channel waiting deletes the alarm, so it fires only when a
+  client opens a channel and does not log in.
+- Replacing an identity or destroying an account removes the account's rows in the same
+  transaction, and closes their WebSockets with `4002` once it commits.
+
+Closing codes: `4000` for a binary message, a text that is not a JSON object of §9.1 with string
+`address` and `signature`, a second login message, or any message after `ready` other than `ping`.
+`4001` for a login that fails any check: an address that is not a canonical address of this host,
+an unknown or destroyed account, a signature that does not decode, has the wrong size, or does not
+verify, or an identity replaced while the signature was checked.
+
+### What the channel costs on the Free plan
+
+From Cloudflare's pricing page: a request opens a WebSocket, incoming messages count as 1 request
+per 20, outgoing messages and protocol pings cost nothing, alarm invocations are requests, each
+`setAlarm` is a row written, and an object that can hibernate is not billed for duration.
+
+| Event | Worker requests | Object requests | Rows written |
+|---|---|---|---|
+| Open a channel and log in | 1 | 1 + 1/20 for the login message | 1 (row) + 1 (`setAlarm`) + 1 (address) + `deleteAlarm` |
+| Close a channel | 0 | 0 | 1 |
+| A channel whose login never comes | 1 | 1 + 1 alarm, shared by the channels that opened within its 10 seconds | 3 |
+| A text `ping` | 0 | 0 (automatic response), see below | 0 |
+| One mail delivered to an account with open channels | as `POST mail` | as `POST mail`. The notifications are outgoing messages | 0 |
+
+A client that reconnects once an hour costs 24 Worker requests and about 25 object requests a day,
+against 2,880 and 5,760 for one that always waits with `wait=30`. The limit that comes first is
+then rows written (100,000 a day), at about 4 to 5 for each channel opened, so about 20,000 channel
+openings a day. While no mail arrives and no channel opens, the object hibernates and uses no
+duration.
+
+### What needs a deployed instance
+
+These are not in Cloudflare's documentation, and local workerd cannot show them:
+
+- How long Cloudflare keeps a channel open that carries nothing. §9.6 has the client send a ping
+  after 60 seconds of silence, and D42 records that this interval comes from no measurement.
+- Whether the automatic `pong` of `setWebSocketAutoResponse` counts as a request. The documentation
+  says it causes no duration and does not wake the object, and is silent on the request count.
+- How often the object really hibernates, and so how much duration a busy instance uses.
+
+### Measured locally
+
+`npm test` runs `test/notify.test.ts`: the closing codes, the folders, `ping`, `4002`, a delivery
+whose storage fails, and channels that survive an eviction of the object (`evictDurableObject`
+with hibernated WebSockets, which local workerd supports).
+
+`npx vitest run -c vitest.load.config.ts --reporter=verbose` opens 1000 channels of one account in
+local workerd, logs each in, and delivers one mail (`test/load/notify.load-test.ts`). Times are wall
+time in the object, measured around each handler. The object makes no outside I/O in them, so they
+stand for its CPU time:
+
+| Measure (three runs) | Result |
+|---|---|
+| Object, opening 1000 channels: challenge, row, alarm | 90 to 154 ms in all |
+| Object, 1000 logins: parse, ML-DSA verification, rows | 362 to 420 ms in all, about 0.4 ms each |
+| Object, sending one notification to 1000 channels | 9 to 15 ms |
+| `POST mail` submitted until all 1000 channels have the notification | 50 to 67 ms |
+
+The test's own client runs in the same process, so the test as a whole (about 7 seconds for 1000
+channels) is mostly the client signing 1000 logins. Every handler stays far under the 30 seconds
+of CPU time an object has for each request or message.
 
 ## Admin Entry: Export and Import
 
@@ -331,8 +432,10 @@ operator's zone. Either setting is fine for clients.
 The Worker logs one line per request: the endpoint and the status, for example
 `GET mail/<mail_id> 200`. It never logs a target, an address, a Mail ID, a body, or a client network
 address. An invalid setting logs the name of the setting, and an unexpected failure logs the name
-of the error. `test/logs.test.ts` checks this. The rate limit keeps client network addresses in the
-isolate's memory for one minute and never stores them.
+of the error. A notification channel is logged once, as `GET notify 101` when it opens. The object
+logs nothing of a channel: no address, challenge, signature, login, notification, or closing code.
+`test/logs.test.ts` checks this. The rate limit keeps client network addresses in the isolate's
+memory for one minute and never stores them.
 
 The platform keeps logs of its own:
 
@@ -369,6 +472,11 @@ The platform keeps logs of its own:
 - Logs: as above.
 - Lost recovery phrase: no recovery. The operator has no tool to reset an account.
 - Instance data export and import: the admin entry above.
+- Notification channel: on by default, at most `SHYAKE_NOTIFY_CHANNELS` (8) logged-in channels per
+  account, counted at login. A channel over it closes with `4003` after its login verifies. Opening
+  a channel counts once against `SHYAKE_RATE_LIMIT`. Messages on an open channel count against no
+  limit, since the only one allowed is the login. There is no share of an inbox per sender
+  (§12.4 MAY).
 
 ## Conformance Vectors
 

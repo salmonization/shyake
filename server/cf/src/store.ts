@@ -1,8 +1,16 @@
 import {DurableObject} from 'cloudflare:workers';
 import {hostOf, isAddress, isHost} from './address';
-import {Reader, Writer, equal, fromBase64url, toHex} from './bytes';
+import {
+  Reader,
+  Writer,
+  equal,
+  fromBase64url,
+  toBase64url,
+  toHex,
+  utf8,
+} from './bytes';
 import {Config, ConfigEnv, loadConfig} from './config';
-import {fingerprint, sha256} from './crypto';
+import {SIGNATURE_SIZE, fingerprint, sha256, verify} from './crypto';
 import {ApiError, Result, fail} from './errors';
 import {
   DecodedRecord,
@@ -18,7 +26,8 @@ import {
   verifyEnvelope,
   verifyReplacement,
 } from './objects';
-import {KeyKind} from './protocol';
+import {Members, parseJsonObject} from './json';
+import {KeyKind, notifyLoginBytes} from './protocol';
 
 /** The key that verified a signed request, for the object to check again. */
 export interface Auth {
@@ -144,7 +153,27 @@ CREATE TABLE IF NOT EXISTS burns (
   statement BLOB
 );
 CREATE TABLE IF NOT EXISTS invite_uses (code TEXT PRIMARY KEY, uses INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS channels (
+  tag TEXT PRIMARY KEY,
+  address TEXT,
+  opened INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS channels_address ON channels (address);
 `;
+
+/** SPEC.md §9.6: the closing codes and the time a login may take. */
+const CLOSE_MESSAGE = 4000;
+const CLOSE_LOGIN = 4001;
+const CLOSE_IDENTITY = 4002;
+const CLOSE_TOO_MANY = 4003;
+const LOGIN_MS = 10_000;
+
+/** What a channel keeps across hibernation, in its attachment. */
+interface Channel {
+  tag: string;
+  challenge: string;
+  state: 'login' | 'ready';
+}
 
 const DATA_TABLES = [
   'accounts',
@@ -163,7 +192,8 @@ const DATA_TABLES = [
 export class InstanceStore extends DurableObject<ConfigEnv> {
   private readonly sql: SqlStorage;
   private readonly waiters = new Map<string, Set<() => void>>();
-  private stored: string[] = [];
+  private stored: [string, number][] = [];
+  private closing: string[] = [];
   private exporting = 0;
   private importing = false;
 
@@ -174,7 +204,12 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     ctx.storage.transactionSync(() => {
       if (this.meta('importing') !== null) this.wipe();
       if (this.meta('epoch') === null) this.newEpoch();
+      if (ctx.getWebSockets().length === 0)
+        this.sql.exec('DELETE FROM channels');
     });
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair('ping', 'pong'),
+    );
   }
 
   private get cfg(): Config {
@@ -213,18 +248,24 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
 
   private run<T>(write: boolean, fn: () => T): Result<T> {
     this.stored = [];
+    this.closing = [];
     try {
       if (this.importing || (write && this.exporting > 0)) {
         fail('internal_error');
       }
       const ok = this.ctx.storage.transactionSync(fn);
-      for (const key of this.stored) this.wake(key);
+      for (const [address, folder] of this.stored) {
+        this.wake(waitKey(address, folder));
+        this.announce(address, folder);
+      }
+      for (const tag of this.closing) this.closeTag(tag, CLOSE_IDENTITY);
       return {ok};
     } catch (e) {
       if (e instanceof ApiError) return {error: e.code};
       throw e;
     } finally {
       this.stored = [];
+      this.closing = [];
     }
   }
 
@@ -275,6 +316,187 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       signal?.addEventListener('abort', done);
       set.add(done);
     });
+  }
+
+  /** SPEC.md §9.6: opens a channel and sends its challenge. */
+  async openChannel(): Promise<Response> {
+    const pair = new WebSocketPair();
+    const ws = pair[1];
+    const tag = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    this.ctx.acceptWebSocket(ws, [tag]);
+    const ch: Channel = {
+      tag,
+      challenge: toBase64url(challenge),
+      state: 'login',
+    };
+    ws.serializeAttachment(ch);
+    this.sql.exec(
+      'INSERT INTO channels (tag, address, opened) VALUES (?, NULL, ?)',
+      tag,
+      Date.now(),
+    );
+    ws.send(JSON.stringify({challenge: ch.challenge}));
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(Date.now() + LOGIN_MS);
+    }
+    return new Response(null, {status: 101, webSocket: pair[0]});
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    const ch = ws.deserializeAttachment() as Channel | null;
+    if (ch === null || typeof message !== 'string' || ch.state !== 'login') {
+      return this.closeChannel(ws, CLOSE_MESSAGE);
+    }
+    let address: string;
+    let text: string;
+    try {
+      const m = new Members(parseJsonObject(utf8(message)));
+      address = m.string('address');
+      text = m.string('signature');
+    } catch {
+      return this.closeChannel(ws, CLOSE_MESSAGE);
+    }
+    const sig = fromBase64url(text);
+    const key = this.loginKey(address);
+    if (key === null || sig === null || sig.length !== SIGNATURE_SIZE) {
+      return this.closeChannel(ws, CLOSE_LOGIN);
+    }
+    const signed = notifyLoginBytes(
+      this.cfg.host,
+      address,
+      fromBase64url(ch.challenge)!,
+    );
+    const ok = await verify(key, signed, sig, 'shyake/v1/notify');
+    const pending = this.row(
+      'SELECT 1 FROM channels WHERE tag = ? AND address IS NULL',
+      ch.tag,
+    );
+    if (!pending) return;
+    const now = this.loginKey(address);
+    if (!ok || now === null || !equal(now, key)) {
+      return this.closeChannel(ws, CLOSE_LOGIN);
+    }
+    if (this.channelCount(address) >= this.cfg.notifyChannels) {
+      return this.closeChannel(ws, CLOSE_TOO_MANY);
+    }
+    this.sql.exec(
+      'UPDATE channels SET address = ? WHERE tag = ?',
+      address,
+      ch.tag,
+    );
+    ch.state = 'ready';
+    ws.serializeAttachment(ch);
+    ws.send('{"ready":true}');
+    if (!this.row('SELECT 1 FROM channels WHERE address IS NULL')) {
+      await this.ctx.storage.deleteAlarm();
+    }
+  }
+
+  webSocketClose(ws: WebSocket) {
+    this.closeChannel(ws, 1000);
+  }
+
+  webSocketError(ws: WebSocket) {
+    this.closeChannel(ws, 1011);
+  }
+
+  /** Closes the channels whose login did not arrive in time (SPEC.md §9.6). */
+  async alarm() {
+    const now = Date.now();
+    let next = Infinity;
+    for (const r of this.rows(
+      'SELECT tag, opened FROM channels WHERE address IS NULL',
+    )) {
+      const deadline = (r.opened as number) + LOGIN_MS;
+      if (deadline <= now) {
+        this.closeTag(r.tag as string, CLOSE_LOGIN);
+      } else {
+        next = Math.min(next, deadline);
+      }
+    }
+    if (next !== Infinity) await this.ctx.storage.setAlarm(next);
+  }
+
+  private loginKey(address: string): Uint8Array | null {
+    if (!isAddress(address) || hostOf(address) !== this.cfg.host) return null;
+    const row = this.row(
+      'SELECT identity_key FROM accounts WHERE address = ?',
+      address,
+    );
+    return row ? bytes(row.identity_key) : null;
+  }
+
+  /** The channels of address, counting rows only until the limit is near. */
+  private channelCount(address: string): number {
+    const n = this.row(
+      'SELECT count(*) AS n FROM channels WHERE address = ?',
+      address,
+    )!.n as number;
+    if (n < this.cfg.notifyChannels) return n;
+    return this.liveChannels(address).length;
+  }
+
+  /** The tags of the open channels of address, dropping those that closed. */
+  private liveChannels(address: string): string[] {
+    const live: string[] = [];
+    for (const r of this.rows(
+      'SELECT tag FROM channels WHERE address = ?',
+      address,
+    )) {
+      const tag = r.tag as string;
+      if (this.ctx.getWebSockets(tag).length > 0) live.push(tag);
+      else this.sql.exec('DELETE FROM channels WHERE tag = ?', tag);
+    }
+    return live;
+  }
+
+  /** SPEC.md §9.6: tells the channels of address that folder has new entries. */
+  private announce(address: string, folder: number): void {
+    const message =
+      folder === INBOX ? '{"folder":"inbox"}' : '{"folder":"sent"}';
+    for (const tag of this.liveChannels(address)) {
+      for (const ws of this.ctx.getWebSockets(tag)) {
+        try {
+          ws.send(message);
+        } catch {
+          this.closeTag(tag, 1011);
+        }
+      }
+    }
+  }
+
+  private dropChannels(address: string): void {
+    for (const r of this.rows(
+      'SELECT tag FROM channels WHERE address = ?',
+      address,
+    )) {
+      this.closing.push(r.tag as string);
+    }
+    this.sql.exec('DELETE FROM channels WHERE address = ?', address);
+  }
+
+  private closeChannel(ws: WebSocket, code: number): void {
+    const ch = ws.deserializeAttachment() as Channel | null;
+    if (ch !== null) {
+      this.sql.exec('DELETE FROM channels WHERE tag = ?', ch.tag);
+    }
+    try {
+      ws.close(code);
+    } catch {
+      return;
+    }
+  }
+
+  private closeTag(tag: string, code: number): void {
+    this.sql.exec('DELETE FROM channels WHERE tag = ?', tag);
+    for (const ws of this.ctx.getWebSockets(tag)) {
+      try {
+        ws.close(code);
+      } catch {
+        continue;
+      }
+    }
   }
 
   lookup(address: string): Result<Lookup> {
@@ -439,6 +661,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         u64(r.notBefore),
         auth.address,
       );
+      this.dropChannels(auth.address);
       return null;
     });
   }
@@ -458,6 +681,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       this.sql.exec('DELETE FROM blocks WHERE address = ?', a);
       this.sql.exec('DELETE FROM accounts WHERE address = ?', a);
       this.sql.exec('INSERT INTO destroyed (address) VALUES (?)', a);
+      this.dropChannels(a);
       return null;
     });
     this.wake(waitKey(auth.address, INBOX));
@@ -565,7 +789,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         blob(m.mailId),
         t,
       );
-      this.stored.push(waitKey(address, folder));
+      this.stored.push([address, folder]);
       if (folder === INBOX) {
         this.sql.exec(
           'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
@@ -685,6 +909,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
    * call, so that the request's signal ends the wait when the client goes.
    */
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === '/notify') return this.openChannel();
     const q = (await request.json()) as {
       address: string;
       kind: KeyKind;

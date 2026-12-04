@@ -9,7 +9,8 @@ export type SignatureContext =
   | 'shyake/v1/envelope'
   | 'shyake/v1/burn'
   | 'shyake/v1/replace'
-  | 'shyake/v1/request';
+  | 'shyake/v1/request'
+  | 'shyake/v1/notify';
 
 /**
  * Verifies a pure ML-DSA-87 signature with its context (SPEC.md §5.6). This
