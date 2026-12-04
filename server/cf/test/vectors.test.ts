@@ -352,7 +352,9 @@ describe('json_bodies.json', () => {
     it(`descriptor_valid ${v.name}`, () => {
       const d = parseDescriptor(new Members(parseJsonObject(bodyOf(v))));
       const want: Record<string, unknown> = {...v.descriptor};
-      if (want.implementation === null) delete want.implementation;
+      for (const k of ['implementation', 'notify']) {
+        if (want[k] === null || want[k] === undefined) delete want[k];
+      }
       expect(d).toEqual(want);
     });
   }

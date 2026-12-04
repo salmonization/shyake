@@ -264,6 +264,13 @@ export class Members {
     return v;
   }
 
+  boolean(name: string, required: false): boolean | undefined {
+    const v = this.get(name, required);
+    if (v === undefined) return v;
+    if (typeof v !== 'boolean') throw new JsonError('json_type');
+    return v;
+  }
+
   integer(name: string): number {
     const v = this.get(name, true);
     const n = v instanceof JsonNumber ? v.integer() : null;

@@ -10,6 +10,7 @@ import {
   register,
   send,
 } from './helpers';
+import {loginMessage, open} from './channel';
 
 const lines: string[] = [];
 
@@ -38,7 +39,24 @@ it('logs the endpoint and nothing of SPEC.md §13.4', async () => {
   const statement = toBase64url(await burnStatement(a, await sha256(env)));
   await call('POST', 'burn', {as: a, body: {statement}});
   await call('GET', `accounts/${a.address}/nothing`);
-  const forbidden = [a.address, b.address, id, HOST, statement.slice(0, 32)];
+  const {ch, challenge} = await open();
+  const login = await loginMessage(b, challenge);
+  ch.ws.send(login);
+  expect(await ch.next()).toBe('{"ready":true}');
+  await send(b, await envelope(b, a.address));
+  expect(await ch.next()).toBe('{"folder":"sent"}');
+  ch.ws.send('ping');
+  expect(await ch.next()).toBe('pong');
+  ch.ws.close();
+  const forbidden = [
+    a.address,
+    b.address,
+    id,
+    HOST,
+    statement.slice(0, 32),
+    toBase64url(challenge),
+    JSON.parse(login).signature.slice(0, 32),
+  ];
   expect(lines.length).toBeGreaterThan(8);
   for (const line of lines) {
     expect(line).toMatch(/^(GET|POST|PUT|DELETE|other) [a-z/<>_]+ [0-9]{3}$/);
@@ -46,4 +64,6 @@ it('logs the endpoint and nothing of SPEC.md §13.4', async () => {
   }
   expect(lines).toContain('GET mail/<mail_id> 200');
   expect(lines).toContain('PUT blocks/<target> 200');
+  expect(lines).toContain('GET notify 101');
+  expect(lines.filter(l => l.includes('notify'))).toEqual(['GET notify 101']);
 });
