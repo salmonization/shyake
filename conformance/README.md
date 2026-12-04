@@ -31,6 +31,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `recovery_phrase.json` | §6.9 | Recovery phrases both ways, bad checksums, unknown words |
 | `randomart.json` | Appendix A | Randomart cells |
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
+| `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
 | `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor and the identity answer |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
@@ -253,9 +254,10 @@ generator:
 - `fingerprint.json`: the `display` vectors are computed by hand.
 - Everything else is made by the generator in `lib/go` from the fixed inputs in each vector. The
   non-post-quantum parts of those vectors (layouts, identifiers, HKDF, ChaCha20-Poly1305, scrypt,
-  Padmé, phrases, randomart, request bytes, attachments, file parts, proofs of work) were also
-  checked by an independent implementation written from SPEC.md, using the intermediate values
-  that the vectors include (`shared_secret`, `wrapping_key`, `header`, `plaintext`, `key`).
+  Padmé, phrases, randomart, request bytes, notification login bytes, attachments, file parts,
+  proofs of work) were also checked by an independent implementation written from SPEC.md, using
+  the intermediate values that the vectors include (`shared_secret`, `wrapping_key`, `header`,
+  `plaintext`, `key`).
 - The invalid attachment vectors of `sealed_content.json` are assembled byte by byte in the
   generator, not encoded by lib/go, which refuses to encode them.
 

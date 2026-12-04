@@ -30,6 +30,7 @@ const (
 	labelBurn        = "shyake/v1/burn"
 	labelReplace     = "shyake/v1/replace"
 	labelRequest     = "shyake/v1/request"
+	labelNotify      = "shyake/v1/notify"
 	labelKeySlot     = "shyake/v1/key-slot"
 	labelFingerprint = "shyake/v1/fingerprint"
 	labelPow         = "shyake/v1/pow"

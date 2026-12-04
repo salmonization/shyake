@@ -65,6 +65,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §9.2 | `IsErrorCode`, `ErrorStatus`, `ErrorCodes` |
 | §10.5 | `ReservedAddr` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
+| §9.6 | `NotifyLogin`, `NotifyLogin.SigningBytes`, `SignNotifyLogin`, `VerifyNotifyLogin` |
 | §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
 | §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |
 | §8.2 | `ReceiveMail`, `AddressedMail.Verify`, `Mail` |

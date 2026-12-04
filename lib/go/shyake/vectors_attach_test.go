@@ -445,3 +445,199 @@ func checkParts(t *testing.T) {
 		}
 	}
 }
+
+type notifyFields struct {
+	Host      string `json:"host"`
+	Address   string `json:"address"`
+	Challenge hexb   `json:"challenge"`
+}
+
+type notifyValid struct {
+	Name            string       `json:"name"`
+	Description     string       `json:"description"`
+	Login           notifyFields `json:"login"`
+	SigningBytes    hexb         `json:"signing_bytes"`
+	Signer          string       `json:"signer"`
+	Signature       hexb         `json:"signature"`
+	SignatureMember string       `json:"signature_member"`
+}
+
+type notifyInvalid struct {
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Login       notifyFields `json:"login"`
+}
+
+type notifyInvalidVerify struct {
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Login       notifyFields `json:"login"`
+	Signer      string       `json:"signer"`
+	Signature   hexb         `json:"signature"`
+	Reason      string       `json:"reason"`
+}
+
+type notifyFile struct {
+	fileHeader
+	Valid         []notifyValid         `json:"valid"`
+	InvalidEncode []notifyInvalid       `json:"invalid_encode"`
+	InvalidVerify []notifyInvalidVerify `json:"invalid_verify"`
+}
+
+func notifyJSON(n *NotifyLogin) notifyFields {
+	return notifyFields{n.Host, n.Address.String(), n.Challenge[:]}
+}
+
+func notifyFrom(f notifyFields) (*NotifyLogin, bool) {
+	a, err := ParseAddress(f.Address)
+	if err != nil || len(f.Challenge) != NotifyChallengeSize {
+		return nil, false
+	}
+	return &NotifyLogin{f.Host, a, [NotifyChallengeSize]byte(f.Challenge)}, true
+}
+
+func (g *gen) genNotify() notifyFile {
+	f := notifyFile{fileHeader: header(
+		"notify", "SPEC.md §9.6",
+		"Notification channel logins. valid: login encodes to signing_bytes, "+
+			"and signer's deterministic ML-DSA signature with the context "+
+			"shyake/v1/notify is signature, which is signature_member in "+
+			"base64url. invalid_encode: a client MUST NOT sign these fields, "+
+			"because the host or the address is not canonical or the challenge "+
+			"is not 32 bytes. invalid_verify: signature does not verify for "+
+			"login with signer's public key. challenge is in hex.",
+		generated,
+	)}
+	challenge := func(b byte) [NotifyChallengeSize]byte {
+		return sha256.Sum256([]byte{'c', b})
+	}
+	for _, v := range []struct {
+		name, desc, signer string
+		n                  NotifyLogin
+	}{
+		{
+			"salmon", "salmon logs in on eee.coffee.", "salmon_identity",
+			NotifyLogin{"eee.coffee", addr(addrSalmon), challenge(1)},
+		},
+		{
+			"flat_white", "flat_white logs in on its workers.dev instance.",
+			"flat_white_identity",
+			NotifyLogin{"shyake-latte.workers.dev", addr(addrFlat), challenge(2)},
+		},
+		{
+			"port", "An instance on a port.", "salmon_identity",
+			NotifyLogin{"127.0.0.1:8787", addr("salmon@127.0.0.1:8787"), challenge(3)},
+		},
+	} {
+		sb := must(v.n.SigningBytes())
+		sig := must(signNotifyLogin(g.det(v.signer), &v.n))
+		f.Valid = append(f.Valid, notifyValid{
+			v.name, v.desc, notifyJSON(&v.n), sb, v.signer, sig[:],
+			EncodeBase64(sig[:]),
+		})
+	}
+	base := f.Valid[0].Login
+	other := func(edit func(*notifyFields)) notifyFields {
+		r := base
+		r.Challenge = bytes.Clone(base.Challenge)
+		edit(&r)
+		return r
+	}
+	ie := func(name, desc string, edit func(*notifyFields)) {
+		f.InvalidEncode = append(f.InvalidEncode, notifyInvalid{name, desc, other(edit)})
+	}
+	ie("host_uppercase", "The host is not canonical.", func(r *notifyFields) {
+		r.Host = "EEE.coffee"
+	})
+	ie("host_port_443", "The host has the default port.", func(r *notifyFields) {
+		r.Host = "eee.coffee:443"
+	})
+	ie("host_address", "An address is not a host.", func(r *notifyFields) {
+		r.Host = addrSalmon
+	})
+	ie("address_uppercase", "The address is not canonical.", func(r *notifyFields) {
+		r.Address = "Salmon@eee.coffee"
+	})
+	ie("challenge_31", "A challenge of 31 bytes.", func(r *notifyFields) {
+		r.Challenge = r.Challenge[:31]
+	})
+	sig0 := f.Valid[0].Signature
+	iv := func(name, desc, signer string, r notifyFields, sig []byte) {
+		f.InvalidVerify = append(
+			f.InvalidVerify,
+			notifyInvalidVerify{name, desc, r, signer, sig, "signature_invalid"},
+		)
+	}
+	iv(
+		"other_host",
+		"The signature of salmon, for another host: one instance cannot pass on "+
+			"another's challenge.",
+		"salmon_identity", other(func(r *notifyFields) { r.Host = "shyake.example" }), sig0,
+	)
+	iv(
+		"other_challenge", "The signature of salmon, for another challenge.",
+		"salmon_identity", other(func(r *notifyFields) { r.Challenge[0] ^= 1 }), sig0,
+	)
+	iv(
+		"other_address", "The signature of salmon, for another address.",
+		"salmon_identity",
+		other(func(r *notifyFields) { r.Address = "salmon2@eee.coffee" }), sig0,
+	)
+	n0, _ := notifyFrom(base)
+	rec := must(signNotifyLogin(g.det("salmon_recovery"), n0))
+	iv(
+		"recovery_key",
+		"Signed with salmon's recovery key. The login is checked with the identity key.",
+		"salmon_identity", base, rec[:],
+	)
+	ctx := must(g.det("salmon_identity").sign(labelRequest, must(n0.SigningBytes())))
+	iv(
+		"request_context", "The signing bytes of salmon, signed with the context "+
+			"shyake/v1/request.",
+		"salmon_identity", base, ctx[:],
+	)
+	return f
+}
+
+func checkNotify(t *testing.T, keys *vkeys) {
+	var f notifyFile
+	load(t, "notify.json", &f)
+	for _, v := range f.Valid {
+		n, ok := notifyFrom(v.Login)
+		if !ok {
+			t.Fatalf("%s: fields", v.Name)
+		}
+		b, err := n.SigningBytes()
+		if err != nil || !bytes.Equal(b, v.SigningBytes) {
+			t.Errorf("%s: signing bytes differ: %v", v.Name, err)
+		}
+		sig, err := signNotifyLogin(detSigner{keys.dsa[v.Signer]}, n)
+		if err != nil || !bytes.Equal(sig[:], v.Signature) ||
+			EncodeBase64(sig[:]) != v.SignatureMember {
+			t.Errorf("%s: signature differs: %v", v.Name, err)
+		}
+		member, err := DecodeBase64(v.SignatureMember)
+		if err != nil || VerifyNotifyLogin(keys.pub(t, v.Signer), n, member) != nil {
+			t.Errorf("%s: verify: %v", v.Name, err)
+		}
+	}
+	for _, v := range f.InvalidEncode {
+		n, ok := notifyFrom(v.Login)
+		if !ok {
+			continue
+		}
+		if _, err := n.SigningBytes(); err == nil {
+			t.Errorf("%s: encoded", v.Name)
+		}
+	}
+	for _, v := range f.InvalidVerify {
+		n, ok := notifyFrom(v.Login)
+		if !ok {
+			t.Fatalf("%s: fields", v.Name)
+		}
+		err := VerifyNotifyLogin(keys.pub(t, v.Signer), n, v.Signature)
+		if codeOf(err) != v.Reason {
+			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
+		}
+	}
+}

@@ -148,6 +148,7 @@ func TestConformance(t *testing.T) {
 	t.Run("json_bodies", func(t *testing.T) { checkJSONBodies(t, keys) })
 	t.Run("reserved_addresses", func(t *testing.T) { checkReserved(t) })
 	t.Run("file_parts", func(t *testing.T) { checkParts(t) })
+	t.Run("notify", func(t *testing.T) { checkNotify(t, keys) })
 }
 
 func checkPrimitives(t *testing.T) {
