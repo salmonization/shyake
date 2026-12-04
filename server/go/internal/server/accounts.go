@@ -228,15 +228,15 @@ func (s *Server) putEndorsement(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.authenticate(q, shyake.KeyIdentity, &addr)
-	if err != nil {
-		return nil, err
-	}
 	o, err := s.object(q)
 	if err != nil {
 		return nil, err
 	}
 	raw, err := binary(o, "endorsement")
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.authenticate(q, shyake.KeyIdentity, &addr)
 	if err != nil {
 		return nil, err
 	}
@@ -255,10 +255,6 @@ func (s *Server) replace(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := s.authenticate(q, shyake.KeyRecovery, &addr)
-	if err != nil {
-		return nil, err
-	}
 	o, err := s.object(q)
 	if err != nil {
 		return nil, err
@@ -268,6 +264,10 @@ func (s *Server) replace(q *request) (*reply, error) {
 		return nil, err
 	}
 	endRaw, err := binary(o, "endorsement")
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.authenticate(q, shyake.KeyRecovery, &addr)
 	if err != nil {
 		return nil, err
 	}

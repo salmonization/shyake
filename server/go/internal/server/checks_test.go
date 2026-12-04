@@ -187,3 +187,39 @@ func TestBurnRelaysEveryTime(t *testing.T) {
 		}
 	}
 }
+
+// SPEC.md §9.1, §9.3: the body is checked after an address in the path and
+// before the request authentication. A request with a bad body and a bad
+// signature is bad_request.
+func TestBodyBeforeAuthentication(t *testing.T) {
+	in := newInstance(t, nil)
+	a := newAccount(t, in.host, "")
+	in.mustRegister(t, a)
+	path := "accounts/" + a.addr.String()
+	wrong := shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize))
+	for _, tc := range []struct {
+		method, target string
+		key            shyake.KeyKind
+	}{
+		{http.MethodPut, path + "/endorsement", shyake.KeyIdentity},
+		{http.MethodPost, path + "/replacement", shyake.KeyRecovery},
+		{http.MethodPost, "burn", shyake.KeyIdentity},
+	} {
+		h := map[string]string{
+			"Shyake-Address":   a.addr.String(),
+			"Shyake-Key":       tc.key.String(),
+			"Shyake-Time":      strconv.FormatUint(unixNow(), 10),
+			"Shyake-Signature": wrong,
+		}
+		ans := in.do(t, tc.method, tc.target, h, []byte(`{}`))
+		if ans.status != http.StatusBadRequest || ans.code() != "bad_request" {
+			t.Errorf("%s %s: %d %s", tc.method, tc.target, ans.status, ans.body)
+		}
+		h["Shyake-Signature"] = shyake.EncodeBase64(make([]byte, 1))
+		h["Shyake-Time"] = "1"
+		ans = in.do(t, tc.method, tc.target, h, []byte(`{"x":`))
+		if ans.status != http.StatusBadRequest || ans.code() != "bad_request" {
+			t.Errorf("%s %s (time): %d %s", tc.method, tc.target, ans.status, ans.body)
+		}
+	}
+}
