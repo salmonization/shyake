@@ -102,3 +102,17 @@ func TestContentMarshalRefusesAttachments(t *testing.T) {
 		}
 	}
 }
+
+func TestDescriptorNotify(t *testing.T) {
+	body := `{"protocol": 1, "host": "eee.coffee", "registration": "open", ` +
+		`"federation": "open", "max_envelope_size": 65536, "pow_bits": 16`
+	for _, v := range []struct {
+		member string
+		want   bool
+	}{{"", false}, {`, "notify": true`, true}, {`, "notify": false`, false}} {
+		d, err := ParseInstanceDescriptor([]byte(body + v.member + "}"))
+		if err != nil || d.Notify != v.want {
+			t.Errorf("%q: %v, %v", v.member, d, err)
+		}
+	}
+}

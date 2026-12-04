@@ -33,7 +33,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
-| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor and the identity answer |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |

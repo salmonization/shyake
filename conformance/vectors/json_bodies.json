@@ -15,6 +15,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -29,6 +30,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": null
       }
     },
@@ -43,6 +45,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -57,6 +60,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -71,6 +75,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "café ☕ 😀 �"
       }
     },
@@ -85,6 +90,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "café ☕ 😀 �"
       }
     },
@@ -99,6 +105,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -113,6 +120,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -127,6 +135,7 @@
         "federation": "off",
         "max_envelope_size": 65536,
         "pow_bits": 16,
+        "notify": false,
         "implementation": null
       }
     },
@@ -141,7 +150,38 @@
         "federation": "allowlist",
         "max_envelope_size": 786432,
         "pow_bits": 28,
+        "notify": false,
         "implementation": null
+      }
+    },
+    {
+      "name": "notify_true",
+      "description": "notify true: the instance serves the notification channel.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"notify\": true, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "notify": true,
+        "implementation": "shyake-server-go v1.0.0"
+      }
+    },
+    {
+      "name": "notify_false",
+      "description": "notify false. Absent, as in basic, also means false.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"notify\": false, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "notify": false,
+        "implementation": "shyake-server-go v1.0.0"
       }
     },
     {
@@ -155,6 +195,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -169,6 +210,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     },
@@ -183,6 +225,7 @@
         "federation": "open",
         "max_envelope_size": 262144,
         "pow_bits": 22,
+        "notify": false,
         "implementation": "shyake-server-go v1.0.0"
       }
     }
@@ -375,6 +418,24 @@
       "reason": "json_syntax"
     },
     {
+      "name": "notify_string",
+      "description": "notify \"true\": a string, not a boolean.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"notify\": \"true\", \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_type"
+    },
+    {
+      "name": "notify_number",
+      "description": "notify 1.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"notify\": 1, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_type"
+    },
+    {
+      "name": "notify_null",
+      "description": "notify null. A member that is present has its type.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"notify\": null, \"implementation\": \"shyake-server-go v1.0.0\"}",
+      "reason": "json_type"
+    },
+    {
       "name": "protocol_2",
       "description": "protocol 2.",
       "body": "{\"protocol\": 2, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
@@ -450,6 +511,7 @@
           "federation": "open",
           "max_envelope_size": 262144,
           "pow_bits": 22,
+          "notify": false,
           "implementation": "shyake-server-go v1.0.0"
         }
       }
@@ -472,6 +534,7 @@
           "federation": "open",
           "max_envelope_size": 262144,
           "pow_bits": 22,
+          "notify": false,
           "implementation": "shyake-server-go v1.0.0"
         }
       }
@@ -496,6 +559,7 @@
           "federation": "open",
           "max_envelope_size": 262144,
           "pow_bits": 22,
+          "notify": false,
           "implementation": "shyake-server-go v1.0.0"
         }
       }
