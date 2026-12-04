@@ -1142,9 +1142,7 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   surrogate, that repeats a member name in one object, that nests arrays and objects more than 64
   deep, that has a member of the wrong type, or that lacks a REQUIRED member. The body's object is
   at depth 1. The first four rules hold for the whole body, member names and members the receiver
-  does not know included. An instance answers such a request `400 bad_request`. It checks the
-  body after an address in the path and before the proof of work, the request authentication of
-  Section 9.3, and the checks of the endpoint (Sections 9.5, 10, and 11).
+  does not know included. An instance answers such a request `400 bad_request`.
 - A receiver MUST ignore members it does not know, and MUST NOT reject a body for the size of a
   number in one of them.
 - An integer is a JSON number written with digits only, with no sign, fraction, or exponent, and
@@ -1162,6 +1160,12 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
   and path that no endpoint of Section 9.5 has, to a query parameter that the endpoint does not
   define, and to a parameter that appears twice.
 - An instance MUST answer `421 wrong_host` to a request whose host is not the host it serves.
+- An instance MUST check a request in this order: the target, its parameters, and the form of each
+  value in the path and the query (Section 9.5); the body; the proof of work, when the request
+  needs one (Section 13.1); the request authentication (Section 9.3); then the other checks of the
+  endpoint, such as whether a cursor is one the instance issued. The checks before the proof of
+  work need nothing but the request. Where a section lists the checks of an endpoint in order,
+  that list follows the target and keeps its own order.
 - Every `2xx` response has a JSON object as its body. An endpoint with nothing to return answers
   `{}`.
 - An instance SHOULD reject a request body larger than the request needs: for `POST mail` and
@@ -1263,11 +1267,11 @@ Example: for `GET https://eee.coffee/_shyake/v1/mail?folder=inbox&limit=50`, `pa
 A client MUST NOT sign a `method` or `path` outside these rules. An instance refuses such a request
 before it checks the signature (Section 9.1).
 
-An instance MUST verify the following, after the body (Section 9.1) and, when the request needs
-one, the proof of work (Section 13.1). Before check 1, every header of the table is present and
-has its form: `Shyake-Time` is an integer of Section 9.1 in decimal digits without a leading zero,
-and `Shyake-Signature` decodes to a signature. A request that fails this is `auth_failed`, except
-for the `Shyake-Address` of a registration (Section 9.5.3).
+An instance MUST verify the following, after the target and the body (Section 9.1) and, when the
+request needs one, the proof of work (Section 13.1). Before check 1, every header of the table is
+present and has its form: `Shyake-Time` is an integer of Section 9.1 in decimal digits without a
+leading zero, and `Shyake-Signature` decodes to a signature. A request that fails this is
+`auth_failed`, except for the `Shyake-Address` of a registration (Section 9.5.3).
 
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the

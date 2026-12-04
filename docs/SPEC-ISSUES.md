@@ -22,6 +22,17 @@ None yet.
 
 ## Resolved
 
+### The checks of the target and request authentication
+
+- Section: SPEC.md §9.1, §9.3, §9.5.8 to §9.5.10
+- Found by: server/go, small fix 2
+- Resolution: the rule for the body extends to the target. An instance checks the target, its
+  parameters, and the form of each value in the path and the query before the proof of work and
+  §9.3, as server/cf does: the `GET mail` parameters, including the form of a cursor, a Mail ID,
+  and a block target. Checks that read stored data come after §9.3, such as whether a cursor is
+  one the instance issued. Checks that need only the request cost less, and their answers say
+  nothing that SPEC.md does not.
+
 ### The body checks of §9.1 and request authentication
 
 - Section: SPEC.md §9.1, §9.3
