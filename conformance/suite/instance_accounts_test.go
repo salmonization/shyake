@@ -708,6 +708,101 @@ func testInstanceRequestAuth(t *testing.T, env *instanceEnv) {
 			})
 		}
 	})
+
+	// SPEC.md §9.1, §9.3, §9.5.8–§9.5.10: path and query value forms are checked
+	// before request authentication (400), while storage-backed checks such as
+	// whether a well-formed cursor was issued by this instance come after auth.
+	t.Run("TargetParamsBeforeAuth", func(t *testing.T) {
+		badSigHeaders := func() map[string]string {
+			return map[string]string{
+				"Shyake-Address":   acct.Address.String(),
+				"Shyake-Key":       shyake.KeyIdentity.String(),
+				"Shyake-Time":      strconv.FormatUint(NowUnix(), 10),
+				"Shyake-Signature": zeroSignature,
+			}
+		}
+
+		cases := []struct {
+			name     string
+			method   string
+			target   string
+			wantCode string
+		}{
+			{"mail_bad_folder", http.MethodGet, "mail?folder=junk", "bad_request"},
+			{
+				"mail_limit_zero", http.MethodGet,
+				"mail?folder=inbox&limit=0", "bad_request",
+			},
+			{
+				"mail_wait_31", http.MethodGet,
+				"mail?folder=inbox&wait=31", "bad_request",
+			},
+			{
+				"mail_after_bad_char", http.MethodGet,
+				"mail?folder=inbox&after=a@b", "bad_request",
+			},
+			{
+				"mail_after_too_long", http.MethodGet,
+				"mail?folder=inbox&after=" + strings.Repeat("A", 129),
+				"bad_request",
+			},
+			{
+				"mail_id_63_hex", http.MethodGet,
+				"mail/" + strings.Repeat("a", 63),
+				"bad_request",
+			},
+			{
+				"mail_id_uppercase", http.MethodGet,
+				"mail/" + strings.Repeat("a", 63) + "A",
+				"bad_request",
+			},
+			{
+				"put_block_bad_address", http.MethodPut,
+				"blocks/NotCanonical@eee.coffee",
+				"address_invalid",
+			},
+			{
+				"delete_block_bad_address", http.MethodDelete,
+				"blocks/NotCanonical@eee.coffee",
+				"address_invalid",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				r, err := c.DoRaw(
+					context.Background(), tc.method, tc.target,
+					c.Host, badSigHeaders(), nil,
+				)
+				if err != nil {
+					t.Fatalf("%s %s: %v", tc.method, tc.target, err)
+				}
+				r.AssertError(t, http.StatusBadRequest, tc.wantCode)
+			})
+		}
+
+		foreignTarget := "mail?folder=inbox&after=AAAA.1"
+		t.Run("foreign_cursor_bad_sig", func(t *testing.T) {
+			r, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				foreignTarget, c.Host, badSigHeaders(), nil,
+			)
+			if err != nil {
+				t.Fatalf("GET mail foreign cursor bad sig: %v", err)
+			}
+			r.AssertError(t, http.StatusUnauthorized, "auth_failed")
+		})
+
+		t.Run("foreign_cursor_valid_sig", func(t *testing.T) {
+			r, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				foreignTarget, acct, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET mail foreign cursor valid sig: %v", err)
+			}
+			r.AssertError(t, http.StatusBadRequest, "bad_request")
+		})
+	})
 }
 
 func testInstanceRegistrationPolicies(t *testing.T, env *instanceEnv) {
