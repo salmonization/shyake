@@ -83,6 +83,71 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 		testExportRejectionChecks(t, env.serverCmd, host, port, env.clientIP, snap)
 	})
 
+	// SPEC.md §16.3 check 1: times inside endorsements and statements are not
+	// bounded by 2^53 - 1, so an endorsement with not_before and not_after
+	// above 2^53 - 1 MUST import cleanly.
+	t.Run("EndorsementTimesAbove2_53", func(t *testing.T) {
+		e, err := ParseInstanceExport(snap.exportBytes, host)
+		if err != nil {
+			t.Fatalf("ParseInstanceExport: %v", err)
+		}
+		nb := uint64(1) << 53
+		na := nb + 3600
+		endHigh, err := shyake.SignEndorsement(
+			snap.acctA.Identity, snap.acctA.KEM.PublicKey(), nb, na,
+		)
+		if err != nil {
+			t.Fatalf("SignEndorsement >2^53: %v", err)
+		}
+		replaced := false
+		for i := range e.Accounts {
+			if e.Accounts[i].Address == snap.acctA.Address {
+				e.Accounts[i].Endorsement = endHigh.Marshal()
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			t.Fatalf("account %s not found in export", snap.acctA.Address)
+		}
+		raw, err := e.Marshal()
+		if err != nil {
+			t.Fatalf("Marshal export: %v", err)
+		}
+		inPath := filepath.Join(t.TempDir(), "high-end.shyi")
+		if err := os.WriteFile(inPath, raw, 0o600); err != nil {
+			t.Fatalf("write import file: %v", err)
+		}
+		cfg := InstanceConfig{
+			Host:            host,
+			Port:            port,
+			DataDir:         t.TempDir(),
+			Registration:    "open",
+			Federation:      "open",
+			PowBits:         defaultPowBits,
+			MaxEnvelopeSize: defaultMaxEnvelopeSize,
+			DevAllowHosts:   []string{peerOK.Host},
+		}
+		code, out, actErr := RunAction(
+			context.Background(), env.serverCmd, "import", inPath, cfg,
+		)
+		if actErr != nil || code != 0 {
+			t.Fatalf("import failed: code=%d err=%v\noutput:\n%s", code, actErr, out)
+		}
+		inst, err := StartInstance(context.Background(), env.serverCmd, cfg)
+		if err != nil {
+			t.Fatalf("start imported instance: %v", err)
+		}
+		defer func() { _ = inst.Stop() }()
+
+		cl := NewClient(inst.Host, defaultPowBits)
+		cl.SetLocalIP(env.clientIP)
+		got := fetchIdentity(t, cl, snap.acctA.Address)
+		if !bytes.Equal(got.Endorsement.Marshal(), endHigh.Marshal()) {
+			t.Fatal("imported endorsement above 2^53 does not match")
+		}
+	})
+
 	peerCmd := os.Getenv(EnvPeer)
 	if peerCmd != "" && peerCmd != env.serverCmd {
 		t.Run("CrossImplementation", func(t *testing.T) {
@@ -752,6 +817,41 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
+	// Check 1: envelope created_at is 2^53 (above 2^53 - 1, SPEC.md §16.3).
+	t.Run("Check1_EnvelopeCreatedAtTooLarge", func(t *testing.T) {
+		e := cloneBase(t)
+		rawEnv, err := CraftEnvelope(
+			snap.acctA.Identity, snap.acctA.Address, snap.acctB.Address,
+			uint64(1)<<53, DummyKeySlot(), DummyKeySlot(),
+			CraftValidPaddedSealedContent(1024),
+		)
+		if err != nil {
+			t.Fatalf("CraftEnvelope created_at=2^53: %v", err)
+		}
+		mailID := shyake.MailIDOf(rawEnv)
+		now := NowUnix()
+		e.Envelopes = append(e.Envelopes, ExportEnvelope{
+			MailID: mailID,
+			Raw:    rawEnv,
+		})
+		e.Entries = append(
+			e.Entries,
+			ExportEntry{
+				Address:    snap.acctA.Address,
+				Folder:     ExportFolderSent,
+				MailID:     mailID,
+				ReceivedAt: now,
+			},
+			ExportEntry{
+				Address:    snap.acctB.Address,
+				Folder:     ExportFolderInbox,
+				MailID:     mailID,
+				ReceivedAt: now,
+			},
+		)
+		assertRejected(t, mustMarshal(t, e))
+	})
+
 	// Check 2: duplicate address in kind 1.
 	t.Run("Check2_DuplicateAccount", func(t *testing.T) {
 		e := cloneBase(t)
@@ -771,6 +871,31 @@ func testExportRejectionChecks(
 		e := cloneBase(t)
 		other := mustNewAccount(t, host, "")
 		e.Accounts[0].Endorsement = other.Endorsement.Marshal()
+		assertRejected(t, mustMarshal(t, e))
+	})
+
+	// Check 3: account endorsement validity exceeds 90 days (SPEC.md §6.4, §16.3).
+	t.Run("Check3_EndorsementValidityTooLong", func(t *testing.T) {
+		e := cloneBase(t)
+		now := NowUnix()
+		rawTooLong, err := CraftEndorsement(
+			snap.acctA.Identity, snap.acctA.KEM.PublicKey(),
+			now, now+shyake.MaxValidity+1,
+		)
+		if err != nil {
+			t.Fatalf("CraftEndorsement too long: %v", err)
+		}
+		replaced := false
+		for i := range e.Accounts {
+			if e.Accounts[i].Address == snap.acctA.Address {
+				e.Accounts[i].Endorsement = rawTooLong
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			t.Fatalf("account %s not found in export", snap.acctA.Address)
+		}
 		assertRejected(t, mustMarshal(t, e))
 	})
 
