@@ -57,15 +57,14 @@ shyake/
 
 In progress:
 
-- Follow-ups to the SPEC.md changes of 2026-12-02 (JSON depth, header forms, relay `pow`,
-  repeated burns, identity answers, import times): server/go and server/cf, the vectors, and the
-  suite.
+- The order of request checks (SPEC.md §9.1): the target and the body before the proof of work
+  and authentication. server/cf follows it. server/go and the suite follow up for the target.
 
 Then, in this order:
 
-1. **Notification channel (SPEC.md design), once server/cf is stable.** An optional WebSocket
-   endpoint that tells a client when a folder has a new entry. The client then lists with
-   `GET mail` as now, and falls back to `wait` (§9.5.8) where the instance has no such endpoint.
+1. **Notification channel (SPEC.md design).** An optional WebSocket endpoint that tells a client
+   when a folder has a new entry. The client then lists with `GET mail` as now, and falls back to
+   `wait` (§9.5.8) where the instance has no such endpoint.
    - Why: a waiting request costs one Worker request and two Durable Object requests every 30
      seconds, so the Free plan holds about 17 clients that always wait (D34). A Durable Object
      sleeps with WebSockets open under Cloudflare's WebSocket Hibernation API. Its messages out are
