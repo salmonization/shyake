@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-03
+- Updated: 2026-12-04
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -370,6 +370,9 @@ Fields:
   - The mail this mail answers. None for a mail that starts a thread.
 - `body` (string, UTF-8)
   - MAY be empty.
+- `attachments` (list)
+  - Files that travel with the mail, in order. MAY be empty. Each has a name, a media type, and its
+    bytes. A file too large for one mail travels as parts in several mails (Section 6.6).
 - `padding` (bytes)
   - Zero bytes that round the encoded size up to a size bucket (Section 6.6).
 
@@ -443,6 +446,9 @@ Fields:
   - REQUIRED. 65536 to 786432 (Section 12.4).
 - `pow_bits` (integer)
   - REQUIRED. 16 to 28. The proof-of-work difficulty for requests that need one (Section 13).
+- `notify` (boolean)
+  - OPTIONAL. `true` when the instance serves the notification channel (Section 9.6). Absent means
+    `false`.
 - `implementation` (string)
   - OPTIONAL. Free text naming the server software and version.
 
@@ -517,6 +523,7 @@ derived.
 | `shyake/v1/burn` | ML-DSA context of a Burn Statement (Section 6.7) |
 | `shyake/v1/replace` | ML-DSA context of an Identity Replacement Statement (Section 6.8) |
 | `shyake/v1/request` | ML-DSA context of a signed HTTP request (Section 9) |
+| `shyake/v1/notify` | ML-DSA context of a login to the notification channel (Section 9.6) |
 | `shyake/v1/key-slot` | HKDF `info` prefix for a key slot wrapping key (Section 5.4) |
 | `shyake/v1/fingerprint` | Hash prefix of an identity fingerprint (Section 5.7) |
 | `shyake/v1/pow` | Hash prefix of a proof of work (Section 13.1) |
@@ -740,11 +747,58 @@ The plaintext that `sealed_content` encrypts:
 | `subject` | `text16` | At most 256 bytes, no control characters |
 | `in_reply_to` | `optional<bytes[32]>` | Mail ID of the answered mail |
 | `body` | `text32` | |
+| `attachments` | `list16<attachment>` | At most 64 |
 | `padding` | remaining bytes | All zero |
+
+An `attachment`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | `text16` | The file name, 1 to 255 bytes |
+| `media_type` | `ascii8` | Below |
+| `part` | `optional<part>` | Present when the file travels in several mails |
+| `data` | `var32` | The file, or this part of it |
+
+A `part`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `file_id` | `bytes[16]` | Random, the same in every part of one file |
+| `index` | `u16` | `0` to `count` − 1 |
+| `count` | `u16` | At least 2 |
+| `file_size` | `u64` | The length of the whole file |
+| `file_hash` | `bytes[32]` | SHA-256 of the whole file |
 
 Subject:
 
 - A decoder MUST reject a `subject` that contains a control character (Section 4.1.6).
+
+Attachments:
+
+- A decoder MUST reject more than 64 attachments, a `name` that is empty, longer than 255 bytes,
+  `.`, or `..`, or that contains a control character, `/`, or `\`, a `media_type` that does not
+  match `media-type` below, and a `part` whose `count` is below 2 or whose `index` is not below
+  `count`.
+- A sender uses `application/octet-stream` for a file whose type it does not know.
+
+```abnf
+media-type = mt-name "/" mt-name
+mt-name    = mt-first *126( mt-first / "!" / "#" / "$" / "&" / "-" / "^" / "_" / "." / "+" )
+mt-first   = %x61-7A / DIGIT
+```
+
+This is the `type-name "/" subtype-name` of RFC 6838 in lowercase, without parameters.
+
+Files in several mails:
+
+- A sender's client MAY split a file that does not fit in one mail. Each part is an attachment with
+  `part`, in its own mail to the same recipients. All parts of one file have the same `name`,
+  `media_type`, `file_id`, `count`, `file_size`, and `file_hash`. The `data` of parts `0` to
+  `count` − 1, in order, is the file.
+- A recipient's client joins the parts of one sender and one `file_id` once it holds all of them.
+  It MUST check that the joined file has `file_size` bytes and the SHA-256 `file_hash`, and MUST
+  NOT offer a file that fails, or parts that disagree on these fields.
+- A mail that carries a part MAY carry a body and other attachments too.
 
 Content type:
 
@@ -755,7 +809,7 @@ Content type:
 
 Padding:
 
-- Let `L` be the encoded length of `version` through `body`.
+- Let `L` be the encoded length of `version` through `attachments`.
 - The plaintext length MUST be `padme(max(L, 1024))`, where `padme` is the Padmé function:
 
 ```text
@@ -771,7 +825,8 @@ padme(L):
   length is not the padded length of its fields.
 
 Design note: Padmé leaks only the rough order of magnitude of a mail's length, with at most about
-12% overhead. Fixed power-of-two buckets would waste up to half the space.
+12% overhead. Fixed power-of-two buckets would waste up to half the space. Attachments are inside
+the padded plaintext, so an instance sees neither their names nor their number.
 
 ### 6.7 Burn Statement
 
@@ -1330,6 +1385,9 @@ Mail endpoints, all signed with the identity key:
 | `PUT` | `blocks/<target>` | Block an address or a host |
 | `DELETE` | `blocks/<target>` | Remove a block |
 
+An instance whose descriptor has `notify` also serves `GET notify`, the notification channel
+(Section 9.6). It needs no request signature, because the client logs in on the channel.
+
 Federation endpoints, called by other instances. They need no request signature, because the
 objects they carry are signed (Section 10.4):
 
@@ -1512,6 +1570,80 @@ Both members are REQUIRED, and a missing or undecodable one is `400 bad_request`
 ```json
 {"statement": "<b64>"}
 ```
+
+### 9.6 Notification Channel
+
+An instance MAY serve a WebSocket (RFC 6455) that tells a client when a folder of its account gets
+a new entry. The client still lists and fetches mail as Section 9.5 says. The channel replaces only
+the waiting of Section 9.5.8. An instance that serves it sets `notify` to `true` in its descriptor
+(Section 4.1.10).
+
+Opening:
+
+- The client opens `wss://<host>/_shyake/v1/notify` with no query and no signature headers.
+- An instance that does not serve the channel answers `400 bad_request` (Section 9.1). One that
+  refuses to open it answers with the errors of Section 9.2, for example `429 rate_limited`.
+
+Messages are WebSocket text messages. Each holds one JSON object that follows Section 9.1, except
+`ping` and `pong` below.
+
+Login:
+
+1. Once the channel is open, the instance sends `{"challenge": "<b64>"}`, 32 random bytes that are
+   new for each channel.
+2. The client answers `{"address": "<address>", "signature": "<b64>"}`. The signature is made with
+   the account's identity key, with the context `shyake/v1/notify`, over these bytes (Section 6.1):
+
+   | Field | Type | Notes |
+   |---|---|---|
+   | `host` | `ascii8` | The canonical host of the instance |
+   | `address` | `address` | The account |
+   | `challenge` | `bytes[32]` | From the instance's first message |
+
+3. The instance checks that the account exists and is not destroyed, and that the signature
+   verifies with its identity key. It then sends `{"ready": true}`.
+
+Notifications:
+
+- After `ready`, the instance sends `{"folder": "inbox"}` or `{"folder": "sent"}` when that
+  folder of the account gets a new entry. One message MAY stand for several entries.
+- A notification carries nothing else. The client then lists the folder from its cursor
+  (Section 9.5.8).
+- Notifications are not guaranteed. Each time a client opens the channel, it lists the folders it
+  follows, because notifications sent while it was away are lost.
+
+Keeping the channel open:
+
+- Either side MAY send WebSocket pings, and the other answers with pongs (RFC 6455).
+- A client that cannot send pings, such as a browser, sends the text `ping`, and the instance
+  answers `pong`.
+- A client SHOULD send a ping when it has received nothing for 60 seconds.
+- A client that loses the channel SHOULD open it again after a delay that starts at 1 second and
+  doubles with each failure, up to 5 minutes. Meanwhile it MAY wait with `wait` (Section 9.5.8).
+
+The instance closes the channel with one of these codes:
+
+| Code | Meaning |
+|---|---|
+| 4000 | The client sent a message that this section does not allow |
+| 4001 | The login failed, or did not arrive within 10 seconds |
+| 4002 | The account's identity was replaced (Section 7.5), or the account was destroyed |
+| 4003 | The account has too many channels open |
+
+Rules:
+
+- An instance MUST close every channel of an account with `4002` when it replaces the account's
+  identity or destroys the account.
+- An instance MAY limit the channels of one account. It SHOULD allow at least 8, and closes a
+  channel over the limit with `4003`.
+- Opening a channel counts against the limits of Section 13.4. An instance logs it as
+  `GET notify`.
+
+Design note: a waiting request (Section 9.5.8) ends every 30 seconds, and the client sends a new
+one. A channel costs one request to open and nothing while no mail arrives. A browser cannot set the
+headers of Section 9.3 on a WebSocket, so the client logs in on the channel. The challenge is new
+for each channel, so a captured login cannot be replayed, and the host in the signed bytes keeps one
+instance from passing another instance's challenge to its users.
 
 ## 10. Delivery and Federation
 
@@ -1759,12 +1891,16 @@ register, so that they can ask for an invite code when one is needed.
 - A sender's client SHOULD check the recipient instance's `max_envelope_size` before it sends.
 - Mailbox quotas and retention are implementation-defined. An instance with a retention period
   MUST document it. A full mailbox answers `507 mailbox_full`.
+- An instance MAY limit the share of one inbox that the mail of one sender address, or of one
+  sender host, can fill. Mail over that share answers `507 mailbox_full`.
 
 Design note: the limit counts the envelope, the bytes an instance receives, because an instance
 never sees the plaintext. The envelope adds about 8 KB to the padded plaintext of Section 6.6, so
 an envelope of 786432 bytes carries at most 770048 bytes of padded plaintext, and one of 262144
 bytes at most 253952. At the ceiling the body of `POST mail` stays near 1 MiB, and an instance on
-the Cloudflare Workers Free plan can still check the envelope within its CPU time.
+the Cloudflare Workers Free plan can still check the envelope within its CPU time. A larger file
+travels in parts (Section 6.6). A much higher ceiling would need the envelope sent as a binary
+body, since base64url in JSON costs that plan about 4 ms of CPU time for each MiB.
 
 ## 13. Abuse Resistance
 
@@ -1793,7 +1929,9 @@ Rules:
 
 Design note: the challenge binds the proof to one request. A proof cannot be spent on a second
 request, and spending it again on the same request changes nothing (Section 9.4), so instances keep
-no record of used proofs.
+no record of used proofs. A proof costs the same for every envelope size. Making large mails cost
+more would slow every sender of attachments, while an attacker with a GPU fills a mailbox in
+seconds either way. Quotas and the share of Section 12.4 limit that instead.
 
 ### 13.2 Time Window
 
@@ -1952,6 +2090,9 @@ A conforming client MUST:
 - Show fingerprints in the display form of Section 8.5.
 - Escape control characters, including terminal escape sequences, in text from other users before
   it shows that text (Section 18).
+- Never open or run an attachment by itself. Before it writes one to a file, clean its name for the
+  local file system, write only inside the directory the user chose, and never replace an existing
+  file without asking (Section 6.6).
 
 ### 15.2 Functions
 
@@ -1977,7 +2118,9 @@ A client SHOULD:
 - Keep a failed mail as a draft (Section 10.3).
 - Accept a pasted verification URI (Section 8.6).
 - Show the randomart of fingerprints (Appendix A).
-- Wait for new mail with `wait` instead of polling often (Section 9.5.8).
+- Wait for new mail on the notification channel where the instance offers it (Section 9.6), and
+  otherwise with `wait`, instead of polling often (Section 9.5.8).
+- Send and save attachments, and join files that arrive in parts (Section 6.6).
 - Read the Instance Descriptor before registering (Section 12.1).
 - Show threads, by following `in_reply_to`.
 - Encrypt secret keys at rest and clear them from memory after use (Section 7.8).
@@ -2013,6 +2156,7 @@ A conforming instance MUST:
 - Store envelopes byte for byte and never change them.
 - Log nothing that Section 13.4 forbids.
 - Guard its outbound requests as Section 10.5 says.
+- If its descriptor has `notify`, serve the notification channel as Section 9.6 says.
 
 ### 16.2 Implementation-Defined
 
@@ -2230,6 +2374,9 @@ result for mail on an instance after retirement, unless the client stored the ma
   that instance until the old `not_after`. Short validity periods (Section 7.2) limit this.
 - **Untrusted text.** Subjects and bodies come from other users. Clients MUST escape control
   characters, including terminal escape sequences, before they show them.
+- **Attachments.** An attachment is a file from another user, and its name and media type are what
+  the sender chose. A client that opens attachments by itself, or trusts their names as paths, lets
+  any sender run code or overwrite files (Section 15.1).
 - **Outbound requests.** Addresses name hosts that instances connect to. Section 10.5 keeps
   instances from being turned against private networks or used as open proxies.
 - **Export passphrase.** An export is as strong as its passphrase. Clients SHOULD refuse weak
@@ -2264,7 +2411,7 @@ library, client, and instance MUST pass the profiles that apply to it.
 - Encode and decode every object of Section 6 and Section 14 against fixed vectors, byte for byte.
 - Reject every invalid vector: trailing bytes, short lengths, unknown magic or version, bad
   `optional` tags, non-canonical addresses, invalid UTF-8, NUL bytes, wrong padding, wrong content
-  type.
+  type, and attachments with a bad name, media type, or part.
 - Key slots and content encryption with fixed randomness. Vectors fix the ML-KEM encapsulation
   randomness (FIPS 203 `Encaps_internal`) and use deterministic ML-DSA signing, so results are
   reproducible.
@@ -2272,7 +2419,8 @@ library, client, and instance MUST pass the profiles that apply to it.
 - Fingerprints and their display form.
 - Recovery phrases, both ways, including bad checksums and unknown words.
 - Randomart cells.
-- Request signing bytes (Section 9.3) and proofs of work (Section 13.1).
+- Request signing bytes (Section 9.3), notification logins (Section 9.6), and proofs of work
+  (Section 13.1).
 
 Implementations need test-only access to deterministic key generation, encapsulation, and signing
 for these vectors. Production code MUST NOT use it.
@@ -2301,6 +2449,8 @@ for these vectors. Production code MUST NOT use it.
 - Outbound requests refused for reserved addresses and redirects (Section 10.5). Which addresses
   are reserved is checked against shared vectors.
 - Logs that hold none of what Section 13.4 forbids, for every request the suite sends.
+- The notification channel, where offered: login, a notification for each folder, the closing
+  codes, and `ping`.
 - Instance data export, where offered: a populated instance moves between every pair of
   implementations that offer it, and the new instance answers the same. An export that breaks a
   rule of Section 16.3 is refused, and the instance stays empty.

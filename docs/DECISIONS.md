@@ -443,3 +443,61 @@ so that they are not proposed again without a new reason.
 - **Gives up:** a relay between two instances on one zone takes the longer way.
 - **Rejected alternatives:** none that the code controls. The operator could keep every origin of
   the zone public, but nothing checks that.
+
+### D42. New mail is announced on an optional WebSocket with a challenge login
+
+- **Decision:** an instance MAY serve a WebSocket at `notify` (SPEC.md §9.6) and says so with
+  `notify` in its descriptor. The client logs in by signing a challenge from the instance, with the
+  context `shyake/v1/notify`. A notification names only the folder, and the client then lists it
+  with `GET mail`. server/go serves it with `github.com/coder/websocket` (ISC, no dependencies).
+- **Why:** a client that waits with `wait` sends a request every 30 seconds. On the Cloudflare
+  Workers Free plan that is one Worker request and two Durable Object requests each time, so about
+  17 such clients use the day's quota (D34). A Durable Object sleeps while its WebSockets stay open
+  under the Hibernation API, its messages out are free, and pings do not wake it, so an open channel
+  costs about one request each time it opens. A browser cannot set the headers of §9.3 on a
+  WebSocket. A fresh challenge for each channel keeps a captured login from being replayed. A
+  notification that names only the folder adds no second way to read the mailbox.
+- **Gives up:** one more signed object, one more endpoint for two servers, and a list request after
+  each notification. Notifications can be lost, so clients still list after each reconnect. The
+  60-second ping interval comes from no measurement yet: how long Cloudflare keeps an idle channel,
+  and whether its automatic `pong` counts as a request, need a deployed instance.
+- **Rejected alternatives:** a ticket from a signed request, then a channel opened with the ticket
+  in its URL (two more object requests per channel, and a token in a URL that proxies may log). The
+  request signature in the URL or in `Sec-WebSocket-Protocol` (a 6 KB value in places that are
+  logged, replayable for 300 seconds, and a signed path that contains its own signature).
+  Notifications with the whole entry (a second way to list, with its own cursor rules). Server-Sent
+  Events (no login message, and the Hibernation API covers only WebSockets). Trying the endpoint
+  without a descriptor member (a failed request, and no way to tell a missing endpoint from one
+  that is down).
+
+### D43. Attachments are part of the sealed content, and large files travel in parts
+
+- **Decision:** the sealed content has a list of attachments, each with a name, a media type, and
+  its bytes (SPEC.md §6.6). A file larger than one mail travels in numbered parts, each in its own
+  mail, with the size and SHA-256 of the whole file. The recipient's client joins them.
+- **Why:** pre-refactor Shyake sent small images and archives as base64 in the body and larger
+  files as split archives. That needed no protocol change, but no format said what such a mail looks
+  like, so clients could not handle it. Inside the sealed content, attachments are encrypted and
+  padded with the rest, and an instance sees nothing new. One strict binary layout keeps one valid
+  encoding (§6.1).
+- **Gives up:** a client must decode the list, check names and media types, and join parts. Each
+  part costs its own proof of work.
+- **Rejected alternatives:** MIME `multipart/mixed` in the body (a large format with many valid
+  encodings, hard to decode strictly). A convention for clients outside the protocol (what
+  pre-refactor Shyake had).
+
+### D44. The envelope limit and the proof of work stay as they are
+
+- **Decision:** `max_envelope_size` stays at most 786432 bytes, and a proof of work costs the same
+  for every envelope size (SPEC.md §12.4, §13.1). An instance MAY limit the share of one inbox that
+  one sender address or host can fill.
+- **Why:** files larger than one mail travel in parts (D43). A much higher limit would need the
+  envelope sent as a binary body, because base64url in JSON costs the Workers Free plan about 4 ms
+  of CPU time for each MiB, of its 10 ms. A proof that grows with size, one bit for each doubling
+  above 64 KiB, makes a 768 KiB mail 16 times the work: about 9 seconds on one core instead of
+  0.6 at `pow_bits` 22, and minutes for a file in parts. It raises the cost of filling a mailbox
+  about 12 times, but an attacker with a GPU fills one in seconds either way. A share for each
+  sender stops one sender from filling an inbox, at no cost to anyone else.
+- **Gives up:** large mails cost less work per byte than small ones.
+- **Rejected alternatives:** a proof of work that grows with the envelope size (above). A higher
+  limit now (needs a binary body, and measurements on the platforms first).
