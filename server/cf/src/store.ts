@@ -172,7 +172,7 @@ const LOGIN_MS = 10_000;
 interface Channel {
   tag: string;
   challenge: string;
-  state: 'login' | 'checking' | 'ready';
+  state: 'login' | 'ready';
 }
 
 const DATA_TABLES = [
@@ -357,8 +357,6 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     } catch {
       return this.closeChannel(ws, CLOSE_MESSAGE);
     }
-    ch.state = 'checking';
-    ws.serializeAttachment(ch);
     const sig = fromBase64url(text);
     const key = this.loginKey(address);
     if (key === null || sig === null || sig.length !== SIGNATURE_SIZE) {

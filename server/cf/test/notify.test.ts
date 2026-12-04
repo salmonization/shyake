@@ -9,6 +9,7 @@ import {Writer, concat, toBase64url, utf8} from '../src/bytes';
 import {parseDescriptor} from '../src/identity';
 import {Members, parseJsonObject} from '../src/json';
 import {fingerprint} from '../src/crypto';
+import worker from '../src/index';
 import {InstanceStore} from '../src/store';
 import {login, loginMessage, open} from './channel';
 import {
@@ -38,6 +39,20 @@ function store() {
 describe('opening the channel (SPEC.md §9.6)', () => {
   it('is in the descriptor', async () => {
     expect((await call('GET', 'instance')).body.notify).toBe(true);
+  });
+
+  it('is not served when SHYAKE_NOTIFY is off', async () => {
+    const off = {...env, SHYAKE_NOTIFY: 'off'};
+    const get = (path: string, headers = {}) =>
+      worker.fetch(
+        new Request(`https://${HOST}/_shyake/v1/${path}`, {headers}),
+        off,
+      );
+    const d = (await (await get('instance')).json()) as object;
+    expect('notify' in d).toBe(false);
+    const r = await get('notify', {upgrade: 'websocket'});
+    expect(r.status).toBe(400);
+    expect(((await r.json()) as {error: string}).error).toBe('bad_request');
   });
 
   it('answers bad_request to a request that is not an upgrade', async () => {
