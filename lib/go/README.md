@@ -55,6 +55,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §6.2 | `EncodeBase64`, `DecodeBase64`, `EncodeHex`, `DecodeHex`, `ParseMailID`, ... |
 | §6.4, §8.3 | `Endorsement`, `SignEndorsement`, `ParseEndorsement`, `Endorsement.Verify`, `VerifiedEndorsement` with `ValidAt` |
 | §6.6 | `Content`, `ParseContent`, `Padme`, `PaddedLen`, `ValidPaddedLen` |
+| §6.6 | `Attachment`, `Part`, `FileID`, `ValidMediaType`, `SplitFile`, `JoinParts`, `JoinError` |
 | §6.7 | `BurnStatement`, `SignBurn`, `ParseBurnStatement` |
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
 | §4.1.10, §9.5.1, §9.5.2 | `InstanceDescriptor`, `ParseInstanceDescriptor`, `Identity`, `ParseIdentity` |
@@ -80,7 +81,8 @@ Keys: `SigningKey` (ML-DSA-87: `NewSigningKey`, `SigningKeyFromSeed`, `ParseSign
 Errors are values. Every strict decoding failure matches `ErrMalformed` and is a
 `*MalformedError` whose `Reason` is one of the names in `conformance/README.md`. Other failures
 are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`,
-`ErrChain`, and `ErrInvalid`. A JSON body that breaks §9.1 is a `*JSONError`, which
+`ErrChain`, and `ErrInvalid`. Parts that do not join are a `*JoinError`, which matches `ErrJoin`
+and names the rule in `Reason`. A JSON body that breaks §9.1 is a `*JSONError`, which
 matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_request` and the second
 `malformed_object`.
 
@@ -94,8 +96,9 @@ matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_req
 - **Randomness.** Every exported function that needs randomness takes it from the operating
   system's CSPRNG and fails when that fails. ML-DSA signing is hedged.
 - **Deterministic paths are test-only.** Each randomized operation has an unexported core that
-  takes its random values as arguments (`sealEnvelope`, `sealSlot`, `sealExport`). Signing goes
-  through an unexported `signer` interface, which `*SigningKey` implements with hedged signing.
+  takes its random values as arguments (`sealEnvelope`, `sealSlot`, `sealExport`, `splitFile`).
+  Signing goes through an unexported `signer` interface, which `*SigningKey` implements with
+  hedged signing.
   The deterministic signer that the conformance vectors need is defined in a `_test.go` file, so
   it is not part of any build except the tests.
 - **Verification is a type.** `Envelope.Verify` returns a `*VerifiedEnvelope`, and only that type

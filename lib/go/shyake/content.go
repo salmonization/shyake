@@ -16,13 +16,20 @@ type Content struct {
 	Subject     string
 	InReplyTo   *MailID
 	Body        string
+	Attachments []Attachment
 }
 
 // Marshal returns the padded plaintext (SPEC.md §6.6). It refuses a value
 // that the decoder would reject.
 func (c *Content) Marshal() ([]byte, error) {
-	if !allowedContentType(c.ContentType) || subjectReason([]byte(c.Subject)) != "" {
+	if !allowedContentType(c.ContentType) || subjectReason([]byte(c.Subject)) != "" ||
+		len(c.Attachments) > MaxAttachments {
 		return nil, ErrInvalid
+	}
+	for i := range c.Attachments {
+		if c.Attachments[i].reason() != "" {
+			return nil, ErrInvalid
+		}
 	}
 	w := writer{}
 	w.u8(1)
@@ -35,6 +42,10 @@ func (c *Content) Marshal() ([]byte, error) {
 		w.raw(c.InReplyTo[:])
 	}
 	w.text32(c.Body)
+	w.len16(len(c.Attachments))
+	for i := range c.Attachments {
+		w.attachment(&c.Attachments[i])
+	}
 	b, err := w.bytes()
 	if err != nil {
 		return nil, err
@@ -73,6 +84,16 @@ func ParseContent(b []byte) (*Content, error) {
 		c.InReplyTo = &id
 	}
 	c.Body = r.text32("body")
+	n := r.u16("attachments")
+	if r.err == nil && n > MaxAttachments {
+		return nil, malformed(ReasonListLength, "attachments")
+	}
+	for range n {
+		if r.err != nil {
+			break
+		}
+		c.Attachments = append(c.Attachments, r.attachment())
+	}
 	if r.err != nil {
 		return nil, r.err
 	}

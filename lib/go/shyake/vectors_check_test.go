@@ -147,6 +147,7 @@ func TestConformance(t *testing.T) {
 	t.Run("mail_verification", func(t *testing.T) { checkMailVerification(t, keys) })
 	t.Run("json_bodies", func(t *testing.T) { checkJSONBodies(t, keys) })
 	t.Run("reserved_addresses", func(t *testing.T) { checkReserved(t) })
+	t.Run("file_parts", func(t *testing.T) { checkParts(t) })
 }
 
 func checkPrimitives(t *testing.T) {
@@ -305,7 +306,10 @@ func checkPadme(t *testing.T) {
 }
 
 func contentFrom(t *testing.T, f contentFields) *Content {
-	c := &Content{ContentType: f.ContentType, Subject: f.Subject, Body: f.Body}
+	c := &Content{
+		ContentType: f.ContentType, Subject: f.Subject, Body: f.Body,
+		Attachments: attachmentsFrom(f.Attachments),
+	}
 	if f.InReplyTo != nil {
 		id, err := ParseMailID(*f.InReplyTo)
 		if err != nil {
@@ -317,7 +321,8 @@ func contentFrom(t *testing.T, f contentFields) *Content {
 }
 
 func sameContent(a, b *Content) bool {
-	if a.ContentType != b.ContentType || a.Subject != b.Subject || a.Body != b.Body {
+	if a.ContentType != b.ContentType || a.Subject != b.Subject || a.Body != b.Body ||
+		!sameAttachments(a.Attachments, b.Attachments) {
 		return false
 	}
 	if (a.InReplyTo == nil) != (b.InReplyTo == nil) {

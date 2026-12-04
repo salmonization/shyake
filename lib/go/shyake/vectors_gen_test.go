@@ -112,6 +112,7 @@ func generateVectors() (files map[string][]byte, err error) {
 		"mail_verification.json":  g.genMailVerification(),
 		"json_bodies.json":        g.genJSONBodies(),
 		"reserved_addresses.json": g.genReserved(),
+		"file_parts.json":         g.genParts(),
 	}
 	files = map[string][]byte{}
 	for name, v := range out {
@@ -622,10 +623,7 @@ func (g *gen) genPadme() padmeFile {
 	return f
 }
 
-func rawContent(
-	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
-	total int, padByte byte,
-) []byte {
+func rawFields(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
 	w := writer{}
 	w.u8(version)
 	w.u8(uint8(len(ctype)))
@@ -636,7 +634,16 @@ func rawContent(
 	w.raw(reply)
 	w.u32(uint32(len(body)))
 	w.raw(body)
-	b := w.b
+	return w.b
+}
+
+// rawContent is content with no attachments, padded to total bytes of padByte,
+// or to its Padmé length when total is negative.
+func rawContent(
+	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
+	total int, padByte byte,
+) []byte {
+	b := append(rawFields(version, ctype, subject, tag, reply, body), 0, 0)
 	if total < 0 {
 		total = int(PaddedLen(uint64(len(b))))
 	}
@@ -647,7 +654,10 @@ func rawContent(
 }
 
 func contentJSON(c *Content) contentFields {
-	f := contentFields{ContentType: c.ContentType, Subject: c.Subject, Body: c.Body}
+	f := contentFields{
+		ContentType: c.ContentType, Subject: c.Subject, Body: c.Body,
+		Attachments: attachmentsJSON(c.Attachments),
+	}
 	if c.InReplyTo != nil {
 		s := c.InReplyTo.String()
 		f.InReplyTo = &s
@@ -670,7 +680,8 @@ func (g *gen) genContent() contentFile {
 	}{
 		{
 			"minimal",
-			"Empty subject and body. 19 bytes of fields, padded to 1024.",
+			"Empty subject and body, no attachments. 21 bytes of fields, padded to " +
+				"1024.",
 			Content{ContentType: ContentTypeText},
 		},
 		{
@@ -710,15 +721,15 @@ func (g *gen) genContent() contentFile {
 		},
 		{
 			"fields_1024", "Fields of exactly 1024 bytes: no padding.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1005)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1003)},
 		},
 		{
 			"fields_1025", "Fields of 1025 bytes: padded to 1088.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1006)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1004)},
 		},
 		{
 			"fields_5019", "Fields of 5019 bytes: padded to 5120.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 5000)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 4998)},
 		},
 	}
 	for _, v := range cases {
@@ -819,8 +830,8 @@ func (g *gen) genContent() contentFile {
 	nz[len(nz)-1] = 1
 	inv("padding_nonzero", "Last padding byte is 0x01.", ReasonPaddingNonzero, nz)
 	inv(
-		"padding_none", "No padding: 19 bytes of fields alone.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 19, 0),
+		"padding_none", "No padding: 21 bytes of fields alone.", ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 21, 0),
 	)
 	inv(
 		"padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength,
@@ -836,6 +847,7 @@ func (g *gen) genContent() contentFile {
 		"padding_1025", "Padded to 1025 bytes.", ReasonPaddingLength,
 		rawContent(1, tp, nil, 0, nil, nil, 1025, 0),
 	)
+	g.genContentAttachments(&f)
 	return f
 }
 
