@@ -798,6 +798,8 @@ Files in several mails:
 - A recipient's client joins the parts of one sender and one `file_id` once it holds all of them.
   It MUST check that the joined file has `file_size` bytes and the SHA-256 `file_hash`, and MUST
   NOT offer a file that fails, or parts that disagree on these fields.
+- Two parts with the same `index` and the same `data` are one part, as when a sender's client
+  sends a part again. Two parts with the same `index` and different `data` disagree.
 - A mail that carries a part MAY carry a body and other attachments too.
 
 Content type:
