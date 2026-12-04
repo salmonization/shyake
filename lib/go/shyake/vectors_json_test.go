@@ -13,6 +13,7 @@ type descriptorFields struct {
 	Federation      string  `json:"federation"`
 	MaxEnvelopeSize uint64  `json:"max_envelope_size"`
 	PowBits         int     `json:"pow_bits"`
+	Notify          bool    `json:"notify"`
 	Implementation  *string `json:"implementation"`
 }
 
@@ -99,9 +100,8 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	const base = `{"protocol": 1, "host": "eee.coffee", "registration": "invite", ` +
 		`"federation": "open", "max_envelope_size": 262144, "pow_bits": 22, ` +
 		`"implementation": "shyake-server-go v1.0.0"}`
-	baseFields := descriptorFields{
-		1, "eee.coffee", "invite", "open", 262144, 22, strp("shyake-server-go v1.0.0"),
-	}
+	impl := strp("shyake-server-go v1.0.0")
+	baseFields := descriptorFields{1, "eee.coffee", "invite", "open", 262144, 22, false, impl}
 	r := func(old, new string) string {
 		if !strings.Contains(base, old) {
 			panic("json vector: " + old)
@@ -173,7 +173,7 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 			"registration closed, federation off.",
 		`{"protocol":1,"host":"127.0.0.1:8787","registration":"closed",`+
 			`"federation":"off","max_envelope_size":65536,"pow_bits":16}`,
-		descriptorFields{1, "127.0.0.1:8787", "closed", "off", 65536, 16, nil},
+		descriptorFields{1, "127.0.0.1:8787", "closed", "off", 65536, 16, false, nil},
 	)
 	dv(
 		"highest",
@@ -182,8 +182,18 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		`{"protocol":1,"host":"shyake-latte.workers.dev","registration":"open",`+
 			`"federation":"allowlist","max_envelope_size":786432,"pow_bits":28}`,
 		descriptorFields{
-			1, "shyake-latte.workers.dev", "open", "allowlist", 786432, 28, nil,
+			1, "shyake-latte.workers.dev", "open", "allowlist", 786432, 28, false, nil,
 		},
+	)
+	notifyOn := baseFields
+	notifyOn.Notify = true
+	dv(
+		"notify_true", "notify true: the instance serves the notification channel.",
+		r(`"pow_bits": 22,`, `"pow_bits": 22, "notify": true,`), notifyOn,
+	)
+	dv(
+		"notify_false", "notify false. Absent, as in basic, also means false.",
+		r(`"pow_bits": 22,`, `"pow_bits": 22, "notify": false,`), baseFields,
 	)
 	nest := func(depth int, inner string) string {
 		x := strings.Repeat("[", depth-1) + inner + strings.Repeat("]", depth-1)
@@ -339,6 +349,16 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 			"json_syntax.",
 		mixed(65), ReasonJSONSyntax,
 	)
+	for _, v := range [][3]string{
+		{"notify_string", `notify "true": a string, not a boolean.`, `"true"`},
+		{"notify_number", "notify 1.", `1`},
+		{"notify_null", "notify null. A member that is present has its type.", `null`},
+	} {
+		di(
+			v[0], v[1], r(`"pow_bits": 22,`, `"pow_bits": 22, "notify": `+v[2]+`,`),
+			ReasonJSONType,
+		)
+	}
 	di("protocol_2", "protocol 2.", r(`"protocol": 1`, `"protocol": 2`), ReasonDescriptorValue)
 	di(
 		"registration_unknown", "registration Invite: values are case-sensitive.",
@@ -473,7 +493,8 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 
 func descriptorFrom(d *InstanceDescriptor) descriptorFields {
 	out := descriptorFields{
-		d.Protocol, d.Host, d.Registration, d.Federation, d.MaxEnvelopeSize, d.PowBits, nil,
+		d.Protocol, d.Host, d.Registration, d.Federation, d.MaxEnvelopeSize, d.PowBits,
+		d.Notify, nil,
 	}
 	if d.Implementation != "" {
 		out.Implementation = strp(d.Implementation)

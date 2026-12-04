@@ -18,7 +18,21 @@ Template:
 
 ## Open
 
-None yet.
+### Two parts with the same index
+
+- Section: SPEC.md §6.6, Files in several mails
+- Found by: lib/go, F18
+- Question: a recipient may hold two parts of one sender and one `file_id` with the same `index`,
+  for example when the sender's client sends a part again. §6.6 says how to join "all of them" and
+  that parts that disagree on `name`, `media_type`, `file_id`, `count`, `file_size`, or
+  `file_hash` are not offered. It does not say what a repeated index means, with the same `data`
+  or with other `data`.
+- Options: (a) refuse the file, as for parts that disagree. (b) Keep one part per index when the
+  repeats have the same `data`, and refuse the file when they differ. (c) Try each choice of parts
+  and offer the one whose hash matches.
+- Blocks: a vector for a repeated index. lib/go's `JoinParts` refuses a repeated index for now
+  (`part_repeated`), which is (a), the reading that never offers a file a sender did not send.
+  `file_parts.json` has no vector for it.
 
 ## Resolved
 

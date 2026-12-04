@@ -201,10 +201,11 @@ type padmeRule struct {
 }
 
 type contentFields struct {
-	ContentType string  `json:"content_type"`
-	Subject     string  `json:"subject"`
-	InReplyTo   *string `json:"in_reply_to"`
-	Body        string  `json:"body"`
+	ContentType string             `json:"content_type"`
+	Subject     string             `json:"subject"`
+	InReplyTo   *string            `json:"in_reply_to"`
+	Body        string             `json:"body"`
+	Attachments []attachmentFields `json:"attachments"`
 }
 
 type contentValid struct {
