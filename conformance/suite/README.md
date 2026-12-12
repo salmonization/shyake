@@ -137,4 +137,8 @@ Field definitions:
   envelope with `created_at = now - 290`, burns it, verifies that resubmitting it inside the window
   answers `410 burned`, waits until `now > created_at + 300`, and verifies that resubmitting it
   after the window answers `401 time_out_of_window`.
-- **No test-only endpoints:** The suite uses only the endpoints of SPEC.md §9.5.
+- **Notification channel limit (§9.6):** SPEC.md §9.6 says an instance MAY limit open channels per
+  account and SHOULD allow at least 8. The suite assumes the default per-account limit of 8 used by
+  both `server/go` and `server/cf`: when the descriptor sets `"notify": true`, it opens 8 logged-in
+  channels and checks that a 9th closes with `4003`.
+- **No test-only endpoints:** The suite uses only the endpoints of SPEC.md §9.5 and §9.6.

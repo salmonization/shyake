@@ -552,6 +552,40 @@ func TestFederation(t *testing.T) {
 		respOffLook.AssertError(t, http.StatusForbidden, "federation_refused")
 	})
 
+	// SPEC.md §9.6, §19.4: mail relayed from a peer instance notifies the
+	// recipient's open notification channel with {"folder":"inbox"}.
+	t.Run("RelayNotification", func(t *testing.T) {
+		descA := fetchDescriptor(t, cA)
+		descB := fetchDescriptor(t, cB)
+		if !descA.Notify && !descB.Notify {
+			t.Skip("neither instance advertises notify: true (SPEC.md §9.6)")
+		}
+
+		alice := mustNewAccount(t, instA.Host, "")
+		bob := mustNewAccount(t, instB.Host, "")
+		cA.MustRegister(t, alice, "")
+		cB.MustRegister(t, bob, "")
+
+		if descB.Notify {
+			t.Run("A_to_B", func(t *testing.T) {
+				chB := loginNotifyChannel(t, cB, bob, nil)
+				cA.MustSubmitMail(t, alice, bob, "fed notify A->B", "hello")
+				if got := readNotifyFolder(t, chB, 5*time.Second); got != "inbox" {
+					t.Fatalf("B notification folder = %q, want inbox", got)
+				}
+			})
+		}
+		if descA.Notify {
+			t.Run("B_to_A", func(t *testing.T) {
+				chA := loginNotifyChannel(t, cA, alice, nil)
+				cB.MustSubmitMail(t, bob, alice, "fed notify B->A", "hello")
+				if got := readNotifyFolder(t, chA, 5*time.Second); got != "inbox" {
+					t.Fatalf("A notification folder = %q, want inbox", got)
+				}
+			})
+		}
+	})
+
 	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
 	t.Run("LogAudit", func(t *testing.T) {
 		auditor.AssertClean(t, "A_open", instA)
