@@ -298,6 +298,7 @@ func (s *Server) replace(q *request) (*reply, error) {
 	if err != nil {
 		return nil, storeError(err)
 	}
+	s.identityChanged(addr.String())
 	return ok(empty{})
 }
 
@@ -313,5 +314,6 @@ func (s *Server) destroy(q *request) (*reply, error) {
 	if err := s.st.Destroy(addr.String(), p.keys); err != nil {
 		return nil, storeError(err)
 	}
+	s.identityChanged(addr.String())
 	return ok(empty{})
 }

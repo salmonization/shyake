@@ -5,6 +5,7 @@ go 1.26.0
 replace github.com/salmonization/shyake/lib/go => ../../lib/go
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/salmonization/shyake/lib/go v0.0.0-00010101000000-000000000000
 	go.etcd.io/bbolt v1.4.3
 )

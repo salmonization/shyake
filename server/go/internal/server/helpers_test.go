@@ -31,6 +31,15 @@ type testInstance struct {
 // configuration before the instance starts.
 func newInstance(t testing.TB, edit func(*config.Config)) *testInstance {
 	t.Helper()
+	return newInstanceWith(t, edit, nil)
+}
+
+// newInstanceWith is newInstance, and setup changes the server before it
+// starts.
+func newInstanceWith(
+	t testing.TB, edit func(*config.Config), setup func(*Server),
+) *testInstance {
+	t.Helper()
 	var handler http.Handler
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(
 		func(w http.ResponseWriter, r *http.Request) {
@@ -61,9 +70,17 @@ func newInstance(t testing.TB, edit func(*config.Config)) *testInstance {
 		t.Fatal(err)
 	}
 	srv := New(cfg, st, fed.New(cfg.DevAllowHosts), slog.New(slog.DiscardHandler), "test")
+	if setup != nil {
+		setup(srv)
+	}
 	handler = srv
 	ts.Start()
 	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
 		ts.Close()
 		_ = st.Close()
 	})

@@ -137,6 +137,9 @@ func serve(log *slog.Logger, cfg *config.Config, st *store.Store) error {
 	if err := hs.Shutdown(shutdown); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
 	log.Info("shyake-server stopped")
 	return nil
 }

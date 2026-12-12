@@ -34,8 +34,11 @@ type Server struct {
 	reserved map[string]bool
 	allowed  map[string]bool
 	waiters  notifier
+	chans    *channels
 	limit    *limiter
 	clock    func() time.Time
+
+	loginWithin time.Duration
 }
 
 // New returns a Server. implementation is the descriptor's free text that
@@ -54,6 +57,7 @@ func New(
 		reserved: map[string]bool{},
 		allowed:  map[string]bool{},
 		waiters:  notifier{m: map[mailbox]map[chan struct{}]struct{}{}},
+		chans:    newChannels(cfg.NotifyChannels),
 		clock:    time.Now,
 		desc: descriptor{
 			Protocol:        1,
@@ -63,7 +67,9 @@ func New(
 			MaxEnvelopeSize: cfg.MaxEnvelopeSize,
 			PowBits:         cfg.PowBits,
 			Implementation:  implementation,
+			Notify:          cfg.NotifyOn(),
 		},
+		loginWithin: channelLoginWithin,
 	}
 	for _, inv := range cfg.Invites {
 		s.invites[inv.Code] = store.Invite{
@@ -103,6 +109,7 @@ type descriptor struct {
 	MaxEnvelopeSize int    `json:"max_envelope_size"`
 	PowBits         int    `json:"pow_bits"`
 	Implementation  string `json:"implementation"`
+	Notify          bool   `json:"notify,omitempty"`
 }
 
 // apiError is an error answer of SPEC.md §9.2.
@@ -262,7 +269,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 	path, rawQuery, _ := strings.Cut(target, "?")
 	segs := strings.Split(path, "/")
 	rt := match(r.Method, segs)
-	if rt == nil {
+	if rt == nil || (rt.channel && !s.desc.Notify) {
 		return s.writeError(w, badRequest("No endpoint matches the method and path."))
 	}
 	*pattern = rt.pattern
@@ -289,6 +296,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 			))
 		}
 		return s.writeError(w, badRequest("The request body is too large."))
+	}
+	if rt.channel {
+		return s.openChannel(w, r)
 	}
 	q := &request{r: r, target: target, segs: segs, query: query, body: body, now: s.now()}
 	rep, err := rt.handle(s, q)

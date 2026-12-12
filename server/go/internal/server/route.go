@@ -14,6 +14,7 @@ type route struct {
 	handle   handler
 	params   []string
 	envelope bool
+	channel  bool
 }
 
 type handler func(*Server, *request) (*reply, error)
@@ -42,6 +43,7 @@ var (
 	routeUnblock     = endpoint("DELETE blocks/{target}", (*Server).unblock)
 	routeRelay       = envelopeEndpoint("POST relay", (*Server).relayIn)
 	routeRelayBurn   = endpoint("POST relay/burn", (*Server).relayBurnIn)
+	routeNotify      = &route{pattern: "GET notify", channel: true}
 )
 
 // match returns the endpoint for a method and the segments of a path, or nil
@@ -74,6 +76,8 @@ func match1(method string, segs []string) *route {
 		return routeBlocks
 	case "POST relay":
 		return routeRelay
+	case "GET notify":
+		return routeNotify
 	}
 	return nil
 }

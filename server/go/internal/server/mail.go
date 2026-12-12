@@ -74,8 +74,8 @@ func (s *Server) submit(q *request) (*reply, error) {
 	if held {
 		return ok(answer)
 	}
-	s.waiters.notify(e.Sender, store.FolderSent)
-	s.waiters.notify(e.Recipient, store.FolderInbox)
+	s.newEntry(e.Sender, store.FolderSent)
+	s.newEntry(e.Recipient, store.FolderInbox)
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
