@@ -67,6 +67,15 @@ describe('opening the channel (SPEC.md §9.6)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('opens for a request from another origin', async () => {
+    const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify`, {
+      headers: {upgrade: 'websocket', origin: 'https://other.coffee'},
+    });
+    expect(res.status).toBe(101);
+    res.webSocket!.accept();
+    res.webSocket!.close();
+  });
+
   it('sends a new challenge for each channel', async () => {
     const [x, y] = [await open(), await open()];
     expect(x.challenge).not.toEqual(y.challenge);
@@ -156,6 +165,48 @@ describe('login (SPEC.md §9.6)', () => {
     const m = await loginMessage(a, challenge);
     ch.ws.send(m);
     ch.ws.send(m);
+    expect(await ch.closed).toBe(4000);
+  });
+
+  it('closes with 4001 on a login more than 10 seconds late', async () => {
+    const a = await registered();
+    const {ch, challenge} = await open();
+    await runInDurableObject(store(), (o: InstanceStore) => {
+      const sql = (o as unknown as {sql: SqlStorage}).sql;
+      sql.exec(
+        'UPDATE channels SET opened = opened - 11000 WHERE address IS NULL',
+      );
+    });
+    ch.ws.send(await loginMessage(a, challenge));
+    expect(await ch.closed).toBe(4001);
+  });
+
+  it('takes a login of exactly 8192 bytes', async () => {
+    const a = await registered();
+    const {ch, challenge} = await open();
+    const m = await loginMessage(a, challenge);
+    ch.ws.send(m + ' '.repeat(8192 - m.length));
+    expect(await ch.next()).toBe('{"ready":true}');
+    ch.ws.close();
+  });
+
+  it('closes with 4000 on a login of 8193 bytes', async () => {
+    const a = await registered();
+    const {ch, challenge} = await open();
+    const m = await loginMessage(a, challenge);
+    ch.ws.send(m + ' '.repeat(8193 - m.length));
+    expect(await ch.closed).toBe(4000);
+  });
+
+  it('counts the length in UTF-8 bytes', async () => {
+    const a = await registered();
+    const {ch, challenge} = await open();
+    const m = await loginMessage(a, challenge);
+    const pad = 'é'.repeat(1000);
+    const long = `${m.slice(0, -1)},"pad":"${pad}"}`;
+    expect(long.length).toBeLessThan(8192);
+    expect(utf8(long).length).toBeGreaterThan(8192);
+    ch.ws.send(long);
     expect(await ch.closed).toBe(4000);
   });
 
