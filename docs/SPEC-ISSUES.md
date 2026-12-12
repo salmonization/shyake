@@ -18,45 +18,45 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### Answering every recipient when the sender is in `cc`
 
 - Section: SPEC.md §6.6, Recipients
 - Found by: lib/go, F19
-- Question: the rule puts the sender in `to` and the addresses of `cc` in `cc`. When the sender
-  named itself in `cc`, the answer would hold the sender in both lists, which a decoder rejects.
-  Which list keeps it?
-- Options: (a) `to`, since the answer is addressed to the sender. (b) `cc`, as the sender chose.
-  (c) Refuse to answer every recipient.
-- Blocks: the vector for this case. `ReplyAll` keeps the sender in `to` for now, and
-  `reply_all.json` has no vector for it.
-
-### A link member of the wrong type in `GET accounts`
-
-- Section: SPEC.md §9.1, §9.5.2, §8.7
-- Found by: lib/go, F19
-- Question: §9.5.2 says a client ignores a link that fails its checks and keeps the rest of the
-  answer. §9.1 says a member of the wrong type makes the whole body invalid. A link whose
-  `identity_key` does not decode, has the wrong length, or is missing, or a link that is not an
-  object, breaks §9.1 inside `links`. Does the client reject the answer, or ignore that link only?
-- Options: (a) Reject the answer, by §9.1: the instance that serves it is broken. (b) Ignore the
-  link, as for a link that fails checks 1 to 4. (c) Ignore the link only when the members are
-  present and strings, and reject the answer otherwise.
-- Blocks: nothing now. `ParseIdentity` follows (a), and the `link_*` vectors of `json_bodies.json`
-  `identity_invalid` expect it. A change to (b) or (c) moves them to `identity_valid`.
+- Resolution: (a). An answer names each address once, in the first place the rule puts it, so a
+  sender in `cc` goes in `to`. The answer is addressed to the sender. The same rule covers a sender
+  that named itself in `to`.
 
 ### Answering every recipient past 64 addresses
 
 - Section: SPEC.md §6.6, Recipients
 - Found by: lib/go, F19
-- Question: a blind copy recipient of a message with 64 addresses in `to` and `cc` answers every
-  recipient. With the sender added, the answer names 65, which a decoder rejects. What does the
-  client do?
-- Options: (a) Refuse, and let the user choose recipients. (b) Leave out the last address of `cc`,
-  or of `to`. (c) Send blind copies to the addresses past 64.
-- Blocks: the vector for this case. `ReplyAll` refuses with `ErrInvalid` for now, and
-  `reply_all.json` has no vector for it.
+- Resolution: (a). The client lets the user choose which addresses to leave out. Only a blind copy
+  recipient meets this case. A library returns the whole answer, and the limit of 64 applies when
+  the content is encoded, so that a client can show every address.
 
-## Resolved
+### A link member of the wrong type in `GET accounts`
+
+- Section: SPEC.md §9.1, §9.5.2, §8.7
+- Found by: lib/go, F19
+- Resolution: (a). §9.1 holds inside `links` as it does for every other member, and §9.5.2 now
+  says so. Only a link that fails checks 1 to 4 of §8.7 is ignored. An instance that serves a link
+  of the wrong type is broken, as it would be for any other member.
+
+### The body limit of `PUT accounts/<address>/links`
+
+- Section: SPEC.md §9.1, §9.5.12
+- Found by: design review of F19
+- Question: four links, each with an OpenPGP signature of 8192 bytes, make a body of about 98 KB,
+  above the 65536 bytes that §9.1 allows. Which answer does a list of more than 4 links get, and
+  when?
+- Resolution: the endpoint gets a limit of 131072 bytes. More than 4 links answers
+  `400 malformed_object`, checked with the body before §9.3, as lib/go's `ParseLinksRequest` does.
+  A smaller limit for OpenPGP signatures would not fit post-quantum ones, of about 4.8 KB, and
+  fewer links would leave no room for a change of OpenPGP key.
 
 ### Two parts with the same index
 

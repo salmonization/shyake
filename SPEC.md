@@ -800,7 +800,10 @@ Recipients:
 - `to` and `cc` are what the sender claims. A recipient's client MUST NOT present them as proof that
   anyone else got the message.
 - To answer every recipient, a client puts the sender and the addresses of `to` in its `to`, and
-  the addresses of `cc` in its `cc`. It leaves out its own address.
+  the addresses of `cc` in its `cc`. It leaves out its own address, and names each address once,
+  in the first place this rule puts it. A sender in `cc` thus goes in `to`.
+- When the answer would name more than 64 addresses, the client does not drop any on its own. It
+  lets the user choose which to leave out before it sends.
 - The sender chooses `message_id`, and it proves nothing. A client uses it only to show the
   envelopes of one message as one, for example in `sent`, and to find the message that an
   `in_reply_to` names.
@@ -1231,7 +1234,7 @@ the link, so nobody can claim another user's account or another user's OpenPGP k
 The link text is ASCII, exactly these four lines, each ending with LF (0x0A):
 
 ```text
-Shyake identity link
+SHYAKE IDENTITY LINK
 address: <address>
 fingerprint: <lowercase hex of all 32 bytes of fp>
 openpgp: <uppercase hex of the fingerprint of the OpenPGP primary key>
@@ -1332,8 +1335,9 @@ statement proves.
 - Every `2xx` response has a JSON object as its body. An endpoint with nothing to return answers
   `{}`.
 - An instance SHOULD reject a request body larger than the request needs: for `POST mail` and
-  `POST relay`, `ceil(max_envelope_size × 4 / 3) + 4096` bytes, and 65536 bytes for any other
-  request. It answers `413 envelope_too_large` or `400 bad_request`.
+  `POST relay`, `ceil(max_envelope_size × 4 / 3) + 4096` bytes, for
+  `PUT accounts/<address>/links` 131072 bytes, and 65536 bytes for any other request. It answers
+  `413 envelope_too_large` or `400 bad_request`.
 
 Syntax of the request target (RFC 5234):
 
@@ -1529,8 +1533,9 @@ Answers the identity of the address:
   recipient's `max_envelope_size` and `pow_bits` with the same request.
 - `replacements` has at most 64 entries (Section 8.4).
 - `links` lists the account's links to OpenPGP keys (Section 8.7), at most 4. It is empty for an
-  account without links. A client ignores a link that fails its checks, and keeps the rest of the
-  answer.
+  account without links. A client ignores a link that fails checks 1 to 4 of Section 8.7, and
+  keeps the rest of the answer. A link that breaks Section 9.1, for example a member that is
+  missing or a key of the wrong length, makes the whole answer invalid, as any other member does.
 - Every member is REQUIRED. A client MUST reject an answer whose `address` is not the address it
   asked for, or whose `instance.host` is not the host of that address.
 - When the address belongs to another host, the request MUST be signed by a local account's
@@ -1692,7 +1697,8 @@ Replaces the account's links to OpenPGP keys (Section 8.7).
  "signature": "<b64>", "openpgp_signature": "<b64>"}]}
 ```
 
-- `links` has at most 4 entries. An empty list removes every link.
+- `links` has at most 4 entries. An empty list removes every link. The instance checks the count
+  with the body, before Section 9.3, and answers `400 malformed_object` to more than 4.
 - After the checks of Section 9.3, the instance MUST check every link, and answers
   `400 malformed_object` when one fails:
   1. Checks 1 to 3 of Section 8.7.
