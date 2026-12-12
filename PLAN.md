@@ -80,8 +80,16 @@ Then, in this order:
    - By default it forwards a post under the list's own signature and deletes the original, so a
      leak proves only what the list sent. An author MAY ask it to forward the original envelope
      with its content key, so that members can verify the author.
+   - Members are never named in `to` or `cc`, so no member learns who else is subscribed. The
+     program keeps the roster to itself by default, and its owner decides whether it tells the
+     number of members. The instances still see which addresses get mail from the list.
+   - Members can be on any instance. The program makes one envelope and one proof of work for
+     each member, and both instances' federation policies, rate limits, shares per sender, and
+     envelope limits apply to each.
    - The protocol still needs two things: a field that names the author of a forwarded post, and
      the form of a forwarded original.
+   - A guide for users, since few people have used a mailing list: what a list is, how to post,
+     how to answer the list or only the author, and how to join and leave.
    - An author who posts from a second account gives that account its own recovery phrase
      (SPEC.md §18). The list's owner can link the list's identity to an OpenPGP key (§8.7), so
      that members know who runs it.
