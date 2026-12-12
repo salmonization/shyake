@@ -30,6 +30,20 @@ Template:
 - Blocks: the vector for this case. `ReplyAll` keeps the sender in `to` for now, and
   `reply_all.json` has no vector for it.
 
+### A link member of the wrong type in `GET accounts`
+
+- Section: SPEC.md §9.1, §9.5.2, §8.7
+- Found by: lib/go, F19
+- Question: §9.5.2 says a client ignores a link that fails its checks and keeps the rest of the
+  answer. §9.1 says a member of the wrong type makes the whole body invalid. A link whose
+  `identity_key` does not decode, has the wrong length, or is missing, or a link that is not an
+  object, breaks §9.1 inside `links`. Does the client reject the answer, or ignore that link only?
+- Options: (a) Reject the answer, by §9.1: the instance that serves it is broken. (b) Ignore the
+  link, as for a link that fails checks 1 to 4. (c) Ignore the link only when the members are
+  present and strings, and reject the answer otherwise.
+- Blocks: nothing now. `ParseIdentity` follows (a), and the `link_*` vectors of `json_bodies.json`
+  `identity_invalid` expect it. A change to (b) or (c) moves them to `identity_valid`.
+
 ### Answering every recipient past 64 addresses
 
 - Section: SPEC.md §6.6, Recipients
