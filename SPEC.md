@@ -1718,6 +1718,12 @@ Opening:
 - An instance answers `400 bad_request` (Section 9.1) when it does not serve the channel, and
   when the request is not a WebSocket upgrade. One that refuses to open the channel answers with
   the errors of Section 9.2, for example `429 rate_limited`.
+- A request is a WebSocket upgrade when it has the headers that RFC 6455, Section 4.1, requires:
+  `Upgrade` with the token `websocket`, `Connection` with the token `Upgrade`, one
+  `Sec-WebSocket-Key` whose base64 decodes to 16 bytes, and `Sec-WebSocket-Version: 13`. The
+  tokens are case-insensitive.
+- A request with a `Sec-WebSocket-Version` other than `13` gets the header
+  `Sec-WebSocket-Version: 13` with its `400` answer (RFC 6455, Section 4.4).
 - An instance MUST NOT refuse a channel for its `Origin` header. The login authenticates the
   channel, not a cookie, so a page of another origin that opens one gains nothing.
 

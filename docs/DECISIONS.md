@@ -561,3 +561,17 @@ so that they are not proposed again without a new reason.
   a non-goal of version 1). The same answer for a missing address as for an existing one (a
   sender needs the keys of a real address, and registration tells whether an address is taken
   anyway).
+
+### D48. A notification channel opens only on a complete version 13 handshake
+
+- **Decision:** `GET notify` is a WebSocket upgrade only with the headers that RFC 6455, Section
+  4.1, requires, at version 13. Any other request gets `400 bad_request`. A request for another
+  version also gets the header `Sec-WebSocket-Version: 13` (SPEC.md §9.6).
+- **Why:** both servers must answer the same request the same way. A review found that server/go
+  answered every incomplete handshake with `400 bad_request`, while the Workers runtime under
+  server/cf opened a channel without `Connection` or with a short key, and answered a wrong version
+  with a plain text `426`. Neither of those is an error of §9.2.
+- **Gives up:** the `426` that RFC 6455 gives as its example. RFC 6455 asks only for an
+  appropriate error code with the version header, and `400` with that header is one.
+- **Rejected alternatives:** `426` for a wrong version and `400` for the rest (two error forms on
+  one endpoint). Leaving the handshake to each platform (the two servers then differ).
