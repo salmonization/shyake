@@ -151,6 +151,7 @@ func TestConformance(t *testing.T) {
 	t.Run("file_parts", func(t *testing.T) { checkParts(t) })
 	t.Run("notify", func(t *testing.T) { checkNotify(t, keys) })
 	t.Run("reply_all", func(t *testing.T) { checkReplyAll(t) })
+	t.Run("link", func(t *testing.T) { checkLink(t, keys) })
 }
 
 func checkPrimitives(t *testing.T) {

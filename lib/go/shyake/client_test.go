@@ -43,7 +43,7 @@ func newIdentityParts(t *testing.T) identityParts {
 		p.identityKeyB64 + `", "recovery_key": "` + p.recoveryKeyB64 +
 		`", "endorsement": "` + p.endorsementB64 +
 		`", "replacements": ["` + p.statementB64 +
-		`"], "instance": ` + descriptorJSON + `}`
+		`"], "links": [], "instance": ` + descriptorJSON + `}`
 	return p
 }
 

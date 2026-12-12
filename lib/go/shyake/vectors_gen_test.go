@@ -115,6 +115,7 @@ func generateVectors() (files map[string][]byte, err error) {
 		"file_parts.json":         g.genParts(),
 		"notify.json":             g.genNotify(),
 		"reply_all.json":          g.genReplyAll(),
+		"link.json":               g.genLink(),
 	}
 	files = map[string][]byte{}
 	for name, v := range out {

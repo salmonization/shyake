@@ -263,7 +263,10 @@ func identitySeed() string {
 	return `{"address":"salmon@eee.coffee","identity_key":"` + EncodeBase64(ik[:]) +
 		`","recovery_key":"` + EncodeBase64(rk[:]) +
 		`","endorsement":"` + EncodeBase64(e) +
-		`","replacements":["` + EncodeBase64(st) + `"],"instance":` + descriptorJSON + `}`
+		`","replacements":["` + EncodeBase64(st) + `"],"links":[{"text":"Shyake\n",` +
+		`"identity_key":"` + EncodeBase64(ik[:]) +
+		`","recovery_key":"` + EncodeBase64(rk[:]) +
+		`","signature":"AA","openpgp_signature":"AA"}],"instance":` + descriptorJSON + `}`
 }
 
 func FuzzParseJSON(f *testing.F) {
@@ -325,6 +328,30 @@ func FuzzParseIdentity(f *testing.F) {
 		if id.Address != addr(addrSalmon) || id.Endorsement == nil ||
 			id.Instance == nil || len(id.Replacements) > MaxStatements {
 			t.Fatalf("accepted %q", b)
+		}
+	})
+}
+
+func FuzzParseLinkText(f *testing.F) {
+	var lf linkFile
+	b := must(os.ReadFile(filepath.Join(vectorDir, "link.json")))
+	if err := json.Unmarshal(b, &lf); err != nil {
+		f.Fatal(err)
+	}
+	for _, v := range lf.TextValid {
+		f.Add([]byte(v.Text))
+	}
+	for _, v := range lf.TextInvalid {
+		f.Add([]byte(v.Text))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		lt, err := ParseLinkText(b)
+		if err != nil {
+			return
+		}
+		out, err := lt.Marshal()
+		if err != nil || !bytes.Equal(out, b) {
+			t.Fatalf("re-encoding differs: %v", err)
 		}
 	})
 }

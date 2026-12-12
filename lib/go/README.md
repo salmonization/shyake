@@ -58,7 +58,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §6.6 | `Attachment`, `Part`, `FileID`, `ValidMediaType`, `SplitFile`, `JoinParts`, `JoinError` |
 | §6.7 | `BurnStatement`, `SignBurn`, `ParseBurnStatement` |
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
-| §4.1.10, §9.5.1, §9.5.2 | `InstanceDescriptor`, `ParseInstanceDescriptor`, `Identity`, `ParseIdentity` |
+| §4.1.10, §9.5.1, §9.5.2 | `InstanceDescriptor`, `ParseInstanceDescriptor`, `Identity` (with `Links`), `ParseIdentity` |
 | §6.9 | `EncodePhrase`, `ParsePhrase`, `ParsePhraseAbbreviated` |
 | §8.5, §8.6 | `Fingerprint.Display`, `VerificationURI`, `ParseVerificationURI` |
 | §9.1 | `ParseJSONObject`, `JSONObject` (with `DSAPublicKey`), `JSONError` |
@@ -66,6 +66,8 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §10.5 | `ReservedAddr` |
 | §9.1, §9.3 | `ValidTarget`, `Request.SigningBytes`, `SignRequest`, `VerifyRequest` |
 | §9.6 | `NotifyLogin`, `NotifyLogin.SigningBytes`, `SignNotifyLogin`, `VerifyNotifyLogin` |
+| §8.7 | `LinkText`, `ParseLinkText`, `SignLink`, `VerifyLinkSignature`, `Link`, `CheckLink`, `LinkError` |
+| §9.5.12 | `LinksRequest`, `ParseLinksRequest`, `CheckLinkToStore` |
 | §7.7 | `OwnRecord`, `CheckOwnIdentity`, `ForeignError` |
 | §8.1, §8.4 | `Contact`, `PinIdentity`, `FollowIdentity` |
 | §8.2 | `ReceiveMail`, `AddressedMail.Verify`, `Mail` |
@@ -73,7 +75,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §17.1 | `VerificationError`, `FailureCode`, `CodeOf` |
 | §13.1 | `PowHash`, `PowValid`, `MintPow`, `RegistrationChallenge`, `MailChallenge`, `ParsePowNonce` |
 | §14 | `ExportPayload`, `SealExport`, `OpenExport`, `ParseExportPayload`, `Check` |
-| §14.3 step 4, §16.3 | `CheckStatements` |
+| §14.3 step 4, §16.3 | `CheckStatements`, and `CheckLinkToStore` for the links of an account |
 | Appendix A | `Randomart`, `RandomartFramed` |
 
 Keys: `SigningKey` (ML-DSA-87: `NewSigningKey`, `SigningKeyFromSeed`, `ParseSigningKey`) and
@@ -83,7 +85,8 @@ Errors are values. Every strict decoding failure matches `ErrMalformed` and is a
 `*MalformedError` whose `Reason` is one of the names in `conformance/README.md`. Other failures
 are `ErrSignature`, `ErrValidity`, `ErrExpired`, `ErrSlot`, `ErrDecrypt`, `ErrKeyMismatch`,
 `ErrChain`, and `ErrInvalid`. Parts that do not join are a `*JoinError`, which matches `ErrJoin`
-and names the rule in `Reason`. A JSON body that breaks §9.1 is a `*JSONError`, which
+and names the rule in `Reason`. A link that fails its checks is a `*LinkError`, which matches
+`ErrLink`, the same way. The library does not verify OpenPGP signatures (§8.7 check 5). A JSON body that breaks §9.1 is a `*JSONError`, which
 matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_request` and the second
 `malformed_object`.
 

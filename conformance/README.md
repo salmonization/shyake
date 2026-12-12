@@ -32,8 +32,9 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `randomart.json` | Appendix A | Randomart cells |
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
+| `link.json` | §8.7, §9.5.12 | Links to OpenPGP keys: the text, the identity key signature, checks 1 to 4 of a client, the checks of an instance, and a GnuPG key and signature for check 5 |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
-| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer, `links` included |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |
@@ -104,6 +105,7 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
 | `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2), more than 64 `attachments`, or more than 64 addresses in `to` and `cc` together (§6.6) |
 | `recipient_repeated` | An address that appears twice in `to` and `cc`, in one list or across both (§6.6) |
+| `link_text` | A link text that is not exactly the four lines of §8.7 |
 | `attachment_name` | An attachment `name` that is empty, longer than 255 bytes, `.` or `..`, or has a control character, `/`, or `\` (§6.6). A NUL byte or invalid UTF-8 is `nul_byte` or `invalid_utf8`, the `text16` rules |
 | `media_type` | An attachment `media_type` that is printable ASCII but does not match `media-type` (§6.6) |
 | `attachment_part` | A `part` whose `count` is below 2 or whose `index` is not below `count` (§6.6) |
@@ -192,6 +194,34 @@ attachments, as in `content`. `file_id` is fixed in `split`, where a client draw
 | `file_size` | The joined data is not `file_size` bytes |
 | `file_hash` | The joined data does not have the SHA-256 `file_hash` |
 
+### Links to OpenPGP keys
+
+`link.json` tests the rules of §8.7 and §9.5.12. A link has `text`, `identity_key` and
+`recovery_key` (names from `keys.json`), and `signature` and `openpgp_signature` in hex. A fetched
+identity is `identity_key`, `recovery_key`, and its `replacements` in hex, oldest first.
+
+| List | Meaning |
+|---|---|
+| `text_valid` | `address`, `fingerprint`, and `openpgp` encode to `text`, and `text` decodes to them |
+| `text_invalid` | A strict decoder rejects `text`. `reason` is `link_text` |
+| `check_valid` | Checks 1 to 4 of §8.7 pass for `link`, a link of the identity `fetched` of `account` |
+| `check_invalid` | A client ignores `link`, for `reason`, and keeps the rest of the answer |
+| `store_valid` | The checks of §9.5.12 pass for `link`, and the instance of `account` stores it. `account_identity` is the account's identity and statements |
+| `store_invalid` | The instance answers `400 malformed_object`, for `reason` |
+| `openpgp` | A GnuPG key and its detached signature over `text`, for check 5 in clients |
+
+| Reason | Rule |
+|---|---|
+| `link_text` | Check 1: the text does not have exactly the form of §8.7 |
+| `address_mismatch` | Check 1: the text's `address` is not the account's |
+| `fingerprint_mismatch` | Check 2: `identity_key` and `recovery_key` do not give the text's `fingerprint` |
+| `signature_invalid` | Check 3: `signature` does not verify with `identity_key` and the context `shyake/v1/link` |
+| `chain_invalid` | Check 4: the fingerprint is not the fetched identity's, and the statements do not lead from it to the fetched identity |
+| `not_account_identity` | §9.5.12 check 2: the fingerprint is neither the account's current one nor the `old_fingerprint` of one of its statements |
+| `openpgp_signature_length` | §9.5.12 check 3: `openpgp_signature` has no bytes, or more than 8192 |
+
+The instance checks of `store_invalid` that repeat checks 1 to 3 use their reasons.
+
 ### Reply to every recipient
 
 `reply_all.json` tests the rule of §6.6 for answering every recipient. `sender` sent a message
@@ -269,6 +299,14 @@ generator:
 - The invalid attachment and recipient vectors of `sealed_content.json` are assembled byte by byte
   in the generator, not encoded by lib/go, which refuses to encode them.
 - `message_id` is fixed in every vector, where a client draws it at random.
+- `link.json` `openpgp`: made once with GnuPG 2.4.4, and kept in `lib/go/shyake/testdata/openpgp`.
+  The key is version 4 Ed25519, made with `gpg --faked-system-time 20251128T030000
+  --quick-gen-key 'salmon (Shyake conformance test key) <salmon@eee.coffee>' ed25519 sign never`
+  and no passphrase. The signature is `gpg --faked-system-time 20251128T032000 --digest-algo
+  SHA256 --detach-sign` over the text of `check_valid` `current`. `public_key` and `secret_key` are
+  `gpg --export` and `gpg --export-secret-keys`, as OpenPGP packets without ASCII armor. The secret
+  key is a test key: it signs nothing else. The independent implementation verified the signature
+  with its own Ed25519 code, from RFC 9580.
 
 ## Regenerating
 
