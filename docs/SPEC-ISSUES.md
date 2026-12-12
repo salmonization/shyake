@@ -18,7 +18,29 @@ Template:
 
 ## Open
 
-None yet.
+### Answering every recipient when the sender is in `cc`
+
+- Section: SPEC.md §6.6, Recipients
+- Found by: lib/go, F19
+- Question: the rule puts the sender in `to` and the addresses of `cc` in `cc`. When the sender
+  named itself in `cc`, the answer would hold the sender in both lists, which a decoder rejects.
+  Which list keeps it?
+- Options: (a) `to`, since the answer is addressed to the sender. (b) `cc`, as the sender chose.
+  (c) Refuse to answer every recipient.
+- Blocks: the vector for this case. `ReplyAll` keeps the sender in `to` for now, and
+  `reply_all.json` has no vector for it.
+
+### Answering every recipient past 64 addresses
+
+- Section: SPEC.md §6.6, Recipients
+- Found by: lib/go, F19
+- Question: a blind copy recipient of a message with 64 addresses in `to` and `cc` answers every
+  recipient. With the sender added, the answer names 65, which a decoder rejects. What does the
+  client do?
+- Options: (a) Refuse, and let the user choose recipients. (b) Leave out the last address of `cc`,
+  or of `to`. (c) Send blind copies to the addresses past 64.
+- Blocks: the vector for this case. `ReplyAll` refuses with `ErrInvalid` for now, and
+  `reply_all.json` has no vector for it.
 
 ## Resolved
 
