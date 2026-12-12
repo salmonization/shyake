@@ -63,12 +63,16 @@ In progress:
   the share of an inbox per sender (§12.4, D44). The vectors, lib/go, and server/cf's channel are
   in. server/go's channel and the suite's channel tests come next. Neither server limits the share
   per sender yet.
+- Recipient lists and message IDs (SPEC.md §6.6, D45), and links to OpenPGP keys (§8.7, D46): the
+  vectors and lib/go, then server/go and server/cf, then the suite.
 
 Then, in this order:
 
 1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
-   next to commands for scripts.
+   next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
+3. **Mailing lists.** A program that runs a list's account: announcement lists, and discussion
+   lists that forward each original envelope so that members can verify its author (D45).
 
 Before v1.0.0-alpha.1:
 
