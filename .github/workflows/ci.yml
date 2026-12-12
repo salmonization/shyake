@@ -12,18 +12,43 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       go: ${{ steps.find.outputs.go }}
+      code: ${{ steps.find.outputs.code }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Find Go modules
+      # Documentation alone needs no build or test, except that lib/go's TestErrorCodesMatchSpec
+      # reads the error table of SPEC.md.
+      - name: Find Go modules, and whether more than documentation changed
         id: find
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          set -euo pipefail
           dirs=$(find lib server conformance tools -name go.mod -not -path '*/testdata/*' 2>/dev/null |
             xargs -r -n1 dirname | sort)
-          if [ -z "$dirs" ]; then
+          code=true
+          changed=
+          if [ -n "$BEFORE" ] && [ -n "${BEFORE//0/}" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$BEFORE" "$AFTER")
+            if ! printf '%s\n' "$changed" | grep -qvE '\.md$|^docs/|^LICENSE$|^$'; then
+              code=false
+            fi
+          fi
+          if [ "$code" = true ]; then
+            list=$dirs
+          elif printf '%s\n' "$changed" | grep -qx 'SPEC.md'; then
+            list=lib/go
+          else
+            list=
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -z "$list" ]; then
             echo 'go=[]' >> "$GITHUB_OUTPUT"
           else
-            echo "go=$(printf '%s\n' $dirs | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+            echo "go=$(printf '%s\n' $list | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
           fi
 
   go:
@@ -82,6 +107,8 @@ jobs:
           done
 
   layout:
+    needs: modules
+    if: needs.modules.outputs.code == 'true'
     name: go layout
     runs-on: ubuntu-24.04
     steps:
@@ -98,7 +125,7 @@ jobs:
 
   suite-server-go:
     needs: modules
-    if: contains(needs.modules.outputs.go, '"server/go"')
+    if: needs.modules.outputs.code == 'true' && contains(needs.modules.outputs.go, '"server/go"')
     name: suite (server/go)
     runs-on: ubuntu-24.04
     steps:
@@ -133,6 +160,8 @@ jobs:
           fi
 
   cf:
+    needs: modules
+    if: needs.modules.outputs.code == 'true'
     name: server/cf
     runs-on: ubuntu-24.04
     defaults:
@@ -157,6 +186,8 @@ jobs:
         run: npm test
 
   suite-server-cf:
+    needs: modules
+    if: needs.modules.outputs.code == 'true'
     name: suite (server/cf)
     runs-on: ubuntu-24.04
     env:
