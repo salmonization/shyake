@@ -955,7 +955,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		recPub := remote.Recovery.PublicKey()
 		rawIdentity := fmt.Appendf(
 			nil,
-			"{\n  \"extra\": 1,\n  \"replacements\": [],\n"+
+			"{\n  \"extra\": 1,\n  \"replacements\": [],\n  \"links\": [],\n"+
 				"  \"instance\": {\"pow_bits\": %d, "+
 				"\"max_envelope_size\": %d, \"federation\": \"open\", "+
 				"\"registration\": \"open\", \"host\": %q, \"protocol\": 1},\n"+
@@ -1218,6 +1218,7 @@ func makeIdentityResp(mp *MockPeer, acct *Account, address string) *IdentityResp
 		RecoveryKey:  shyake.EncodeBase64(recPub[:]),
 		Endorsement:  shyake.EncodeBase64(acct.Endorsement.Marshal()),
 		Replacements: []string{},
+		Links:        []json.RawMessage{},
 		Instance:     mp.Descriptor(),
 	}
 }

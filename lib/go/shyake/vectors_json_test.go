@@ -1,6 +1,7 @@
 package shyake
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -23,6 +24,7 @@ type identityFields struct {
 	RecoveryKey  string           `json:"recovery_key"`
 	Endorsement  hexb             `json:"endorsement"`
 	Replacements []hexb           `json:"replacements"`
+	Links        []linkFields     `json:"links"`
 	Instance     descriptorFields `json:"instance"`
 }
 
@@ -392,9 +394,11 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	st := must(g.replacement1.Marshal())
 	ik, rk := EncodeBase64(id[:]), EncodeBase64(rec[:])
 	eb, sb := EncodeBase64(end), EncodeBase64(st)
+	salmonLink, _ := g.salmonLink()
+	lj := g.linkJSON(salmonLink)
 	ibase := `{"address": "salmon@eee.coffee", "identity_key": "` + ik +
 		`", "recovery_key": "` + rk + `", "endorsement": "` + eb +
-		`", "replacements": ["` + sb + `"], "instance": ` + base + `}`
+		`", "replacements": ["` + sb + `"], "links": [], "instance": ` + base + `}`
 	ir := func(old, new string) string {
 		if !strings.Contains(ibase, old) {
 			panic("json vector: " + old)
@@ -402,7 +406,8 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		return strings.Replace(ibase, old, new, 1)
 	}
 	fields := identityFields{
-		addrSalmon, "salmon_identity_2", "salmon_recovery_2", end, []hexb{st}, baseFields,
+		addrSalmon, "salmon_identity_2", "salmon_recovery_2", end, []hexb{st},
+		[]linkFields{}, baseFields,
 	}
 	iv := func(name, desc, body string, v identityFields) {
 		f.IdentityValid = append(
@@ -417,6 +422,25 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	none := fields
 	none.Replacements = []hexb{}
 	iv("no_replacements", "An empty replacements list.", ir(`["`+sb+`"]`, `[]`), none)
+	one := fields
+	one.Links = []linkFields{salmonLink}
+	iv(
+		"links_1",
+		"One link, to salmon's identity before the replacement, with its GnuPG "+
+			"signature: link.json check_valid one_replacement.",
+		ir(`"links": []`, `"links": [`+lj+`]`), one,
+	)
+	four := fields
+	broken := salmonLink
+	broken.Text = "Shyake identity link\n"
+	four.Links = []linkFields{salmonLink, broken, salmonLink, broken}
+	bj := g.linkJSON(broken)
+	iv(
+		"links_4",
+		"Four links. The second and fourth fail check 1 of §8.7: the answer parses, "+
+			"and a client ignores them.",
+		ir(`"links": []`, `"links": [`+lj+`, `+bj+`, `+lj+`, `+bj+`]`), four,
+	)
 	unknown := strings.Replace(
 		ir(`"address":`, `"Address": 1, "extra": [-1.5, {"x": null}], "address":`),
 		`"protocol": 1,`, `"protocol": 1, "x": {"y": []},`, 1,
@@ -459,6 +483,46 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	ii(
 		"missing_instance", "Every member is REQUIRED.",
 		ir(`, "instance": `+base, ``), ReasonJSONMissing,
+	)
+	ii(
+		"missing_links", "Every member is REQUIRED.", ir(`"links": [], `, ``),
+		ReasonJSONMissing,
+	)
+	ii(
+		"links_5", "Five links: at most 4.",
+		ir(`"links": []`, `"links": [`+strings.Repeat(lj+`, `, 4)+lj+`]`), ReasonListLength,
+	)
+	ii("links_null", "links null.", ir(`"links": []`, `"links": null`), ReasonJSONType)
+	ii(
+		"link_string", "An entry of links is a string.",
+		ir(`"links": []`, `"links": ["x"]`), ReasonJSONType,
+	)
+	lr := func(old, new string) string {
+		if !strings.Contains(lj, old) {
+			panic("json vector: " + old)
+		}
+		return ir(`"links": []`, `"links": [`+strings.Replace(lj, old, new, 1)+`]`)
+	}
+	lkey := g.dsaPub("salmon_identity")
+	lk := EncodeBase64(lkey[:])
+	ii(
+		"link_text_number", "The text of a link is a number.",
+		lr(`"text": "`+strings.ReplaceAll(salmonLink.Text, "\n", `\n`)+`"`, `"text": 1`),
+		ReasonJSONType,
+	)
+	ii(
+		"link_identity_key_short", "The identity_key of a link has 30 bytes.",
+		lr(lk, lk[:40]), ReasonLength,
+	)
+	ii(
+		"link_missing_openpgp_signature", "A link without openpgp_signature.",
+		lr(`, "openpgp_signature": "`+EncodeBase64(salmonLink.OpenPGPSignature)+`"`, ``),
+		ReasonJSONMissing,
+	)
+	ii(
+		"link_signature_padding", "The signature of a link with base64 padding.",
+		lr(EncodeBase64(salmonLink.Signature), EncodeBase64(salmonLink.Signature)+"="),
+		ReasonTextForm,
 	)
 	ii("replacements_null", "replacements null.", ir(`["`+sb+`"]`, `null`), ReasonJSONType)
 	ii(
@@ -537,6 +601,7 @@ func checkJSONBodies(t *testing.T, keys *vkeys) {
 			id.RecoveryKey == keys.pub(t, w.RecoveryKey) &&
 			string(id.Endorsement.Marshal()) == string(w.Endorsement) &&
 			len(id.Replacements) == len(w.Replacements) &&
+			sameLinks(t, keys, id.Links, w.Links) &&
 			sameDescriptor(descriptorFrom(id.Instance), w.Instance)
 		for i := 0; ok && i < len(w.Replacements); i++ {
 			ok = string(must(id.Replacements[i].Marshal())) == string(w.Replacements[i])
@@ -551,4 +616,30 @@ func checkJSONBodies(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
 		}
 	}
+}
+
+func sameLinks(t *testing.T, keys *vkeys, got []Link, want []linkFields) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		w := keys.linkFrom(t, want[i])
+		g := &got[i]
+		if !bytes.Equal(g.Text, w.Text) || g.IdentityKey != w.IdentityKey ||
+			g.RecoveryKey != w.RecoveryKey || !bytes.Equal(g.Signature, w.Signature) ||
+			!bytes.Equal(g.OpenPGPSignature, w.OpenPGPSignature) {
+			return false
+		}
+	}
+	return true
+}
+
+// linkJSON is a link as GET accounts carries it (SPEC.md §8.7).
+func (g *gen) linkJSON(l linkFields) string {
+	ik, rk := g.dsaPub(l.IdentityKey), g.dsaPub(l.RecoveryKey)
+	return `{"text": "` + strings.ReplaceAll(l.Text, "\n", `\n`) +
+		`", "identity_key": "` + EncodeBase64(ik[:]) +
+		`", "recovery_key": "` + EncodeBase64(rk[:]) +
+		`", "signature": "` + EncodeBase64(l.Signature) +
+		`", "openpgp_signature": "` + EncodeBase64(l.OpenPGPSignature) + `"}`
 }

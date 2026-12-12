@@ -16,6 +16,7 @@ type identityAnswer struct {
 	RecoveryKey  string     `json:"recovery_key"`
 	Endorsement  string     `json:"endorsement"`
 	Replacements []string   `json:"replacements"`
+	Links        []struct{} `json:"links"`
 	Instance     descriptor `json:"instance"`
 }
 
@@ -88,6 +89,7 @@ func (s *Server) getAccount(q *request) (*reply, error) {
 		RecoveryKey:  shyake.EncodeBase64(a.RecoveryKey),
 		Endorsement:  shyake.EncodeBase64(a.Endorsement),
 		Replacements: make([]string, 0, len(a.Replacements)),
+		Links:        []struct{}{},
 		Instance:     s.desc,
 	}
 	for _, st := range a.Replacements {

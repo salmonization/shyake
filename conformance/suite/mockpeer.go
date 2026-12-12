@@ -30,6 +30,7 @@ type IdentityResponse struct {
 	RecoveryKey  string             `json:"recovery_key"`
 	Endorsement  string             `json:"endorsement"`
 	Replacements []string           `json:"replacements"`
+	Links        []json.RawMessage  `json:"links"`
 	Instance     InstanceDescriptor `json:"instance"`
 }
 
@@ -112,6 +113,7 @@ func (m *MockPeer) AddAccount(acct *Account) {
 		RecoveryKey:  shyake.EncodeBase64(recPub[:]),
 		Endorsement:  shyake.EncodeBase64(acct.Endorsement.Marshal()),
 		Replacements: []string{},
+		Links:        []json.RawMessage{},
 		Instance:     m.Descriptor(),
 	}
 	m.mu.Lock()

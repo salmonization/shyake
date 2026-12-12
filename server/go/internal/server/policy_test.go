@@ -81,6 +81,7 @@ func (p *peer) addAccount(t *testing.T, a *account) {
 		"recovery_key": shyake.EncodeBase64(rec[:]),
 		"endorsement":  shyake.EncodeBase64(a.end.Marshal()),
 		"replacements": []string{},
+		"links":        []any{},
 		"instance": map[string]any{
 			"protocol": 1, "host": p.host, "registration": "open",
 			"federation": "open", "max_envelope_size": shyake.MinEnvelopeSize,

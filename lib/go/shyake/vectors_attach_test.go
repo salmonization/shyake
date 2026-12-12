@@ -130,7 +130,7 @@ func (g *gen) genContentAttachments(f *contentFile) {
 		})
 	}
 	sym := strings.Repeat("a", 118) + "!#$&-^_.+"
-	octet, name255, zeros := MediaTypeOctetStream, strings.Repeat("n", 255), make([]byte, 983)
+	octet, name255, zeros := MediaTypeOctetStream, strings.Repeat("n", 255), make([]byte, 963)
 	cases := []struct {
 		name, desc string
 		atts       []Attachment
@@ -181,7 +181,10 @@ func (g *gen) genContentAttachments(f *contentFile) {
 		},
 	}
 	for _, v := range cases {
-		c := Content{ContentType: ContentTypeText, Body: v.body, Attachments: v.atts}
+		c := Content{
+			ContentType: ContentTypeText, MessageID: testMessageID(v.name),
+			Body: v.body, Attachments: v.atts,
+		}
 		f.Valid = append(
 			f.Valid, contentValid{v.name, v.desc, contentJSON(&c), must(c.Marshal())},
 		)
@@ -313,7 +316,8 @@ func (g *gen) genParts() partsFile {
 		"Files in several mails. split: file in parts of at most part_size bytes, "+
 			"with file_id, gives parts; a file that fits in one part is one "+
 			"attachment without a part. join_valid: parts, of one sender and one "+
-			"file_id and in any order, join to file. join_invalid: a client MUST "+
+			"file_id and in any order, join to file. A part that repeats with the "+
+			"same data counts once. join_invalid: a client MUST "+
 			"NOT offer a file from parts, for reason. data, file_id, and "+
 			"file_hash are hex.",
 		generated,
@@ -346,6 +350,14 @@ func (g *gen) genParts() partsFile {
 		"out_of_order", "The parts of three_parts as 2, 0, 1.",
 		[]Attachment{three[2], three[0], three[1]},
 	)
+	jv(
+		"part_repeated", "The parts of three_parts with part 1 twice: 0, 1, 1, 2.",
+		[]Attachment{three[0], three[1], three[1], three[2]},
+	)
+	jv(
+		"parts_repeated", "Every part of three_parts twice, as 2, 0, 1, 0, 2, 1.",
+		[]Attachment{three[2], three[0], three[1], three[0], three[2], three[1]},
+	)
 	edit := func(fn func(i int, a *Attachment)) []Attachment {
 		out := make([]Attachment, len(three))
 		for i, a := range three {
@@ -365,6 +377,21 @@ func (g *gen) genParts() partsFile {
 	ji(
 		"part_missing", "Parts 0 and 2 of three_parts: part 1 is missing.", JoinMissing,
 		[]Attachment{three[0], three[2]},
+	)
+	ji(
+		"repeat_for_missing",
+		"Parts 0, 1, and 1 of three_parts: the second part 1 does not stand in for part 2.",
+		JoinMissing, []Attachment{three[0], three[1], three[1]},
+	)
+	other := edit(func(i int, a *Attachment) {
+		if i == 1 {
+			a.Data[0] ^= 1
+		}
+	})
+	ji(
+		"repeat_differs",
+		"The parts of three_parts, then part 1 again with one byte of its data changed.",
+		JoinDisagree, []Attachment{three[0], three[1], three[2], other[1]},
 	)
 	ji(
 		"file_hash", "Every part names another file_hash.", JoinFileHash,

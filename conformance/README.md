@@ -19,7 +19,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `address.json` | §4.1.1 | Canonical, non-canonical, and invalid addresses and hosts |
 | `text_form.json` | §6.2 | base64url without padding, lowercase hex |
 | `padme.json` | §6.5, §6.6 | Padmé around each bucket edge, the envelope length rule |
-| `sealed_content.json` | §6.6 | Sealed Content plaintext, attachments and padding included |
+| `sealed_content.json` | §6.6 | Sealed Content plaintext, recipient lists, attachments, and padding included |
 | `key_slot.json` | §5.4 | Key slots with fixed encapsulation randomness, and their intermediates |
 | `content_encryption.json` | §5.5 | Content encryption |
 | `envelope.json` | §5.4 to §5.7, §6.5 | Complete envelopes and Mail IDs, and the failures of §8.2 steps 1, 5, 6, 7 |
@@ -32,11 +32,13 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `randomart.json` | Appendix A | Randomart cells |
 | `request.json` | §9.1, §9.3 | Request signing bytes, signatures, the four methods, and the target grammar |
 | `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
+| `link.json` | §8.7, §9.5.12 | Links to OpenPGP keys: the text, the identity key signature, checks 1 to 4 of a client, the checks of an instance, and a GnuPG key and signature for check 5 |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
-| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer, `links` included |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |
+| `reply_all.json` | §6.6 | Client Conformance: the `to` and `cc` of an answer to every recipient |
 | `reserved_addresses.json` | §10.5 | Instance Conformance: which IPv4 and IPv6 addresses an instance refuses to connect to |
 
 ## Format
@@ -63,10 +65,10 @@ Each file is one JSON object:
 - A key is named, as in `"identity": "salmon_identity"`. Look the name up in `keys.json`, which
   gives its seed, public key, and secret key.
 - Field names follow SPEC.md: `not_before`, `kem_key_id`, `created_at`.
-- Content (`content`) has `content_type`, `subject`, `in_reply_to` (a Mail ID in hex, or `null`),
-  `body`, and `attachments`. An attachment has `name`, `media_type`, `part`, and `data` in hex.
-  `part` is `null` for a whole file, or has `file_id` and `file_hash` in hex, and `index`, `count`,
-  and `file_size`.
+- Content (`content`) has `content_type`, `message_id` in hex, `to` and `cc` (lists of addresses),
+  `subject`, `in_reply_to` (a `message_id` in hex, or `null`), `body`, and `attachments`. An
+  attachment has `name`, `media_type`, `part`, and `data` in hex. `part` is `null` for a whole
+  file, or has `file_id` and `file_hash` in hex, and `index`, `count`, and `file_size`.
 
 ### Invalid vectors and `reason`
 
@@ -101,7 +103,9 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `kem_keys_order` | `kem_keys` not in strictly decreasing order of `not_before` (§14.2) |
 | `contacts_order` | `contacts` not in strictly increasing order of `address`, a repeated address included (§14.2) |
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
-| `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2), or more than 64 `attachments` (§6.6) |
+| `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2), more than 64 `attachments`, or more than 64 addresses in `to` and `cc` together (§6.6) |
+| `recipient_repeated` | An address that appears twice in `to` and `cc`, in one list or across both (§6.6) |
+| `link_text` | A link text that is not exactly the four lines of §8.7 |
 | `attachment_name` | An attachment `name` that is empty, longer than 255 bytes, `.` or `..`, or has a control character, `/`, or `\` (§6.6). A NUL byte or invalid UTF-8 is `nul_byte` or `invalid_utf8`, the `text16` rules |
 | `media_type` | An attachment `media_type` that is printable ASCII but does not match `media-type` (§6.6) |
 | `attachment_part` | A `part` whose `count` is below 2 or whose `index` is not below `count` (§6.6) |
@@ -180,15 +184,49 @@ attachments, as in `content`. `file_id` is fixed in `split`, where a client draw
 | List | Meaning |
 |---|---|
 | `split` | `file` in parts of at most `part_size` bytes of data, with `file_id`, gives `parts`. A file that fits in one part is one attachment with `part` `null` |
-| `join_valid` | `parts`, of one sender and one `file_id`, in the order given, join to `file` |
+| `join_valid` | `parts`, of one sender and one `file_id`, in the order given, join to `file`. Two parts with the same `index` and the same `data` count as one |
 | `join_invalid` | The client MUST NOT offer a file from `parts`, for `reason` |
 
 | Reason | Rule |
 |---|---|
 | `part_missing` | An index from 0 to `count` − 1 has no part |
-| `parts_disagree` | Two parts differ in `name`, `media_type`, `file_id`, `count`, `file_size`, or `file_hash` |
+| `parts_disagree` | Two parts differ in `name`, `media_type`, `file_id`, `count`, `file_size`, or `file_hash`, or have the same `index` and different `data` |
 | `file_size` | The joined data is not `file_size` bytes |
 | `file_hash` | The joined data does not have the SHA-256 `file_hash` |
+
+### Links to OpenPGP keys
+
+`link.json` tests the rules of §8.7 and §9.5.12. A link has `text`, `identity_key` and
+`recovery_key` (names from `keys.json`), and `signature` and `openpgp_signature` in hex. A fetched
+identity is `identity_key`, `recovery_key`, and its `replacements` in hex, oldest first.
+
+| List | Meaning |
+|---|---|
+| `text_valid` | `address`, `fingerprint`, and `openpgp` encode to `text`, and `text` decodes to them |
+| `text_invalid` | A strict decoder rejects `text`. `reason` is `link_text` |
+| `check_valid` | Checks 1 to 4 of §8.7 pass for `link`, a link of the identity `fetched` of `account` |
+| `check_invalid` | A client ignores `link`, for `reason`, and keeps the rest of the answer |
+| `store_valid` | The checks of §9.5.12 pass for `link`, and the instance of `account` stores it. `account_identity` is the account's identity and statements |
+| `store_invalid` | The instance answers `400 malformed_object`, for `reason` |
+| `openpgp` | A GnuPG key and its detached signature over `text`, for check 5 in clients |
+
+| Reason | Rule |
+|---|---|
+| `link_text` | Check 1: the text does not have exactly the form of §8.7 |
+| `address_mismatch` | Check 1: the text's `address` is not the account's |
+| `fingerprint_mismatch` | Check 2: `identity_key` and `recovery_key` do not give the text's `fingerprint` |
+| `signature_invalid` | Check 3: `signature` does not verify with `identity_key` and the context `shyake/v1/link` |
+| `chain_invalid` | Check 4: the fingerprint is not the fetched identity's, and the statements do not lead from it to the fetched identity |
+| `not_account_identity` | §9.5.12 check 2: the fingerprint is neither the account's current one nor the `old_fingerprint` of one of its statements |
+| `openpgp_signature_length` | §9.5.12 check 3: `openpgp_signature` has no bytes, or more than 8192 |
+
+The instance checks of `store_invalid` that repeat checks 1 to 3 use their reasons.
+
+### Reply to every recipient
+
+`reply_all.json` tests the rule of §6.6 for answering every recipient. `sender` sent a message
+with `content_to` and `content_cc`, and `self` received it. The answer has `to` and `cc`. The
+order of the addresses within a list is not part of the rule, so compare each list as a set.
 
 ### Reserved addresses
 
@@ -254,12 +292,26 @@ generator:
 - `fingerprint.json`: the `display` vectors are computed by hand.
 - Everything else is made by the generator in `lib/go` from the fixed inputs in each vector. The
   non-post-quantum parts of those vectors (layouts, identifiers, HKDF, ChaCha20-Poly1305, scrypt,
-  Padmé, phrases, randomart, request bytes, notification login bytes, attachments, file parts,
-  proofs of work) were also checked by an independent implementation written from SPEC.md, using
-  the intermediate values that the vectors include (`shared_secret`, `wrapping_key`, `header`,
-  `plaintext`, `key`).
-- The invalid attachment vectors of `sealed_content.json` are assembled byte by byte in the
-  generator, not encoded by lib/go, which refuses to encode them.
+  Padmé, phrases, randomart, request bytes, notification login bytes, recipient lists,
+  attachments, file parts, answers to every recipient, proofs of work) were also checked by an
+  independent implementation written from SPEC.md, using the intermediate values that the vectors
+  include (`shared_secret`, `wrapping_key`, `header`, `plaintext`, `key`).
+- `keys.json`, `sealed_content.json`, `content_encryption.json`, `envelope.json`,
+  `mail_verification.json`, `burn.json`, `pow.json`, `file_parts.json`, `reply_all.json`,
+  `link.json`, and the links of `json_bodies.json` were checked again by a second implementation
+  written from SPEC.md, post-quantum parts included: ML-DSA-87 and ML-KEM-1024 from dilithium-py
+  1.5.1 and kyber-py 1.2.0, and GnuPG 2.4.4 for the OpenPGP signature.
+- The invalid attachment and recipient vectors of `sealed_content.json` are assembled byte by byte
+  in the generator, not encoded by lib/go, which refuses to encode them.
+- `message_id` is fixed in every vector, where a client draws it at random.
+- `link.json` `openpgp`: made once with GnuPG 2.4.4, and kept in `lib/go/shyake/testdata/openpgp`.
+  The key is version 4 Ed25519, made with `gpg --faked-system-time 20251128T030000
+  --quick-gen-key 'salmon (Shyake conformance test key) <salmon@eee.coffee>' ed25519 sign never`
+  and no passphrase. The signature is `gpg --faked-system-time 20251128T032000 --digest-algo
+  SHA256 --detach-sign` over the text of `check_valid` `current`. `public_key` and `secret_key` are
+  `gpg --export` and `gpg --export-secret-keys`, as OpenPGP packets without ASCII armor. The secret
+  key is a test key: it signs nothing else. The independent implementation verified the signature
+  with its own Ed25519 code, from RFC 9580.
 
 ## Regenerating
 

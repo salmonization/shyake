@@ -69,7 +69,7 @@ func TestJoinPartsRefuses(t *testing.T) {
 		{"empty", JoinNotParts, nil},
 		{"whole file", JoinNotParts, []Attachment{whole}},
 		{"whole file later", JoinNotParts, []Attachment{parts[0], whole}},
-		{"repeated", JoinRepeated, []Attachment{parts[0], parts[1], parts[1]}},
+		{"repeated, one missing", JoinMissing, []Attachment{parts[0], parts[1], parts[1]}},
 		{
 			"invalid part", JoinInvalidField,
 			[]Attachment{{Name: "a", MediaType: ContentTypeText, Part: &badCount}},

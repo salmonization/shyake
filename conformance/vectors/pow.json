@@ -15,17 +15,17 @@
     {
       "name": "mail_20",
       "description": "A mail proof with at least 20 zero bits, for salmon_to_flat_white in envelope.json.",
-      "challenge": "19adc24be53479f250fbf0b3042eacb64ac6692ae33ff0470fc57f19d6d088fa",
-      "nonce": "000000000000000000000000000f95e0",
-      "hash": "00000e8aef78163fc3ab09c851ea81052af1e74c6f65dfc1ed7bf41c31e10c0a",
+      "challenge": "4f3e833a852d9cbc92e70de2b1b75bfabc9959eff5a708702af196a018d25dff",
+      "nonce": "000000000000000000000000000bf7dd",
+      "hash": "00000f7eac7a677999b955d3fc9bcbc7e8a4b6cebddfc43037a1866f078f2972",
       "leading_zero_bits": 20
     },
     {
       "name": "zero_nonce",
       "description": "The zero nonce for the mail challenge.",
-      "challenge": "19adc24be53479f250fbf0b3042eacb64ac6692ae33ff0470fc57f19d6d088fa",
+      "challenge": "4f3e833a852d9cbc92e70de2b1b75bfabc9959eff5a708702af196a018d25dff",
       "nonce": "00000000000000000000000000000000",
-      "hash": "c5dc248d37303099997c9420cfa4f1a9b321eae0e725b3253dea8dfc4a0e13cb",
+      "hash": "f2711210ca98a8ae79beafc0deee8aa7c1566796872963f3e7474e65f5b120b1",
       "leading_zero_bits": 0
     }
   ],
@@ -49,7 +49,7 @@
     {
       "name": "registration_16_other_challenge",
       "description": "The nonce for another challenge.",
-      "challenge": "6b10e882f7860a3a62769675097f70ef9d6f9f07d72b46e4660355dde57082eb",
+      "challenge": "9c37d0d3e050b40ac3d56bbcdacdfbb0ff13d809a40c5d72c8f7cb0c21dd0841",
       "nonce": "00000000000000000000000000003584",
       "pow_bits": 16,
       "valid": false
@@ -57,24 +57,24 @@
     {
       "name": "mail_20_at",
       "description": "Exactly 20 zero bits meet pow_bits 20.",
-      "challenge": "19adc24be53479f250fbf0b3042eacb64ac6692ae33ff0470fc57f19d6d088fa",
-      "nonce": "000000000000000000000000000f95e0",
+      "challenge": "4f3e833a852d9cbc92e70de2b1b75bfabc9959eff5a708702af196a018d25dff",
+      "nonce": "000000000000000000000000000bf7dd",
       "pow_bits": 20,
       "valid": true
     },
     {
       "name": "mail_20_above",
       "description": "20 zero bits do not meet pow_bits 21.",
-      "challenge": "19adc24be53479f250fbf0b3042eacb64ac6692ae33ff0470fc57f19d6d088fa",
-      "nonce": "000000000000000000000000000f95e0",
+      "challenge": "4f3e833a852d9cbc92e70de2b1b75bfabc9959eff5a708702af196a018d25dff",
+      "nonce": "000000000000000000000000000bf7dd",
       "pow_bits": 21,
       "valid": false
     },
     {
       "name": "mail_20_other_challenge",
       "description": "The nonce for another challenge.",
-      "challenge": "6b10e882f7860a3a62769675097f70ef9d6f9f07d72b46e4660355dde57082eb",
-      "nonce": "000000000000000000000000000f95e0",
+      "challenge": "9c37d0d3e050b40ac3d56bbcdacdfbb0ff13d809a40c5d72c8f7cb0c21dd0841",
+      "nonce": "000000000000000000000000000bf7dd",
       "pow_bits": 20,
       "valid": false
     }

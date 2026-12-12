@@ -311,6 +311,9 @@ func (g *gen) mailEnvelope(name string, sp mailSpec) []byte {
 	mR := testSeed("recipient m "+name, 32)
 	mS := testSeed("sender m "+name, 32)
 	h := Header{Sender: addr(sp.sender), Recipient: addr(sp.recipient), CreatedAt: sp.created}
+	if sp.c.MessageID == (MessageID{}) {
+		panic("mailEnvelope: no message_id")
+	}
 	e := must(sealEnvelope(
 		g.det(sp.signer), h, g.kemPub(sp.rKey), g.kemPub(sp.sKey), &sp.c, key, mR, mS,
 	))
@@ -354,7 +357,10 @@ func (g *gen) genMailVerification() mailVerificationFile {
 	flat := contactJSON(addrFlat, fw, fwRec, []string{fwOld}, "tofu")
 	flatOld := contactJSON(addrFlat, fwOld, fwRec, nil, "tofu")
 	self := contactJSON(addrSalmon, "salmon_identity", "salmon_recovery", nil, "verified")
-	reply := Content{ContentType: ContentTypeText, Subject: "Re: Coffee?", Body: "Yes, at 3."}
+	reply := Content{
+		ContentType: ContentTypeText, MessageID: testMessageID("received"),
+		Subject: "Re: Coffee?", Body: "Yes, at 3.",
+	}
 	received := mailSpec{
 		addrFlat, own, fw, "salmon_kem_1", "flat_white_kem_1", t0 + 600, reply, nil,
 	}
@@ -362,6 +368,7 @@ func (g *gen) genMailVerification() mailVerificationFile {
 		own, addrFlat, "salmon_identity", "flat_white_kem_1", "salmon_kem_1", t0,
 		Content{
 			ContentType: ContentTypeText,
+			MessageID:   testMessageID("sent"),
 			Subject:     "Coffee?",
 			Body:        "Want to get a flat white at 3?\n",
 		},
@@ -369,7 +376,11 @@ func (g *gen) genMailVerification() mailVerificationFile {
 	}
 	toSelf := mailSpec{
 		own, own, "salmon_identity", "salmon_kem_1", "salmon_kem_1", t0 + 1200,
-		Content{ContentType: ContentTypeText, Subject: "Note", Body: "Buy beans."}, nil,
+		Content{
+			ContentType: ContentTypeText, MessageID: testMessageID("to_self"),
+			Subject: "Note", Body: "Buy beans.",
+		},
+		nil,
 	}
 	byOld := received
 	byOld.signer = fwOld

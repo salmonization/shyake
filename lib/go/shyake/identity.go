@@ -43,6 +43,7 @@ type Identity struct {
 	RecoveryKey  DSAPublicKey
 	Endorsement  *Endorsement
 	Replacements []*ReplacementStatement
+	Links        []Link
 	Instance     *InstanceDescriptor
 }
 
@@ -123,7 +124,8 @@ func instanceDescriptor(v jsonValue) (*InstanceDescriptor, error) {
 // ParseIdentity parses the body of GET accounts/<address> by the JSON rules
 // of SPEC.md §9.1. The endorsement and the statements decode strictly
 // (SPEC.md §6.4, §6.8). The answer must be for the address asked for, and
-// its instance for the host of that address.
+// its instance for the host of that address. Links are parsed by the JSON
+// rules only: CheckLink checks each one.
 func ParseIdentity(body []byte, asked Address) (*Identity, error) {
 	v, err := parseJSONObject(body)
 	if err != nil {
@@ -174,6 +176,9 @@ func ParseIdentity(body []byte, asked Address) (*Identity, error) {
 			return nil, err
 		}
 		id.Replacements = append(id.Replacements, st)
+	}
+	if id.Links, err = linksFromJSON(v, "links"); err != nil {
+		return nil, err
 	}
 	inst, err := v.requireKind("instance", jsonObject)
 	if err != nil {

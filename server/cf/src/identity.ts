@@ -91,12 +91,14 @@ export function parseIdentity(body: Uint8Array, asked: string): Identity {
   const recoveryKey = binary(m.string('recovery_key'), PUBLIC_KEY_SIZE);
   const endorsementRaw = binary(m.string('endorsement'));
   const replacementsRaw = m.array('replacements').map(stringOf);
+  const links = m.array('links');
   const instance = parseDescriptor(m.object('instance'));
   if (!isAddress(address)) throw new BodyError('noncanonical_address');
   if (address !== asked || instance.host !== hostOf(asked)) {
     throw new BodyError('address_mismatch');
   }
   if (replacementsRaw.length > 64) throw new BodyError('list_too_long');
+  checkLinks(links);
   return {
     address,
     identityKey,
@@ -105,6 +107,23 @@ export function parseIdentity(body: Uint8Array, asked: string): Identity {
     replacements: replacementsRaw.map(r => decodeReplacement(binary(r))),
     instance,
   };
+}
+
+/**
+ * Checks the links of an identity answer by the rules of SPEC.md §9.1 and
+ * §9.5.2. The instance does not use them.
+ */
+function checkLinks(links: JsonValue[]) {
+  if (links.length > 4) throw new BodyError('list_too_long');
+  for (const l of links) {
+    if (!(l instanceof Map)) throw new JsonError('json_type');
+    const m = new Members(l);
+    m.string('text');
+    binary(m.string('identity_key'), PUBLIC_KEY_SIZE);
+    binary(m.string('recovery_key'), PUBLIC_KEY_SIZE);
+    binary(m.string('signature'));
+    binary(m.string('openpgp_signature'));
+  }
 }
 
 function stringOf(v: JsonValue): string {
@@ -127,6 +146,7 @@ export function identityBody(s: StoredIdentity, instance: Descriptor) {
     recovery_key: toBase64url(s.recoveryKey),
     endorsement: toBase64url(s.endorsement),
     replacements: s.replacements.map(toBase64url),
+    links: [],
     instance,
   };
 }

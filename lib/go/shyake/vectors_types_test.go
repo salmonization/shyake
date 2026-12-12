@@ -202,6 +202,9 @@ type padmeRule struct {
 
 type contentFields struct {
 	ContentType string             `json:"content_type"`
+	MessageID   hexb               `json:"message_id"`
+	To          []string           `json:"to"`
+	Cc          []string           `json:"cc"`
 	Subject     string             `json:"subject"`
 	InReplyTo   *string            `json:"in_reply_to"`
 	Body        string             `json:"body"`
@@ -619,6 +622,12 @@ func (c ctxSigner) PublicKey() DSAPublicKey { return c.k.pub }
 
 func (c ctxSigner) sign(_ string, msg []byte) (Signature, error) {
 	return detSigner{c.k}.sign(c.ctx, msg)
+}
+
+// testMessageID is the fixed message_id of the vector name, where a client
+// draws one at random.
+func testMessageID(name string) MessageID {
+	return MessageID(testSeed("message id "+name, len(MessageID{})))
 }
 
 func testSeed(name string, n int) []byte {

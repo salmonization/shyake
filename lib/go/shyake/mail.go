@@ -1,6 +1,9 @@
 package shyake
 
-import "crypto/subtle"
+import (
+	"crypto/subtle"
+	"slices"
+)
 
 // AddressedMail is an envelope that passed SPEC.md §8.2 steps 1 to 3: it
 // decodes strictly, has the Mail ID asked for, and is addressed to the
@@ -128,6 +131,8 @@ func (m *Mail) MailID() MailID { return m.id }
 // Content returns a copy of the decrypted content.
 func (m *Mail) Content() Content {
 	c := m.content
+	c.To = slices.Clone(m.content.To)
+	c.Cc = slices.Clone(m.content.Cc)
 	if m.content.InReplyTo != nil {
 		id := *m.content.InReplyTo
 		c.InReplyTo = &id

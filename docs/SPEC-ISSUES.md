@@ -18,7 +18,43 @@ Template:
 
 ## Open
 
-None yet.
+### Answering every recipient when the sender is in `cc`
+
+- Section: SPEC.md §6.6, Recipients
+- Found by: lib/go, F19
+- Question: the rule puts the sender in `to` and the addresses of `cc` in `cc`. When the sender
+  named itself in `cc`, the answer would hold the sender in both lists, which a decoder rejects.
+  Which list keeps it?
+- Options: (a) `to`, since the answer is addressed to the sender. (b) `cc`, as the sender chose.
+  (c) Refuse to answer every recipient.
+- Blocks: the vector for this case. `ReplyAll` keeps the sender in `to` for now, and
+  `reply_all.json` has no vector for it.
+
+### A link member of the wrong type in `GET accounts`
+
+- Section: SPEC.md §9.1, §9.5.2, §8.7
+- Found by: lib/go, F19
+- Question: §9.5.2 says a client ignores a link that fails its checks and keeps the rest of the
+  answer. §9.1 says a member of the wrong type makes the whole body invalid. A link whose
+  `identity_key` does not decode, has the wrong length, or is missing, or a link that is not an
+  object, breaks §9.1 inside `links`. Does the client reject the answer, or ignore that link only?
+- Options: (a) Reject the answer, by §9.1: the instance that serves it is broken. (b) Ignore the
+  link, as for a link that fails checks 1 to 4. (c) Ignore the link only when the members are
+  present and strings, and reject the answer otherwise.
+- Blocks: nothing now. `ParseIdentity` follows (a), and the `link_*` vectors of `json_bodies.json`
+  `identity_invalid` expect it. A change to (b) or (c) moves them to `identity_valid`.
+
+### Answering every recipient past 64 addresses
+
+- Section: SPEC.md §6.6, Recipients
+- Found by: lib/go, F19
+- Question: a blind copy recipient of a message with 64 addresses in `to` and `cc` answers every
+  recipient. With the sender added, the answer names 65, which a decoder rejects. What does the
+  client do?
+- Options: (a) Refuse, and let the user choose recipients. (b) Leave out the last address of `cc`,
+  or of `to`. (c) Send blind copies to the addresses past 64.
+- Blocks: the vector for this case. `ReplyAll` refuses with `ErrInvalid` for now, and
+  `reply_all.json` has no vector for it.
 
 ## Resolved
 

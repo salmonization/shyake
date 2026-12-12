@@ -116,6 +116,7 @@ it('measures the CPU of the heaviest paths', async () => {
       recovery_key: toBase64url(last.recoveryKey),
       endorsement: toBase64url(end),
       replacements: statements.map(toBase64url),
+      links: [],
       instance: {
         protocol: 1,
         host: 'eee.coffee',
