@@ -54,7 +54,7 @@ go test ./shyake -run TestVectorsUpToDate -update
 | §5.8 | `SigningKeyFromSeed` |
 | §6.2 | `EncodeBase64`, `DecodeBase64`, `EncodeHex`, `DecodeHex`, `ParseMailID`, ... |
 | §6.4, §8.3 | `Endorsement`, `SignEndorsement`, `ParseEndorsement`, `Endorsement.Verify`, `VerifiedEndorsement` with `ValidAt` |
-| §6.6 | `Content`, `ParseContent`, `Padme`, `PaddedLen`, `ValidPaddedLen` |
+| §4.1.6, §6.6 | `Content` (with `MessageID`, `To`, `Cc`), `MessageID`, `ParseContent`, `ReplyAll`, `Padme`, `PaddedLen`, `ValidPaddedLen` |
 | §6.6 | `Attachment`, `Part`, `FileID`, `ValidMediaType`, `SplitFile`, `JoinParts`, `JoinError` |
 | §6.7 | `BurnStatement`, `SignBurn`, `ParseBurnStatement` |
 | §6.8 | `ReplacementStatement`, `SignReplacement`, `ParseReplacementStatement` |
@@ -95,7 +95,9 @@ matches `ErrJSON` and not `ErrMalformed`: an instance answers the first `bad_req
 - **One encoding.** Every decoder accepts only the encoding that its encoder writes. The fuzz tests
   check this: whatever a decoder accepts, the encoder writes back byte for byte.
 - **Randomness.** Every exported function that needs randomness takes it from the operating
-  system's CSPRNG and fails when that fails. ML-DSA signing is hedged.
+  system's CSPRNG and fails when that fails. ML-DSA signing is hedged. `SealEnvelope` draws a
+  zero `Content.MessageID` and keeps it in the content, so that every envelope sealed from that
+  content carries the same one.
 - **Deterministic paths are test-only.** Each randomized operation has an unexported core that
   takes its random values as arguments (`sealEnvelope`, `sealSlot`, `sealExport`, `splitFile`).
   Signing goes through an unexported `signer` interface, which `*SigningKey` implements with

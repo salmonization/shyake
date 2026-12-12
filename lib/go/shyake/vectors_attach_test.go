@@ -130,7 +130,7 @@ func (g *gen) genContentAttachments(f *contentFile) {
 		})
 	}
 	sym := strings.Repeat("a", 118) + "!#$&-^_.+"
-	octet, name255, zeros := MediaTypeOctetStream, strings.Repeat("n", 255), make([]byte, 983)
+	octet, name255, zeros := MediaTypeOctetStream, strings.Repeat("n", 255), make([]byte, 963)
 	cases := []struct {
 		name, desc string
 		atts       []Attachment
@@ -181,7 +181,10 @@ func (g *gen) genContentAttachments(f *contentFile) {
 		},
 	}
 	for _, v := range cases {
-		c := Content{ContentType: ContentTypeText, Body: v.body, Attachments: v.atts}
+		c := Content{
+			ContentType: ContentTypeText, MessageID: testMessageID(v.name),
+			Body: v.body, Attachments: v.atts,
+		}
 		f.Valid = append(
 			f.Valid, contentValid{v.name, v.desc, contentJSON(&c), must(c.Marshal())},
 		)

@@ -114,6 +114,7 @@ func generateVectors() (files map[string][]byte, err error) {
 		"reserved_addresses.json": g.genReserved(),
 		"file_parts.json":         g.genParts(),
 		"notify.json":             g.genNotify(),
+		"reply_all.json":          g.genReplyAll(),
 	}
 	files = map[string][]byte{}
 	for name, v := range out {
@@ -624,11 +625,32 @@ func (g *gen) genPadme() padmeFile {
 	return f
 }
 
+// rawFieldsMessageID is the message_id of every content that rawFields builds.
+var rawFieldsMessageID = testMessageID("raw")
+
+// rawFields is content fields with empty to and cc, up to the attachments.
 func rawFields(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
+	w := writer{}
+	w.raw(rawHead(version, ctype))
+	w.u16(0)
+	w.u16(0)
+	w.raw(rawTail(subject, tag, reply, body))
+	return w.b
+}
+
+// rawHead is version, content_type, and message_id.
+func rawHead(version byte, ctype []byte) []byte {
 	w := writer{}
 	w.u8(version)
 	w.u8(uint8(len(ctype)))
 	w.raw(ctype)
+	w.raw(rawFieldsMessageID[:])
+	return w.b
+}
+
+// rawTail is subject, in_reply_to, and body.
+func rawTail(subject []byte, tag byte, reply, body []byte) []byte {
+	w := writer{}
 	w.u16(uint16(len(subject)))
 	w.raw(subject)
 	w.u8(tag)
@@ -654,9 +676,19 @@ func rawContent(
 	return b
 }
 
+func addressesJSON(list []Address) []string {
+	out := []string{}
+	for _, a := range list {
+		out = append(out, a.String())
+	}
+	return out
+}
+
 func contentJSON(c *Content) contentFields {
 	f := contentFields{
-		ContentType: c.ContentType, Subject: c.Subject, Body: c.Body,
+		ContentType: c.ContentType, MessageID: c.MessageID[:],
+		To: addressesJSON(c.To), Cc: addressesJSON(c.Cc),
+		Subject: c.Subject, Body: c.Body,
 		Attachments: attachmentsJSON(c.Attachments),
 	}
 	if c.InReplyTo != nil {
@@ -671,18 +703,19 @@ func (g *gen) genContent() contentFile {
 		"sealed_content", "SPEC.md §4.1.6, §6.6",
 		"Sealed Content plaintext, padding included. valid: encode content to "+
 			"encoded, and decode encoded back to content. invalid: a strict "+
-			"decoder rejects encoded. in_reply_to is a Mail ID in hex, or null.",
+			"decoder rejects encoded. message_id is hex. in_reply_to is a "+
+			"message_id in hex, or null.",
 		generated,
 	)}
-	reply := MailIDOf([]byte("a mail that this one answers"))
+	reply := testMessageID("a message that this one answers")
 	cases := []struct {
 		name, desc string
 		c          Content
 	}{
 		{
 			"minimal",
-			"Empty subject and body, no attachments. 21 bytes of fields, padded to " +
-				"1024.",
+			"Empty to, cc, subject, and body, no attachments. 41 bytes of fields, " +
+				"padded to 1024.",
 			Content{ContentType: ContentTypeText},
 		},
 		{
@@ -722,23 +755,25 @@ func (g *gen) genContent() contentFile {
 		},
 		{
 			"fields_1024", "Fields of exactly 1024 bytes: no padding.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1003)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 983)},
 		},
 		{
 			"fields_1025", "Fields of 1025 bytes: padded to 1088.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 1004)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("x", 984)},
 		},
 		{
 			"fields_5019", "Fields of 5019 bytes: padded to 5120.",
-			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 4998)},
+			Content{ContentType: ContentTypeText, Body: strings.Repeat("y", 4978)},
 		},
 	}
 	for _, v := range cases {
+		v.c.MessageID = testMessageID(v.name)
 		f.Valid = append(
 			f.Valid,
 			contentValid{v.name, v.desc, contentJSON(&v.c), must(v.c.Marshal())},
 		)
 	}
+	g.genContentRecipients(&f)
 	tp := []byte(ContentTypeText)
 	inv := func(name, desc, reason string, b []byte) {
 		f.Invalid = append(f.Invalid, invalidBytes{name, desc, b, reason})
@@ -821,7 +856,7 @@ func (g *gen) genContent() contentFile {
 		rawContent(1, tp, nil, 0xff, nil, nil, -1, 0),
 	)
 	short := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
-	short[16] = 0xff // body length runs past the end
+	short[len(rawFields(1, tp, nil, 0, nil, nil))-3] = 0xff
 	inv(
 		"body_length_overrun", "Body length runs past the end of the plaintext.",
 		ReasonTruncated, short,
@@ -831,8 +866,8 @@ func (g *gen) genContent() contentFile {
 	nz[len(nz)-1] = 1
 	inv("padding_nonzero", "Last padding byte is 0x01.", ReasonPaddingNonzero, nz)
 	inv(
-		"padding_none", "No padding: 21 bytes of fields alone.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 21, 0),
+		"padding_none", "No padding: 41 bytes of fields alone.", ReasonPaddingLength,
+		rawContent(1, tp, nil, 0, nil, nil, 41, 0),
 	)
 	inv(
 		"padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength,
@@ -949,6 +984,7 @@ func (g *gen) genSeal() sealFile {
 	key := testSeed("seal content key", 32)
 	c := Content{
 		ContentType: ContentTypeText,
+		MessageID:   testMessageID("plain"),
 		Subject:     "Coffee?",
 		Body:        "Want to get a flat white at 3?\n",
 	}
@@ -1044,6 +1080,7 @@ func (g *gen) genEnvelope() envelopeFile {
 	}
 	mail1 := Content{
 		ContentType: ContentTypeText,
+		MessageID:   testMessageID("salmon_to_flat_white"),
 		Subject:     "Coffee?",
 		Body:        "Want to get a flat white at 3?\n",
 	}
@@ -1055,7 +1092,7 @@ func (g *gen) genEnvelope() envelopeFile {
 		},
 		{
 			"flat_white_reply",
-			"flat_white answers with JSON. in_reply_to is the Mail ID of " +
+			"flat_white answers with JSON. in_reply_to is the message_id of " +
 				"salmon_to_flat_white.",
 			addrFlat, addrSalmon, "flat_white_identity",
 			"salmon_kem_1", "flat_white_kem_1", t0 + 600,
@@ -1085,8 +1122,9 @@ func (g *gen) genEnvelope() envelopeFile {
 		},
 	}
 	for i, v := range cases {
+		v.c.MessageID = testMessageID(v.name)
 		if i == 1 {
-			id := MailIDOf(g.mail1)
+			id := testMessageID(cases[0].name)
 			v.c.InReplyTo = &id
 		}
 		key := testSeed("content key "+v.name, 32)

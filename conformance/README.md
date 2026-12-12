@@ -19,7 +19,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `address.json` | §4.1.1 | Canonical, non-canonical, and invalid addresses and hosts |
 | `text_form.json` | §6.2 | base64url without padding, lowercase hex |
 | `padme.json` | §6.5, §6.6 | Padmé around each bucket edge, the envelope length rule |
-| `sealed_content.json` | §6.6 | Sealed Content plaintext, attachments and padding included |
+| `sealed_content.json` | §6.6 | Sealed Content plaintext, recipient lists, attachments, and padding included |
 | `key_slot.json` | §5.4 | Key slots with fixed encapsulation randomness, and their intermediates |
 | `content_encryption.json` | §5.5 | Content encryption |
 | `envelope.json` | §5.4 to §5.7, §6.5 | Complete envelopes and Mail IDs, and the failures of §8.2 steps 1, 5, 6, 7 |
@@ -37,6 +37,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |
+| `reply_all.json` | §6.6 | Client Conformance: the `to` and `cc` of an answer to every recipient |
 | `reserved_addresses.json` | §10.5 | Instance Conformance: which IPv4 and IPv6 addresses an instance refuses to connect to |
 
 ## Format
@@ -63,8 +64,8 @@ Each file is one JSON object:
 - A key is named, as in `"identity": "salmon_identity"`. Look the name up in `keys.json`, which
   gives its seed, public key, and secret key.
 - Field names follow SPEC.md: `not_before`, `kem_key_id`, `created_at`.
-- Content (`content`) has `content_type`, `subject`, `in_reply_to` (a Mail ID in hex, or `null`),
-  `body`, and `attachments`. An attachment has `name`, `media_type`, `part`, and `data` in hex.
+- Content (`content`) has `content_type`, `message_id` in hex, `to` and `cc` (lists of addresses),
+  `subject`, `in_reply_to` (a `message_id` in hex, or `null`), `body`, and `attachments`. An attachment has `name`, `media_type`, `part`, and `data` in hex.
   `part` is `null` for a whole file, or has `file_id` and `file_hash` in hex, and `index`, `count`,
   and `file_size`.
 
@@ -101,7 +102,8 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `kem_keys_order` | `kem_keys` not in strictly decreasing order of `not_before` (§14.2) |
 | `contacts_order` | `contacts` not in strictly increasing order of `address`, a repeated address included (§14.2) |
 | `replaced_key_repeated` | A key that appears twice in a contact's `replaced_keys` (§14.2) |
-| `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2), or more than 64 `attachments` (§6.6) |
+| `list_too_long` | More than 64 `replaced_keys` or `statements` (§14.2), more than 64 `attachments`, or more than 64 addresses in `to` and `cc` together (§6.6) |
+| `recipient_repeated` | An address that appears twice in `to` and `cc`, in one list or across both (§6.6) |
 | `attachment_name` | An attachment `name` that is empty, longer than 255 bytes, `.` or `..`, or has a control character, `/`, or `\` (§6.6). A NUL byte or invalid UTF-8 is `nul_byte` or `invalid_utf8`, the `text16` rules |
 | `media_type` | An attachment `media_type` that is printable ASCII but does not match `media-type` (§6.6) |
 | `attachment_part` | A `part` whose `count` is below 2 or whose `index` is not below `count` (§6.6) |
@@ -190,6 +192,12 @@ attachments, as in `content`. `file_id` is fixed in `split`, where a client draw
 | `file_size` | The joined data is not `file_size` bytes |
 | `file_hash` | The joined data does not have the SHA-256 `file_hash` |
 
+### Reply to every recipient
+
+`reply_all.json` tests the rule of §6.6 for answering every recipient. `sender` sent a message
+with `content_to` and `content_cc`, and `self` received it. The answer has `to` and `cc`. The
+order of the addresses within a list is not part of the rule, so compare each list as a set.
+
 ### Reserved addresses
 
 `reserved_addresses.json` belongs to Instance Conformance (§19.3): it is the shared vector file
@@ -254,12 +262,13 @@ generator:
 - `fingerprint.json`: the `display` vectors are computed by hand.
 - Everything else is made by the generator in `lib/go` from the fixed inputs in each vector. The
   non-post-quantum parts of those vectors (layouts, identifiers, HKDF, ChaCha20-Poly1305, scrypt,
-  Padmé, phrases, randomart, request bytes, notification login bytes, attachments, file parts,
-  proofs of work) were also checked by an independent implementation written from SPEC.md, using
+  Padmé, phrases, randomart, request bytes, notification login bytes, recipient lists,
+  attachments, file parts, answers to every recipient, proofs of work) were also checked by an independent implementation written from SPEC.md, using
   the intermediate values that the vectors include (`shared_secret`, `wrapping_key`, `header`,
   `plaintext`, `key`).
-- The invalid attachment vectors of `sealed_content.json` are assembled byte by byte in the
-  generator, not encoded by lib/go, which refuses to encode them.
+- The invalid attachment and recipient vectors of `sealed_content.json` are assembled byte by byte
+  in the generator, not encoded by lib/go, which refuses to encode them.
+- `message_id` is fixed in every vector, where a client draws it at random.
 
 ## Regenerating
 

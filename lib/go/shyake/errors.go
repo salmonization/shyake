@@ -81,6 +81,7 @@ const (
 	ReasonAttachmentName    = "attachment_name"
 	ReasonMediaType         = "media_type"
 	ReasonAttachmentPart    = "attachment_part"
+	ReasonRecipientRepeated = "recipient_repeated"
 )
 
 // MalformedError is a strict decoding failure. Reason is one of the Reason

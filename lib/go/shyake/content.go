@@ -1,5 +1,7 @@
 package shyake
 
+import "slices"
+
 // Content types of SPEC.md §4.1.6.
 const (
 	ContentTypeText = "text/plain"
@@ -9,12 +11,26 @@ const (
 // MaxSubjectLen is the largest subject in bytes (SPEC.md §4.1.6).
 const MaxSubjectLen = 256
 
+// MaxRecipients is the largest number of addresses in to and cc together
+// (SPEC.md §6.6).
+const MaxRecipients = 64
+
+// MessageID names a message, the same in every envelope of it (SPEC.md
+// §4.1.6).
+type MessageID [16]byte
+
+// String returns the lowercase hex form.
+func (id MessageID) String() string { return EncodeHex(id[:]) }
+
 // Content is decoded Sealed Content (SPEC.md §6.6). InReplyTo is nil for a
-// mail that starts a thread.
+// message that starts a thread.
 type Content struct {
 	ContentType string
+	MessageID   MessageID
+	To          []Address
+	Cc          []Address
 	Subject     string
-	InReplyTo   *MailID
+	InReplyTo   *MessageID
 	Body        string
 	Attachments []Attachment
 }
@@ -23,7 +39,7 @@ type Content struct {
 // that the decoder would reject.
 func (c *Content) Marshal() ([]byte, error) {
 	if !allowedContentType(c.ContentType) || subjectReason([]byte(c.Subject)) != "" ||
-		len(c.Attachments) > MaxAttachments {
+		len(c.Attachments) > MaxAttachments || recipientsReason(c.To, c.Cc) != "" {
 		return nil, ErrInvalid
 	}
 	for i := range c.Attachments {
@@ -34,6 +50,13 @@ func (c *Content) Marshal() ([]byte, error) {
 	w := writer{}
 	w.u8(1)
 	w.ascii8(c.ContentType)
+	w.raw(c.MessageID[:])
+	for _, list := range [][]Address{c.To, c.Cc} {
+		w.len16(len(list))
+		for _, a := range list {
+			w.address(a)
+		}
+	}
 	w.var16([]byte(c.Subject))
 	if c.InReplyTo == nil {
 		w.u8(0)
@@ -71,6 +94,14 @@ func ParseContent(b []byte) (*Content, error) {
 	if r.err == nil && !allowedContentType(c.ContentType) {
 		return nil, malformed(ReasonContentType, "content_type")
 	}
+	r.fixed(c.MessageID[:], "message_id")
+	c.To = r.recipients("to", 0)
+	c.Cc = r.recipients("cc", len(c.To))
+	if r.err == nil {
+		if reason := recipientsReason(c.To, c.Cc); reason != "" {
+			return nil, malformed(reason, "recipients")
+		}
+	}
 	subject := r.var16("subject")
 	if r.err == nil {
 		if reason := subjectReason(subject); reason != "" {
@@ -79,7 +110,7 @@ func ParseContent(b []byte) (*Content, error) {
 		c.Subject = string(subject)
 	}
 	if r.optional("in_reply_to") {
-		var id MailID
+		var id MessageID
 		r.fixed(id[:], "in_reply_to")
 		c.InReplyTo = &id
 	}
@@ -107,6 +138,76 @@ func ParseContent(b []byte) (*Content, error) {
 		}
 	}
 	return c, nil
+}
+
+// recipients reads a list of to or cc. before is the number of addresses
+// read already, and the two lists hold at most MaxRecipients together
+// (SPEC.md §6.6).
+func (r *reader) recipients(field string, before int) []Address {
+	n := r.u16(field)
+	if r.err != nil {
+		return nil
+	}
+	if before+int(n) > MaxRecipients {
+		r.fail(ReasonListLength, field)
+		return nil
+	}
+	list := make([]Address, 0, n)
+	for range n {
+		a := r.address(field)
+		if r.err != nil {
+			return nil
+		}
+		list = append(list, a)
+	}
+	return list
+}
+
+// recipientsReason checks to and cc against SPEC.md §6.6: at most
+// MaxRecipients addresses together, each a canonical address, and none twice.
+func recipientsReason(to, cc []Address) string {
+	if len(to)+len(cc) > MaxRecipients {
+		return ReasonListLength
+	}
+	seen := make(map[Address]bool, len(to)+len(cc))
+	for _, a := range append(slices.Clip(to), cc...) {
+		if a.s == "" {
+			return ReasonAddress
+		}
+		if seen[a] {
+			return ReasonRecipientRepeated
+		}
+		seen[a] = true
+	}
+	return ""
+}
+
+// ReplyAll returns the to and cc of an answer to every recipient of c, which
+// sender sent and self received (SPEC.md §6.6): the sender and the addresses
+// of c.To in to, the addresses of c.Cc in cc, and self in neither. An address
+// that is already in the answer is not added again. It returns ErrInvalid
+// when the answer would name more than MaxRecipients addresses.
+func ReplyAll(c *Content, sender, self Address) (to, cc []Address, err error) {
+	seen := map[Address]bool{self: true}
+	add := func(list []Address, a Address) []Address {
+		if seen[a] {
+			return list
+		}
+		seen[a] = true
+		return append(list, a)
+	}
+	to = add([]Address{}, sender)
+	for _, a := range c.To {
+		to = add(to, a)
+	}
+	cc = []Address{}
+	for _, a := range c.Cc {
+		cc = add(cc, a)
+	}
+	if len(to)+len(cc) > MaxRecipients {
+		return nil, nil, ErrInvalid
+	}
+	return to, cc, nil
 }
 
 func lenU64(b []byte) uint64 { return uint64(len(b)) }

@@ -76,7 +76,9 @@ type VerifiedEnvelope struct {
 // valid at h.CreatedAt, and sender must have signed own, or SealEnvelope
 // returns ErrKeyMismatch. CheckRecipientKey makes recipient from the
 // contact's identity key. The content key and both encapsulations use fresh
-// randomness.
+// randomness. When c.MessageID is zero, SealEnvelope draws one at random and
+// stores it in c, so that every envelope of the message sealed from c carries
+// the same one (SPEC.md §6.6).
 func SealEnvelope(
 	sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content,
 ) (*Envelope, error) {
@@ -85,6 +87,13 @@ func SealEnvelope(
 	}
 	if !recipient.ValidAt(h.CreatedAt) || !own.ValidAt(h.CreatedAt) {
 		return nil, ErrExpired
+	}
+	if c.MessageID == (MessageID{}) {
+		id, err := randomBytes(len(MessageID{}))
+		if err != nil {
+			return nil, err
+		}
+		c.MessageID = MessageID(id)
 	}
 	r, err := randomBytes(ContentKeySize + 32 + 32)
 	if err != nil {

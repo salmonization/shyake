@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -149,6 +150,7 @@ func TestConformance(t *testing.T) {
 	t.Run("reserved_addresses", func(t *testing.T) { checkReserved(t) })
 	t.Run("file_parts", func(t *testing.T) { checkParts(t) })
 	t.Run("notify", func(t *testing.T) { checkNotify(t, keys) })
+	t.Run("reply_all", func(t *testing.T) { checkReplyAll(t) })
 }
 
 func checkPrimitives(t *testing.T) {
@@ -308,21 +310,38 @@ func checkPadme(t *testing.T) {
 
 func contentFrom(t *testing.T, f contentFields) *Content {
 	c := &Content{
-		ContentType: f.ContentType, Subject: f.Subject, Body: f.Body,
+		ContentType: f.ContentType, MessageID: MessageID(f.MessageID),
+		To: addressesFrom(t, f.To), Cc: addressesFrom(t, f.Cc),
+		Subject: f.Subject, Body: f.Body,
 		Attachments: attachmentsFrom(f.Attachments),
 	}
 	if f.InReplyTo != nil {
-		id, err := ParseMailID(*f.InReplyTo)
+		b, err := DecodeHex(*f.InReplyTo, len(MessageID{}))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("in_reply_to: %v", err)
 		}
+		id := MessageID(b)
 		c.InReplyTo = &id
 	}
 	return c
 }
 
+func addressesFrom(t *testing.T, list []string) []Address {
+	out := []Address{}
+	for _, s := range list {
+		a, err := ParseAddress(s)
+		if err != nil {
+			t.Fatalf("%q: %v", s, err)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func sameContent(a, b *Content) bool {
-	if a.ContentType != b.ContentType || a.Subject != b.Subject || a.Body != b.Body ||
+	if a.ContentType != b.ContentType || a.MessageID != b.MessageID ||
+		!slices.Equal(a.To, b.To) || !slices.Equal(a.Cc, b.Cc) ||
+		a.Subject != b.Subject || a.Body != b.Body ||
 		!sameAttachments(a.Attachments, b.Attachments) {
 		return false
 	}
