@@ -221,6 +221,7 @@ so that they are not proposed again without a new reason.
   type is a decoding failure.
 - **Why:** agents exchange structured data. A closed list keeps decoders strict.
 - **Gives up:** attachments and other media in version 1.
+- **Superseded in part:** D43 adds attachments. The two body types stay.
 
 ### D25. Agents are first-class users
 
@@ -544,3 +545,19 @@ so that they are not proposed again without a new reason.
   which keys the user trusts). A link signed by the OpenPGP key only (anyone could claim any
   account). A Shyake fingerprint inside the OpenPGP key as a notation (every change needs the
   offline primary key, and clients would have to parse OpenPGP keys).
+
+### D47. An instance publishes no list of its accounts
+
+- **Decision:** no endpoint lists the accounts of an instance (SPEC.md §2.2).
+  `GET accounts/<address>` answers for one address that the asker already knows.
+- **Why:** a list would hand every address of an instance to spammers and to anyone who maps who
+  uses it, and nothing in the protocol needs one. A user learns an address from its owner, as with
+  email. Verification needs no directory either: fingerprints and links to OpenPGP keys cover it
+  (§8.6, §8.7).
+- **Gives up:** discovery. Nobody can find a user they do not know. A lookup still tells whether an
+  address exists, so anyone can test guessed addresses, such as common names. The rate limit of
+  §13.4 slows this, and does not stop it.
+- **Rejected alternatives:** a public directory of accounts, or a key transparency log (above, and
+  a non-goal of version 1). The same answer for a missing address as for an existing one (a
+  sender needs the keys of a real address, and registration tells whether an address is taken
+  anyway).

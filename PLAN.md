@@ -71,8 +71,11 @@ Then, in this order:
 1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
-3. **Mailing lists.** A program that runs a list's account: announcement lists, and discussion
-   lists that forward each original envelope so that members can verify its author (D45).
+3. **Mailing lists.** A program that runs a list's account, for announcement lists and discussion
+   lists (D45). By default it forwards a post under the list's own signature and deletes the
+   original, so a leak proves only what the list sent. An author MAY ask it to forward the original
+   envelope with its content key, so that members can verify the author. An author who posts from a
+   second account gives that account its own recovery phrase (SPEC.md §18).
 
 Before v1.0.0-alpha.1:
 
