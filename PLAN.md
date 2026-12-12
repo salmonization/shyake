@@ -57,14 +57,11 @@ shyake/
 
 In progress:
 
-- The order of request checks (SPEC.md §9.1): the target and the body before the proof of work
-  and authentication. server/cf follows it. server/go and the suite follow up for the target.
-- The notification channel (SPEC.md §9.6, D42), attachments and files in parts (§6.6, D43), and
-  the share of an inbox per sender (§12.4, D44). The vectors, lib/go, and server/cf's channel are
-  in. server/go's channel and the suite's channel tests come next. Neither server limits the share
-  per sender yet.
-- Recipient lists and message IDs (SPEC.md §6.6, D45), and links to OpenPGP keys (§8.7, D46): the
-  vectors and lib/go, then server/go and server/cf, then the suite.
+- The share of an inbox per sender (SPEC.md §12.4, D44). Neither server limits it yet.
+- Recipient lists and message IDs (SPEC.md §6.6, D45), and links to OpenPGP keys (§8.7, D46). The
+  vectors and lib/go are in. Both servers answer `GET accounts` with an empty `links`. Next:
+  `PUT accounts/<address>/links`, its storage, and links in the instance data export (§16.3), in
+  server/go and server/cf, then the suite.
 
 Then, in this order:
 
