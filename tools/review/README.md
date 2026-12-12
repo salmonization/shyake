@@ -23,6 +23,10 @@ only when the suite passes with no data race. Arguments after the output directo
 that command instead of building server/go, so it tests any server, and `SHYAKE_SUITE_PEER` pairs
 two of them.
 
+Run one suite at a time on a machine. Each run takes free ports on `127.0.0.1`, and two runs at
+once can take the same port and reach each other's instances. The failures then look real: an
+address that is already taken, or a host that the policy refuses.
+
 ## mutate.sh
 
 Turns off one check of server/go and runs the suite against the result. When no test fails, no
