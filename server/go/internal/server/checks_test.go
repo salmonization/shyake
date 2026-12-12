@@ -223,3 +223,46 @@ func TestBodyBeforeAuthentication(t *testing.T) {
 		}
 	}
 }
+
+// SPEC.md §9.1: the form of each value in the path and the query is checked
+// before the request authentication. Whether a cursor is one the instance
+// issued is checked after it.
+func TestTargetFormBeforeAuthentication(t *testing.T) {
+	in := newInstance(t, nil)
+	a := newAccount(t, in.host, "")
+	in.mustRegister(t, a)
+	wrong := map[string]string{
+		"Shyake-Address":   a.addr.String(),
+		"Shyake-Key":       "identity",
+		"Shyake-Time":      strconv.FormatUint(unixNow(), 10),
+		"Shyake-Signature": shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize)),
+	}
+	id := strings.Repeat("ab", 32)
+	long := "mail?folder=inbox&after=" + strings.Repeat("A", 129)
+	for _, tc := range []struct {
+		method, target, code string
+	}{
+		{http.MethodGet, "mail?folder=junk", "bad_request"},
+		{http.MethodGet, "mail?folder=inbox&limit=0", "bad_request"},
+		{http.MethodGet, "mail?folder=inbox&wait=31", "bad_request"},
+		{http.MethodGet, "mail?folder=inbox&after=a@b", "bad_request"},
+		{http.MethodGet, "mail?folder=inbox&after=a%40b", "bad_request"},
+		{http.MethodGet, long, "bad_request"},
+		{http.MethodGet, "mail/" + id[:63], "bad_request"},
+		{http.MethodGet, "mail/" + strings.ToUpper(id), "bad_request"},
+		{http.MethodPut, "blocks/Salmon@eee.coffee", "address_invalid"},
+		{http.MethodDelete, "blocks/EEE.coffee", "address_invalid"},
+		{http.MethodGet, "mail?folder=inbox&after=AAAA.1", "auth_failed"},
+	} {
+		ans := in.do(t, tc.method, tc.target, wrong, nil)
+		if ans.code() != tc.code {
+			t.Errorf("%s %s: %d %s", tc.method, tc.target, ans.status, ans.body)
+		}
+	}
+	ans := in.signed(
+		t, http.MethodGet, "mail?folder=inbox&after=AAAA.1", a, shyake.KeyIdentity, "", nil,
+	)
+	if ans.status != http.StatusBadRequest || ans.code() != "bad_request" {
+		t.Errorf("signed, cursor of no instance: %d %s", ans.status, ans.body)
+	}
+}

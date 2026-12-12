@@ -21,6 +21,7 @@ const (
 	DefaultMaxEnvelopeSize = 262144
 	DefaultMaxMailboxBytes = 256 << 20
 	DefaultRateLimit       = 600
+	DefaultNotifyChannels  = 8
 )
 
 // Invite is one invite code (SPEC.md §12.2). MaxUses counts distinct
@@ -51,7 +52,13 @@ type Config struct {
 	MaxMailboxBytes     int64    `json:"max_mailbox_bytes"`
 	RateLimit           int      `json:"rate_limit"`
 	ClientIPHeader      string   `json:"client_ip_header"`
+	Notify              string   `json:"notify"`
+	NotifyChannels      int      `json:"notify_channels"`
 }
+
+// NotifyOn reports whether the instance serves the notification channel
+// (SPEC.md §9.6).
+func (c *Config) NotifyOn() bool { return c.Notify == "on" }
 
 // Load reads a configuration file. suite marks a file written by the
 // conformance suite, which turns rate limiting off.
@@ -104,6 +111,12 @@ func (c *Config) defaults(suite bool) {
 	if c.MaxMailboxBytes == 0 {
 		c.MaxMailboxBytes = DefaultMaxMailboxBytes
 	}
+	if c.Notify == "" {
+		c.Notify = "on"
+	}
+	if c.NotifyChannels == 0 {
+		c.NotifyChannels = DefaultNotifyChannels
+	}
 	switch {
 	case suite:
 		c.RateLimit = 0
@@ -146,6 +159,12 @@ func (c *Config) check() error {
 	}
 	if c.MaxMailboxBytes < 0 {
 		return errors.New("max_mailbox_bytes is negative")
+	}
+	if c.Notify != "on" && c.Notify != "off" {
+		return fmt.Errorf("unknown notify %q", c.Notify)
+	}
+	if c.NotifyChannels < 1 {
+		return errors.New("notify_channels is less than 1")
 	}
 	seen := map[string]bool{}
 	for _, inv := range c.Invites {

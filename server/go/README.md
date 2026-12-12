@@ -79,13 +79,15 @@ federation `open`. All members:
 | `max_mailbox_bytes` | `268435456` | Inbox quota per account, in bytes |
 | `rate_limit` | `600` | Requests per minute per client network address, and per account once its signature verifies. `-1` turns it off |
 | `client_ip_header` | none | Header that a reverse proxy sets to the client's address, for example `X-Real-IP` |
+| `notify` | `on` | `on` or `off`: serve the notification channel `GET notify` (SPEC.md §9.6) |
+| `notify_channels` | `8` | Logged-in notification channels per account. At least 1. SPEC.md §9.6 asks for at least 8 |
 | `dev_allow_hosts` | none | Development only. Hosts that may be reached at reserved addresses and over plain HTTP (SPEC.md §10.5) |
 | `port` | none | Suite contract only. Listen on `127.0.0.1:<port>` |
 
 An unknown member is an error, so a misspelled member does not go unnoticed.
 
 The process stops on `SIGTERM` or `SIGINT`. Long polls end at once, and other requests get 5
-seconds to finish.
+seconds to finish. Then every notification channel closes with `1001`.
 
 ## Deployment
 
@@ -114,8 +116,22 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_read_timeout 60s;
     }
+
+    location = /_shyake/v1/notify {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 300s;
+    }
 }
 ```
+
+The notification channel needs the second location: nginx forwards a WebSocket upgrade only with
+HTTP/1.1 and the two upgrade headers. A client pings after 60 seconds of silence (SPEC.md §9.6), so
+`proxy_read_timeout` must be longer than that.
 
 `proxy_pass` without a URI part forwards the original request target. Other paths of `eee.coffee`
 can serve a site as before (SPEC.md §4.1.1).
@@ -138,6 +154,84 @@ mv /var/lib/shyake/shyake.db.new /var/lib/shyake/shyake.db
 ```
 
 Then start the server again.
+
+## Notification Channel (SPEC.md §9.6, D42)
+
+`GET notify` opens a WebSocket that tells a logged-in client when its inbox or sent folder gets a
+new entry. It is on by default. With `notify` set to `off`, the descriptor has no `notify` and
+`GET notify` answers `400 bad_request`, as any endpoint the instance does not serve.
+
+The WebSocket is [github.com/coder/websocket](https://github.com/coder/websocket) v1.8.16.
+
+Opening:
+
+- The target check of §9.1 (no query) and the rate limit per client address run before the
+  upgrade, as for every request. A request that is not a WebSocket upgrade, by the checks
+  `websocket.Accept` makes, answers `400 bad_request`.
+- Origin: coder/websocket refuses a request whose `Origin` differs from its `Host` with `403`.
+  SPEC.md §9.6 forbids refusing a channel for its `Origin`, so the server sets
+  `InsecureSkipVerify`. The login authenticates the channel, and no cookie is involved.
+- Compression is off. The messages are a few dozen bytes, and permessage-deflate keeps a window
+  per connection.
+- The read and write deadlines of `http.Server` (60 and 90 seconds) still hold on a hijacked
+  connection. The server clears them before the upgrade, and puts a 10-second timeout on each
+  write instead. A client that does not take a message within 10 seconds loses the channel.
+
+Login:
+
+- The challenge is 32 bytes from `crypto/rand`. The signature is checked with `VerifyNotifyLogin`
+  of lib/go.
+- A binary message, a text over 8192 bytes, a text that is not a JSON object of §9.1 with string
+  members `address` and `signature`, a second login, and any message after `ready` other than
+  `ping` close the channel with `4000`. Members other than those two are ignored, as in request
+  bodies.
+- An address that is not a canonical address of this host, an unknown or destroyed account, a
+  signature that does not decode or does not verify, and a login more than 10 seconds after the
+  channel opened close it with `4001`. A timer closes a channel that has not logged in after 10
+  seconds with `4001`.
+- Once the signature verifies, the channel joins its account under the lock that replacement and
+  destruction also take, after the account is read again. An identity replaced while the signature
+  was checked gives `4001`. The `notify_channels` limit is checked there, and a channel over it
+  closes with `4003`.
+- coder/websocket closes a message over its read limit with `1009` by itself. The server reads at
+  most 8193 bytes of each message through an `io.LimitReader`, closes with `4000` when it got all
+  8193, and sets the library's limit to 8193, so the library's own limit is never reached.
+
+Notifications:
+
+- `POST mail`, `POST relay`, and the store of a sent copy after a relay notify after the store
+  commits, from the same place that wakes a waiting `GET mail`. A transaction that fails notifies
+  nobody.
+- Each channel has a set of pending folders (two bits) and a wake signal with room for one. A new
+  entry sets the bit and tries to send the signal without blocking. If the signal is already there,
+  the entries merge, as §9.6 allows. The channel's own goroutine takes the bits and writes one
+  `{"folder": ...}` per folder. A slow client blocks only its own goroutine, never a delivery.
+- `ping` is answered `pong`, before and after the login. coder/websocket answers protocol pings.
+- Replacing an identity or destroying an account closes every channel of the account with `4002`
+  once the store commits.
+
+Logs: one line per channel, `GET notify` with status 101, written when the channel ends. Nothing
+about the account, the challenge, or the signature.
+
+### Limits
+
+Measured on Linux amd64 with Go 1.26, 1000 logged-in channels of one account on loopback, the
+server as its own process:
+
+- 2 goroutines per channel: the handler, which writes, and one reader.
+- About 21 KiB of live memory per channel after a GC (17 MB heap and 4 MB stacks for 1000). The
+  resident size grows by about 90 KiB per channel during the logins, because the Go runtime keeps
+  the garbage of the signature checks for a while.
+- One file descriptor per channel, for as long as it is open. Go raises the soft limit of open
+  files to the hard limit when the process starts, so the hard limit (`ulimit -Hn`, or
+  `LimitNOFILE=` in a systemd unit) bounds the open channels plus the requests in progress plus
+  about 10. Once it is reached, `accept` fails and new requests wait. Set it above the number of
+  channels you expect.
+- 1000 logins cost about 0.9 seconds of CPU in total, mostly the ML-DSA-87 verification.
+- A delivery reached all 1000 channels within about 6 ms of the `POST mail` answer.
+
+`Server.Shutdown` closes every channel with `1001` and waits until their goroutines have ended.
+`http.Server.Shutdown` does not do this, since it forgets hijacked connections.
 
 ## Instance Data Export (SPEC.md §16.3)
 
