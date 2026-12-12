@@ -23,6 +23,7 @@ var (
 		"mail":       true,
 		"burn":       true,
 		"blocks":     true,
+		"notify":     true,
 		"relay":      true,
 		"relay/burn": true,
 	}

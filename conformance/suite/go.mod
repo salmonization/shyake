@@ -6,6 +6,7 @@ replace github.com/salmonization/shyake/lib/go => ../../lib/go
 
 require (
 	github.com/cloudflare/circl v1.6.5
+	github.com/coder/websocket v1.8.16
 	github.com/salmonization/shyake/lib/go v0.0.0-00010101000000-000000000000
 )
 

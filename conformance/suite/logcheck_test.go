@@ -81,6 +81,7 @@ func TestLogAuditorAllowsRouteOnlyLogs(t *testing.T) {
 	hdrs := map[string]string{"Shyake-Address": acct.Address.String()}
 	aud.RecordRequest("accounts", hdrs, regBody)
 	aud.RecordRequest("instance", nil, nil)
+	aud.RecordRequest("notify", nil, nil)
 	aud.RecordRequest("mail?folder=inbox&limit=10", hdrs, nil)
 
 	startLine := `{"level":"INFO","msg":"shyake-server started",` +
@@ -93,6 +94,7 @@ func TestLogAuditorAllowsRouteOnlyLogs(t *testing.T) {
 		`{"level":"INFO","msg":"request","route":"POST accounts","status":201,"ms":3}`,
 		`{"level":"INFO","msg":"request","route":"GET mail","status":200,"ms":1}`,
 		`{"level":"INFO","msg":"request","route":"GET mail/{mail_id}","status":404,"ms":0}`,
+		`{"level":"INFO","msg":"request","route":"GET notify","status":101,"ms":0}`,
 		putEndLine,
 	}, "\n")
 
