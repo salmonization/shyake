@@ -180,13 +180,13 @@ attachments, as in `content`. `file_id` is fixed in `split`, where a client draw
 | List | Meaning |
 |---|---|
 | `split` | `file` in parts of at most `part_size` bytes of data, with `file_id`, gives `parts`. A file that fits in one part is one attachment with `part` `null` |
-| `join_valid` | `parts`, of one sender and one `file_id`, in the order given, join to `file` |
+| `join_valid` | `parts`, of one sender and one `file_id`, in the order given, join to `file`. Two parts with the same `index` and the same `data` count as one |
 | `join_invalid` | The client MUST NOT offer a file from `parts`, for `reason` |
 
 | Reason | Rule |
 |---|---|
 | `part_missing` | An index from 0 to `count` − 1 has no part |
-| `parts_disagree` | Two parts differ in `name`, `media_type`, `file_id`, `count`, `file_size`, or `file_hash` |
+| `parts_disagree` | Two parts differ in `name`, `media_type`, `file_id`, `count`, `file_size`, or `file_hash`, or have the same `index` and different `data` |
 | `file_size` | The joined data is not `file_size` bytes |
 | `file_hash` | The joined data does not have the SHA-256 `file_hash` |
 

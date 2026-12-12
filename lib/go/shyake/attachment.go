@@ -194,7 +194,6 @@ var ErrJoin = errors.New("shyake: file parts do not join")
 const (
 	JoinNotParts     = "not_parts"
 	JoinDisagree     = "parts_disagree"
-	JoinRepeated     = "part_repeated"
 	JoinMissing      = "part_missing"
 	JoinFileSize     = "file_size"
 	JoinFileHash     = "file_hash"
@@ -213,8 +212,9 @@ func (e *JoinError) Is(target error) bool { return target == ErrJoin }
 // JoinParts joins the parts of one file into a whole-file attachment (SPEC.md
 // §6.6). The caller passes the parts of one sender and one file_id, in any
 // order. Every part must agree on name, media_type, file_id, count, file_size,
-// and file_hash, each index must appear once, and the joined data must have
-// file_size bytes and the SHA-256 file_hash.
+// and file_hash, two parts with the same index must have the same data, every
+// index must be there, and the joined data must have file_size bytes and the
+// SHA-256 file_hash.
 func JoinParts(parts []Attachment) (*Attachment, error) {
 	fail := func(reason string) (*Attachment, error) { return nil, &JoinError{reason} }
 	if len(parts) == 0 || parts[0].Part == nil {
@@ -223,6 +223,7 @@ func JoinParts(parts []Attachment) (*Attachment, error) {
 	first := parts[0]
 	byIndex := make([][]byte, first.Part.Count)
 	seen := make([]bool, first.Part.Count)
+	distinct := 0
 	var size uint64
 	for i := range parts {
 		a := &parts[i]
@@ -238,13 +239,17 @@ func JoinParts(parts []Attachment) (*Attachment, error) {
 			return fail(JoinDisagree)
 		}
 		if seen[p.Index] {
-			return fail(JoinRepeated)
+			if !bytes.Equal(byIndex[p.Index], a.Data) {
+				return fail(JoinDisagree)
+			}
+			continue
 		}
 		seen[p.Index] = true
+		distinct++
 		byIndex[p.Index] = a.Data
 		size += uint64(len(a.Data))
 	}
-	if len(parts) != int(first.Part.Count) {
+	if distinct != int(first.Part.Count) {
 		return fail(JoinMissing)
 	}
 	if size != first.Part.FileSize {
