@@ -55,6 +55,12 @@
       "reason": "link_text"
     },
     {
+      "name": "line_extra_no_lf",
+      "description": "A fifth line, comment: x, without LF.",
+      "text": "Shyake identity link\naddress: salmon@eee.coffee\nfingerprint: 58c0a9b6474b82089330a955c0697ea965074c668c43a3b26c6942920cd775ce\nopenpgp: FF29A175064D5761402623D22F4C81BE457D8A04\ncomment: x",
+      "reason": "link_text"
+    },
+    {
       "name": "blank_line",
       "description": "An empty fifth line.",
       "text": "Shyake identity link\naddress: salmon@eee.coffee\nfingerprint: 58c0a9b6474b82089330a955c0697ea965074c668c43a3b26c6942920cd775ce\nopenpgp: FF29A175064D5761402623D22F4C81BE457D8A04\n\n",

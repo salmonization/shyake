@@ -91,6 +91,9 @@ func linkTextOf(a string, fp Fingerprint, pgp []byte) []byte {
 // context label, over text.
 func (g *gen) link(text []byte, id, rec, signer, label string, pgpSig []byte) linkFields {
 	sig := must(g.det(signer).sign(label, text))
+	if label == labelLink {
+		sig = must(signLink(g.det(signer), text))
+	}
 	return linkFields{string(text), id, rec, sig[:], pgpSig}
 }
 
@@ -167,6 +170,7 @@ func (g *gen) genLink() linkFile {
 			strings.Join(lines[:3], ""),
 		},
 		{"line_extra", "A fifth line, comment: x.", good + "comment: x\n"},
+		{"line_extra_no_lf", "A fifth line, comment: x, without LF.", good + "comment: x"},
 		{"blank_line", "An empty fifth line.", good + "\n"},
 		{"no_final_lf", "The last line has no LF.", strings.TrimSuffix(good, "\n")},
 		{"crlf", "Every line ends with CR LF.", strings.ReplaceAll(good, "\n", "\r\n")},
