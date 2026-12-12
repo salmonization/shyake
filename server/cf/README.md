@@ -239,15 +239,18 @@ How it runs:
 - The 10 seconds for the login are an alarm, set when a channel opens and no alarm is set. It
   closes every channel still not logged in after 10 seconds with `4001`, and sets itself again for
   the next one. A login that leaves no channel waiting deletes the alarm, so it fires only when a
-  client opens a channel and does not log in.
+  client opens a channel and does not log in. The alarm can fire a few seconds late, so a login
+  also checks the time the channel opened, kept in its row, and fails with `4001` after 10 seconds.
 - Replacing an identity or destroying an account removes the account's rows in the same
   transaction, and closes their WebSockets with `4002` once it commits.
 
-Closing codes: `4000` for a binary message, a text that is not a JSON object of §9.1 with string
-`address` and `signature`, a second login message, or any message after `ready` other than `ping`.
-`4001` for a login that fails any check: an address that is not a canonical address of this host,
-an unknown or destroyed account, a signature that does not decode, has the wrong size, or does not
-verify, or an identity replaced while the signature was checked.
+Closing codes: `4000` for a binary message, a text of more than 8192 UTF-8 bytes (checked before
+the JSON), a text that is not a JSON object of §9.1 with string `address` and `signature`, a second
+login message, or any message after `ready` other than `ping`. `4001` for a login that fails any
+check: a login more than 10 seconds after the channel opened, an address that is not a canonical
+address of this host, an unknown or destroyed account, a signature that does not decode, has the
+wrong size, or does not verify, or an identity replaced while the signature was checked. The
+`Origin` header is not read.
 
 ### What the channel costs on the Free plan
 

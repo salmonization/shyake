@@ -167,6 +167,7 @@ const CLOSE_LOGIN = 4001;
 const CLOSE_IDENTITY = 4002;
 const CLOSE_TOO_MANY = 4003;
 const LOGIN_MS = 10_000;
+const MESSAGE_SIZE = 8192;
 
 /** What a channel keeps across hibernation, in its attachment. */
 interface Channel {
@@ -348,18 +349,32 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     if (ch === null || typeof message !== 'string' || ch.state !== 'login') {
       return this.closeChannel(ws, CLOSE_MESSAGE);
     }
+    const bytes = utf8(message);
+    if (bytes.length > MESSAGE_SIZE) {
+      return this.closeChannel(ws, CLOSE_MESSAGE);
+    }
     let address: string;
     let text: string;
     try {
-      const m = new Members(parseJsonObject(utf8(message)));
+      const m = new Members(parseJsonObject(bytes));
       address = m.string('address');
       text = m.string('signature');
     } catch {
       return this.closeChannel(ws, CLOSE_MESSAGE);
     }
+    const opened = this.row(
+      'SELECT opened FROM channels WHERE tag = ? AND address IS NULL',
+      ch.tag,
+    )?.opened as number | undefined;
     const sig = fromBase64url(text);
     const key = this.loginKey(address);
-    if (key === null || sig === null || sig.length !== SIGNATURE_SIZE) {
+    if (
+      opened === undefined ||
+      Date.now() - opened > LOGIN_MS ||
+      key === null ||
+      sig === null ||
+      sig.length !== SIGNATURE_SIZE
+    ) {
       return this.closeChannel(ws, CLOSE_LOGIN);
     }
     const signed = notifyLoginBytes(
