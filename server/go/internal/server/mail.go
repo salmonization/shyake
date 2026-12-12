@@ -98,36 +98,58 @@ type listEntry struct {
 	Size       int64  `json:"size"`
 }
 
-// listParams reads the query of GET mail (SPEC.md §9.5.8).
-func listParams(
-	query map[string]string, cursorKey []byte,
-) (folder string, after uint64, hasAfter bool, limit, wait int, err error) {
-	folder = query["folder"]
-	if folder != store.FolderInbox && folder != store.FolderSent {
-		return "", 0, false, 0, 0, badRequest("folder is inbox or sent.")
+// listQuery is the query of GET mail, with the cursor not yet read.
+type listQuery struct {
+	folder      string
+	after       string
+	hasAfter    bool
+	limit, wait int
+}
+
+// listParams checks the form of the query of GET mail (SPEC.md §9.5.8). It
+// needs nothing but the request, so it runs before the request
+// authentication (SPEC.md §9.1).
+func listParams(query map[string]string) (*listQuery, error) {
+	l := &listQuery{folder: query["folder"], limit: 100}
+	if l.folder != store.FolderInbox && l.folder != store.FolderSent {
+		return nil, badRequest("folder is inbox or sent.")
 	}
-	limit = 100
 	if v, found := query["limit"]; found {
 		n, valid := parseDecimal(v)
 		if !valid || n < 1 || n > 500 {
-			return "", 0, false, 0, 0, badRequest("limit is 1 to 500.")
+			return nil, badRequest("limit is 1 to 500.")
 		}
-		limit = int(n)
+		l.limit = int(n)
 	}
 	if v, found := query["wait"]; found {
 		n, valid := parseDecimal(v)
 		if !valid || n > 30 {
-			return "", 0, false, 0, 0, badRequest("wait is 0 to 30.")
+			return nil, badRequest("wait is 0 to 30.")
 		}
-		wait = int(n)
+		l.wait = int(n)
 	}
-	if v, found := query["after"]; found {
-		if after, hasAfter = parseCursor(v, cursorKey); !hasAfter {
-			return "", 0, false, 0, 0,
-				badRequest("after is not a cursor of this instance.")
+	l.after, l.hasAfter = query["after"]
+	if l.hasAfter && !cursorForm(l.after) {
+		return nil, badRequest("after is not a cursor.")
+	}
+	return l, nil
+}
+
+// cursorForm reports whether c has the form of a cursor: 1 to 128 characters
+// from A-Z a-z 0-9 . _ ~ - (SPEC.md §9.5.8).
+func cursorForm(c string) bool {
+	if c == "" || len(c) > 128 {
+		return false
+	}
+	for i := 0; i < len(c); i++ {
+		switch ch := c[i]; {
+		case ch >= 'A' && ch <= 'Z', ch >= 'a' && ch <= 'z', ch >= '0' && ch <= '9':
+		case ch == '.', ch == '_', ch == '~', ch == '-':
+		default:
+			return false
 		}
 	}
-	return folder, after, hasAfter, limit, wait, nil
+	return true
 }
 
 // makeCursor encodes a position as the store's random value and the position
@@ -149,30 +171,37 @@ func parseCursor(c string, key []byte) (uint64, bool) {
 // list is GET mail. With wait, it holds the request open until a new entry
 // arrives in the account's mailbox or wait seconds pass (SPEC.md §9.5.8).
 func (s *Server) list(q *request) (*reply, error) {
+	l, err := listParams(q.query)
+	if err != nil {
+		return nil, err
+	}
 	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
 	if err != nil {
 		return nil, err
 	}
-	folder, after, hasAfter, limit, wait, err := listParams(q.query, s.st.CursorKey())
-	if err != nil {
-		return nil, err
+	var after uint64
+	if l.hasAfter {
+		var issued bool
+		if after, issued = parseCursor(l.after, s.st.CursorKey()); !issued {
+			return nil, badRequest("after is not a cursor of this instance.")
+		}
 	}
 	addr := p.addr.String()
 	read := func() (*reply, error) {
-		entries, cursor, err := s.st.List(addr, folder, after, hasAfter, limit)
+		entries, cursor, err := s.st.List(addr, l.folder, after, l.hasAfter, l.limit)
 		if err != nil {
 			return nil, storeError(err)
 		}
 		return ok(s.makeList(entries, cursor))
 	}
-	if wait == 0 {
+	if l.wait == 0 {
 		return read()
 	}
-	deadline := time.NewTimer(time.Duration(wait) * time.Second)
+	deadline := time.NewTimer(time.Duration(l.wait) * time.Second)
 	defer deadline.Stop()
 	for {
-		changed, stop := s.waiters.wait(addr, folder)
-		entries, cursor, err := s.st.List(addr, folder, after, hasAfter, limit)
+		changed, stop := s.waiters.wait(addr, l.folder)
+		entries, cursor, err := s.st.List(addr, l.folder, after, l.hasAfter, l.limit)
 		if err != nil || len(entries) > 0 {
 			stop()
 			if err != nil {
@@ -218,13 +247,13 @@ type fetchAnswer struct {
 
 // fetch is GET mail/<mail_id> (SPEC.md §9.5.9).
 func (s *Server) fetch(q *request) (*reply, error) {
-	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
-	if err != nil {
-		return nil, err
-	}
 	id, err := shyake.ParseMailID(q.segs[1])
 	if err != nil {
 		return nil, badRequest("The Mail ID is not 64 lowercase hex digits.")
+	}
+	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
+	if err != nil {
+		return nil, err
 	}
 	raw, folders, receivedAt, err := s.st.Get(p.addr.String(), id[:])
 	if err != nil {
@@ -329,11 +358,11 @@ func (s *Server) block(q *request) (*reply, error)   { return s.changeBlock(q, s
 func (s *Server) unblock(q *request) (*reply, error) { return s.changeBlock(q, s.st.Unblock) }
 
 func (s *Server) changeBlock(q *request, change func(addr, target string) error) (*reply, error) {
-	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
+	target, err := blockTarget(q.segs[1])
 	if err != nil {
 		return nil, err
 	}
-	target, err := blockTarget(q.segs[1])
+	p, err := s.authenticate(q, shyake.KeyIdentity, nil)
 	if err != nil {
 		return nil, err
 	}
