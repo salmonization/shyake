@@ -71,11 +71,25 @@ Then, in this order:
 1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
-3. **Mailing lists.** A program that runs a list's account, for announcement lists and discussion
-   lists (D45). By default it forwards a post under the list's own signature and deletes the
-   original, so a leak proves only what the list sent. An author MAY ask it to forward the original
-   envelope with its content key, so that members can verify the author. An author who posts from a
-   second account gives that account its own recovery phrase (SPEC.md §18).
+3. **Mailing lists.** A list is an account that a program runs, for announcement lists and
+   discussion lists (D45).
+   - The program is a separate Go program on lib/go, and the list's owner runs it, not the
+     instance. It holds the list's secret keys and reads its posts, which an instance never does.
+     It cannot run as a Worker, because it makes a proof of work for every member. Its account
+     starts from a recovery public key (D25), so the phrase never reaches its machine.
+   - A post to the list address goes to every member, and so does a reply to the list address. A
+     reply to the author goes to the author only. The program keeps each post's `message_id` and
+     `in_reply_to`, so threads match for every member. Members join and leave by mail to the list.
+   - By default it forwards a post under the list's own signature and deletes the original, so a
+     leak proves only what the list sent. An author MAY ask it to forward the original envelope
+     with its content key, so that members can verify the author.
+   - The protocol still needs two things: a field that names the author of a forwarded post, and
+     the form of a forwarded original.
+   - An author who posts from a second account gives that account its own recovery phrase
+     (SPEC.md §18). The list's owner can link the list's identity to an OpenPGP key (§8.7), so
+     that members know who runs it.
+   - Later, a kit for programs that run accounts: the loop that receives, verifies, opens, and
+     answers mail. It does network I/O, so it is a module of its own, not part of lib/go.
 
 Before v1.0.0-alpha.1:
 
