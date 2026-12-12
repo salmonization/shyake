@@ -22,6 +22,15 @@ None yet.
 
 ## Resolved
 
+### Two parts with the same index
+
+- Section: SPEC.md §6.6, Files in several mails
+- Found by: lib/go, F18
+- Resolution: (b). Repeats with the same `data` are one part, and repeats with different `data`
+  disagree, so the client does not offer the file. A client that sends a part again, after a
+  request that timed out, must not make the file unusable. The checks of `file_size` and
+  `file_hash` still apply, so the client never offers a file the sender did not send.
+
 ### The checks of the target and request authentication
 
 - Section: SPEC.md §9.1, §9.3, §9.5.8 to §9.5.10

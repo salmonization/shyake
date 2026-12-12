@@ -78,6 +78,9 @@ const (
 	ReasonLength            = "length"
 	ReasonDescriptorValue   = "descriptor_value"
 	ReasonAddressMismatch   = "address_mismatch"
+	ReasonAttachmentName    = "attachment_name"
+	ReasonMediaType         = "media_type"
+	ReasonAttachmentPart    = "attachment_part"
 )
 
 // MalformedError is a strict decoding failure. Reason is one of the Reason

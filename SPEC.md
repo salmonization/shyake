@@ -35,8 +35,8 @@ decides whether a mail is authentic.
 
 The system solves five problems:
 
-- It keeps the subject, the body, and the reply relation of every mail secret from every instance,
-  including the instances of the sender and the recipient.
+- It keeps the subject, the body, the recipient lists, and the reply relation of every mail secret
+  from every instance, including the instances of the sender and the recipient.
 - It lets the recipient verify who sent a mail and that nobody changed it, without trusting any
   instance.
 - It is post-quantum throughout. Key encapsulation and signatures both use post-quantum algorithms,
@@ -61,7 +61,8 @@ Important boundary:
 
 ### 2.1 Goals
 
-- Encrypt the subject, the body, and the reply reference of every mail end to end.
+- Encrypt the subject, the body, the recipient lists, and the reply reference of every mail
+  end to end.
 - Let the recipient's client verify the sender's signature on every mail before it shows any
   content.
 - Use post-quantum algorithms at the CNSA 2.0 level (ML-KEM-1024, ML-DSA-87) for all key
@@ -168,7 +169,7 @@ An instance can:
 
 An instance cannot, against a conforming client:
 
-- Read the subject, the body, or the reply reference of a mail.
+- Read the subject, the body, the recipient lists, or the reply reference of a mail.
 - Forge a mail from any user, or change a mail without detection.
 - Substitute the identity of a pinned contact without the client raising an alert.
 - Make a client encrypt to an encryption key that the recipient's identity key has not endorsed.
@@ -208,13 +209,17 @@ Each instance that stores or relays a mail sees:
 
 An instance does not see:
 
-- The subject, the body, the content type, or the reply reference. The instance cannot tell
-  whether a mail is a reply or which mail it answers.
+- The subject, the body, the content type, the recipient lists, or the reply reference. The
+  instance cannot tell whether a mail is a reply or which mail it answers.
 
 On a public instance the operator sees this metadata for every account on that instance. When
 sender and recipient share an instance, one operator sees both sides of the conversation. Even
 across instances, the timing of a send and a delivery can link sender and recipient on a small
 instance.
+
+A message to several recipients is one envelope for each of them (Section 6.6). The sender's
+instance receives them at about the same time and can guess that they belong together. It cannot
+tell which recipients the sender named in `to` or `cc` and which got a blind copy.
 
 ### 3.5 External Dependencies
 
@@ -363,11 +368,17 @@ Fields:
 
 - `content_type` (string)
   - REQUIRED. `text/plain` or `application/json` in this version.
+- `message_id` (bytes)
+  - REQUIRED. 16 random bytes that name the message. A message to several recipients is one
+    envelope for each, and all of them carry the same `message_id` (Section 6.6).
+- `to`, `cc` (lists of Address)
+  - The recipients that the sender names. MAY be empty. A recipient in neither list got a blind
+    copy.
 - `subject` (string, UTF-8)
   - At most 256 bytes. MAY be empty.
   - MUST NOT contain control characters (U+0000 to U+001F, and U+007F).
-- `in_reply_to` (Mail ID or none)
-  - The mail this mail answers. None for a mail that starts a thread.
+- `in_reply_to` (Message ID or none)
+  - The `message_id` of the message this one answers. None for a message that starts a thread.
 - `body` (string, UTF-8)
   - MAY be empty.
 - `attachments` (list)
@@ -385,6 +396,8 @@ The identifier of a mail.
 
 - The lowercase hex encoding of SHA-256 over the complete encoded envelope, signature included.
 - The same on every instance and every client that holds the mail.
+- A Mail ID names one envelope. A message to several recipients has one Mail ID for each envelope,
+  and one `message_id` (Section 4.1.6).
 - A client MUST accept the full Mail ID. It MAY also accept a prefix, resolved against the mail the
   client knows, and MUST reject a prefix that matches more than one known mail. How a client helps
   the user enter an ID (for example, completion) is implementation-defined.
@@ -524,6 +537,7 @@ derived.
 | `shyake/v1/replace` | ML-DSA context of an Identity Replacement Statement (Section 6.8) |
 | `shyake/v1/request` | ML-DSA context of a signed HTTP request (Section 9) |
 | `shyake/v1/notify` | ML-DSA context of a login to the notification channel (Section 9.6) |
+| `shyake/v1/link` | ML-DSA context of a link to an OpenPGP key (Section 8.7) |
 | `shyake/v1/key-slot` | HKDF `info` prefix for a key slot wrapping key (Section 5.4) |
 | `shyake/v1/fingerprint` | Hash prefix of an identity fingerprint (Section 5.7) |
 | `shyake/v1/pow` | Hash prefix of a proof of work (Section 13.1) |
@@ -744,8 +758,11 @@ The plaintext that `sealed_content` encrypts:
 |---|---|---|
 | `version` | `u8` | `1` |
 | `content_type` | `ascii8` | `text/plain` or `application/json` |
+| `message_id` | `bytes[16]` | Random, the same in every envelope of one message |
+| `to` | `list16<address>` | |
+| `cc` | `list16<address>` | |
 | `subject` | `text16` | At most 256 bytes, no control characters |
-| `in_reply_to` | `optional<bytes[32]>` | Mail ID of the answered mail |
+| `in_reply_to` | `optional<bytes[16]>` | `message_id` of the answered message |
 | `body` | `text32` | |
 | `attachments` | `list16<attachment>` | At most 64 |
 | `padding` | remaining bytes | All zero |
@@ -773,6 +790,25 @@ Subject:
 
 - A decoder MUST reject a `subject` that contains a control character (Section 4.1.6).
 
+Recipients:
+
+- A decoder MUST reject `to` and `cc` that hold more than 64 addresses together, and an address
+  that appears twice in them, in one list or across both.
+- A message to several recipients is one envelope for each recipient, named or blind. Each envelope
+  is sealed on its own, and all of them hold the same content, `message_id` included.
+- A sender's client MUST NOT name a blind copy recipient in `to` or `cc`.
+- `to` and `cc` are what the sender claims. A recipient's client MUST NOT present them as proof that
+  anyone else got the message.
+- To answer every recipient, a client puts the sender and the addresses of `to` in its `to`, and
+  the addresses of `cc` in its `cc`. It leaves out its own address.
+- The sender chooses `message_id`, and it proves nothing. A client uses it only to show the
+  envelopes of one message as one, for example in `sent`, and to find the message that an
+  `in_reply_to` names.
+
+Design note: the recipient lists are sealed, so no instance learns them. `in_reply_to` names a
+`message_id` rather than a Mail ID because each recipient of a message holds a different envelope.
+A Mail ID would lead to the answered message for one of them only.
+
 Attachments:
 
 - A decoder MUST reject more than 64 attachments, a `name` that is empty, longer than 255 bytes,
@@ -798,6 +834,8 @@ Files in several mails:
 - A recipient's client joins the parts of one sender and one `file_id` once it holds all of them.
   It MUST check that the joined file has `file_size` bytes and the SHA-256 `file_hash`, and MUST
   NOT offer a file that fails, or parts that disagree on these fields.
+- Two parts with the same `index` and the same `data` are one part, as when a sender's client
+  sends a part again. Two parts with the same `index` and different `data` disagree.
 - A mail that carries a part MAY carry a body and other attachments too.
 
 Content type:
@@ -1183,6 +1221,76 @@ Example: `shyake:salmon@eee.coffee?fp=9c1e…`
 - A client SHOULD also show the randomart of a fingerprint (Appendix A). It MUST NOT make randomart
   the only way to verify.
 
+### 8.7 Links to OpenPGP Keys
+
+A user who already has an OpenPGP key (RFC 9580) can link it to the identity. Anyone who trusts that
+OpenPGP key can then verify the identity without comparing fingerprints. A link holds two
+signatures over one text, one by the OpenPGP key and one by the identity key. Both sides agree to
+the link, so nobody can claim another user's account or another user's OpenPGP key.
+
+The link text is ASCII, exactly these four lines, each ending with LF (0x0A):
+
+```text
+Shyake identity link
+address: <address>
+fingerprint: <lowercase hex of all 32 bytes of fp>
+openpgp: <uppercase hex of the fingerprint of the OpenPGP primary key>
+```
+
+- `openpgp` has 40 hex digits for a version 4 key, and 64 for a version 6 key.
+- The first line keeps a signature made for any other purpose from passing as a link.
+
+A link, as `GET accounts` carries it (Section 9.5.2):
+
+```json
+{"text": "<link text>", "identity_key": "<b64>", "recovery_key": "<b64>",
+ "signature": "<b64>", "openpgp_signature": "<b64>"}
+```
+
+- `identity_key` and `recovery_key` are the identity whose fingerprint the text names.
+- `signature` is made by `identity_key` over the bytes of `text`, with the context
+  `shyake/v1/link`.
+- `openpgp_signature` is a detached OpenPGP signature over the bytes of `text`, as OpenPGP packets
+  without ASCII armor, of 1 to 8192 bytes. The primary key that `openpgp` names makes it, or one of
+  that key's signing subkeys.
+
+A client checks each link of a fetched identity in this order:
+
+1. `text` has exactly the form above, and its `address` is the account's address.
+2. The fingerprint of `identity_key` and `recovery_key` is the text's `fingerprint`.
+3. `signature` verifies.
+4. The text's `fingerprint` is the fetched identity's, or the account's statements lead from it to
+   the fetched identity by rules 1 to 5 of Section 8.4, with the link's identity as the pinned one
+   and no `replaced_keys`.
+5. The OpenPGP signature verifies, with an OpenPGP implementation and keyring of the user's
+   choice, as a good signature by the key that `openpgp` names. That key is neither revoked nor
+   expired.
+
+Rules:
+
+- A client ignores a link that fails one of checks 1 to 4.
+- A link that passes checks 1 to 4 is the account's own claim. When the client cannot run check 5,
+  for example because it has no OpenPGP implementation or the key is not in the keyring, it MAY
+  show the claim, marked as not verified, with the text and the OpenPGP signature for the user to
+  check by hand.
+- When a link passes every check, and the user's keyring gives the OpenPGP key full or ultimate
+  validity, the client MAY set the contact to `verified`. It MUST tell the user which OpenPGP key
+  verified it.
+- A link does not prove an identity change that Section 8.4 cannot prove. The client MAY show a
+  link that passes every check for the new identity, to help the user decide. The decision stays
+  with the user.
+- Libraries do not verify OpenPGP signatures. A client runs check 5 with an OpenPGP implementation
+  it trusts, for example GnuPG with the user's keyring.
+- A client publishes links with `PUT accounts/<address>/links` (Section 9.5.12).
+
+Design note: links reuse the trust that people have already placed in OpenPGP keys, for example a
+key ID on a developer's profile. A link is only as strong as its OpenPGP key, and most OpenPGP keys
+use classical algorithms. Whoever can forge that key's signatures can make a substituted identity
+look verified. Mail encrypted before stays as safe as it was. A link to an older identity stays
+valid through every replacement that the recovery key proves. The OpenPGP key signs again only
+when the user wants the text to show the current fingerprint, or after an identity change that no
+statement proves.
+
 ## 9. Instance HTTP API
 
 ### 9.1 Transport
@@ -1411,7 +1519,8 @@ Answers the identity of the address:
 
 ```json
 {"address": "salmon@eee.coffee", "identity_key": "<b64>", "recovery_key": "<b64>",
- "endorsement": "<b64>", "replacements": ["<b64>", "..."], "instance": {"...": "..."}}
+ "endorsement": "<b64>", "replacements": ["<b64>", "..."], "links": [{"...": "..."}],
+ "instance": {"...": "..."}}
 ```
 
 - `replacements` lists the account's Identity Replacement Statements, oldest first. It is empty for
@@ -1419,6 +1528,9 @@ Answers the identity of the address:
 - `instance` is the Instance Descriptor of the address's instance, so that a sender learns the
   recipient's `max_envelope_size` and `pow_bits` with the same request.
 - `replacements` has at most 64 entries (Section 8.4).
+- `links` lists the account's links to OpenPGP keys (Section 8.7), at most 4. It is empty for an
+  account without links. A client ignores a link that fails its checks, and keeps the rest of the
+  answer.
 - Every member is REQUIRED. A client MUST reject an answer whose `address` is not the address it
   asked for, or whose `instance.host` is not the host of that address.
 - When the address belongs to another host, the request MUST be signed by a local account's
@@ -1571,6 +1683,28 @@ Both members are REQUIRED, and a missing or undecodable one is `400 bad_request`
 {"statement": "<b64>"}
 ```
 
+#### 9.5.12 `PUT accounts/<address>/links`
+
+Replaces the account's links to OpenPGP keys (Section 8.7).
+
+```json
+{"links": [{"text": "<link text>", "identity_key": "<b64>", "recovery_key": "<b64>",
+ "signature": "<b64>", "openpgp_signature": "<b64>"}]}
+```
+
+- `links` has at most 4 entries. An empty list removes every link.
+- After the checks of Section 9.3, the instance MUST check every link, and answers
+  `400 malformed_object` when one fails:
+  1. Checks 1 to 3 of Section 8.7.
+  2. The text's `fingerprint` is the account's current fingerprint, or the `old_fingerprint` of one
+     of the account's statements.
+  3. `openpgp_signature` has 1 to 8192 bytes.
+- The instance does not verify OpenPGP signatures.
+- The instance keeps the links through identity replacements. It deletes them when it destroys the
+  account.
+- Answers `200` with `{}`.
+- Errors: `malformed_object`, `auth_failed`.
+
 ### 9.6 Notification Channel
 
 An instance MAY serve a WebSocket (RFC 6455) that tells a client when a folder of its account gets
@@ -1581,11 +1715,14 @@ the waiting of Section 9.5.8. An instance that serves it sets `notify` to `true`
 Opening:
 
 - The client opens `wss://<host>/_shyake/v1/notify` with no query and no signature headers.
-- An instance that does not serve the channel answers `400 bad_request` (Section 9.1). One that
-  refuses to open it answers with the errors of Section 9.2, for example `429 rate_limited`.
+- An instance answers `400 bad_request` (Section 9.1) when it does not serve the channel, and
+  when the request is not a WebSocket upgrade. One that refuses to open the channel answers with
+  the errors of Section 9.2, for example `429 rate_limited`.
+- An instance MUST NOT refuse a channel for its `Origin` header. The login authenticates the
+  channel, not a cookie, so a page of another origin that opens one gains nothing.
 
 Messages are WebSocket text messages. Each holds one JSON object that follows Section 9.1, except
-`ping` and `pong` below.
+`ping` and `pong` below. A message from the client is at most 8192 bytes.
 
 Login:
 
@@ -1632,9 +1769,17 @@ The instance closes the channel with one of these codes:
 
 Rules:
 
+- The client sends one login. The instance closes the channel with `4000` on any other message
+  from the client except `ping`, on a binary message, on a message longer than 8192 bytes, and on
+  a login that is not a JSON object with the string members `address` and `signature`.
+- A login fails, with `4001`, when its address is not the canonical address of an account of the
+  instance, when the account is destroyed, and when the signature does not decode or does not
+  verify. A login that arrives more than 10 seconds after the channel opened also fails, even if
+  the instance has not closed the channel yet.
 - An instance MUST close every channel of an account with `4002` when it replaces the account's
   identity or destroys the account.
-- An instance MAY limit the channels of one account. It SHOULD allow at least 8, and closes a
+- An instance MAY limit the channels of one account. It SHOULD allow at least 8. The limit counts
+  the channels that have logged in. The instance checks it once a login verifies, and closes a
   channel over the limit with `4003`.
 - Opening a channel counts against the limits of Section 13.4. An instance logs it as
   `GET notify`.
@@ -2102,6 +2247,7 @@ A conforming client MUST be able to:
 - Register it, with an invite code when the instance needs one (Section 9.5.3).
 - Add a contact and verify it by comparing the fingerprint (Section 8.1, Section 8.6).
 - Send a mail, a reply, and a mail to itself (Section 6.5).
+- Send a mail to several recipients, blind copies included (Section 6.6).
 - List and read the inbox and the sent mail (Section 9.5.8).
 - Burn a mail (Section 11).
 - Block and unblock an address or a host (Section 9.5.10).
@@ -2122,7 +2268,10 @@ A client SHOULD:
   otherwise with `wait`, instead of polling often (Section 9.5.8).
 - Send and save attachments, and join files that arrive in parts (Section 6.6).
 - Read the Instance Descriptor before registering (Section 12.1).
-- Show threads, by following `in_reply_to`.
+- Show threads, by following `in_reply_to` (Section 6.6).
+- Show `to` and `cc`, and offer to answer every recipient (Section 6.6).
+- Check the links to OpenPGP keys of a contact, and let the user publish links of its own
+  (Section 8.7).
 - Encrypt secret keys at rest and clear them from memory after use (Section 7.8).
 - Offer every function without interaction, for automated use. For example: options instead of
   prompts, machine-readable output, and a passphrase from a file or a key store instead of a
@@ -2215,6 +2364,17 @@ Kind `1`, an account:
 | `endorsement` | `bytes[6216]` | The published Key Endorsement |
 | `statements` | `list16<var32>` | Identity Replacement Statements, oldest first |
 | `replaced_keys` | `list16<bytes[2592]>` | The identity keys the account replaced, oldest first |
+| `links` | `list16<link>` | Links to OpenPGP keys (Section 8.7) |
+
+A `link`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `text` | `var16` | The link text |
+| `identity_key` | `bytes[2592]` | |
+| `recovery_key` | `bytes[2592]` | |
+| `signature` | `bytes[4627]` | |
+| `openpgp_signature` | `var16` | |
 
 Kind `2`, a destroyed address:
 
@@ -2279,7 +2439,7 @@ An importer MUST check all of these, and MUST reject the whole export if any fai
    the checks of Section 14.3 step 4 with the account's address, `identity_key`, and
    `recovery_key`. `replaced_keys` has one key per statement, and each key after the first is the
    `new_identity_key` of the statement before it. No identity key appears twice among
-   `replaced_keys` and `identity_key`.
+   `replaced_keys` and `identity_key`. Its links, at most 4, pass the checks of Section 9.5.12.
 4. No two envelopes have the same Mail ID, and at least one entry names each envelope.
 5. Each entry names an account of the export and an envelope that came before it. In `inbox` the
    account is the envelope's recipient, and in `sent` it is the sender. No entry appears twice.
@@ -2358,6 +2518,12 @@ result for mail on an instance after retirement, unless the client stored the ma
   need deniability should not use this system for that purpose.
 - **First contact.** A contact in state `tofu` can have been substituted by the instance that
   answered the first lookup. Only verification (Section 8.6) rules this out.
+- **OpenPGP links.** A link marks a contact verified on the strength of an OpenPGP key, which is
+  usually classical (Section 8.7). Whoever can forge that key's signatures, for example with a
+  quantum computer, can make a substituted identity look verified. This is the only place where a
+  classical algorithm decides anything, and only when the user relies on the link.
+- **Recipient lists.** `to` and `cc` are the sender's claim. A blind copy recipient who answers
+  every recipient shows that it got the message.
 - **Metadata.** Instances see who mails whom and when (Section 3.4). Self-hosting limits this to
   the instances of the other parties.
 - **Stolen identity key.** Until the user notices, an attacker can sign mail and endorse its own
@@ -2411,7 +2577,8 @@ library, client, and instance MUST pass the profiles that apply to it.
 - Encode and decode every object of Section 6 and Section 14 against fixed vectors, byte for byte.
 - Reject every invalid vector: trailing bytes, short lengths, unknown magic or version, bad
   `optional` tags, non-canonical addresses, invalid UTF-8, NUL bytes, wrong padding, wrong content
-  type, and attachments with a bad name, media type, or part.
+  type, recipient lists that are too long or repeat an address, and attachments with a bad name,
+  media type, or part.
 - Key slots and content encryption with fixed randomness. Vectors fix the ML-KEM encapsulation
   randomness (FIPS 203 `Encaps_internal`) and use deterministic ML-DSA signing, so results are
   reproducible.
@@ -2421,6 +2588,7 @@ library, client, and instance MUST pass the profiles that apply to it.
 - Randomart cells.
 - Request signing bytes (Section 9.3), notification logins (Section 9.6), and proofs of work
   (Section 13.1).
+- Link texts to OpenPGP keys and their identity key signatures (Section 8.7).
 
 Implementations need test-only access to deterministic key generation, encapsulation, and signing
 for these vectors. Production code MUST NOT use it.

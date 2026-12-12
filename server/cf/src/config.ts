@@ -22,6 +22,8 @@ export interface Config {
   devAllowHosts: Set<string>;
   rateLimit: number;
   accountRateLimit: number;
+  notify: boolean;
+  notifyChannels: number;
   adminSecret: string;
 }
 
@@ -141,6 +143,8 @@ export function loadConfig(env: ConfigEnv): Config {
     devAllowHosts: list(env, 'SHYAKE_DEV_ALLOW_HOSTS', isHost),
     rateLimit: int(env, 'SHYAKE_RATE_LIMIT', 600, 0, 1e9),
     accountRateLimit: int(env, 'SHYAKE_ACCOUNT_RATE_LIMIT', 300, 0, 1e9),
+    notify: oneOf(env, 'SHYAKE_NOTIFY', 'on', ['on', 'off']) === 'on',
+    notifyChannels: int(env, 'SHYAKE_NOTIFY_CHANNELS', 8, 1, 1e6),
     adminSecret: text(env, 'SHYAKE_ADMIN_SECRET', ''),
   };
   cache.set(env, cfg);
@@ -148,15 +152,17 @@ export function loadConfig(env: ConfigEnv): Config {
 }
 
 export function descriptor(cfg: Config): Descriptor {
-  return {
+  const d: Descriptor = {
     protocol: 1,
     host: cfg.host,
     registration: cfg.registration,
     federation: cfg.federation,
     max_envelope_size: cfg.maxEnvelopeSize,
     pow_bits: cfg.powBits,
-    implementation: IMPLEMENTATION,
   };
+  if (cfg.notify) d.notify = true;
+  d.implementation = IMPLEMENTATION;
+  return d;
 }
 
 /** Whether the federation policy allows host (SPEC.md §12.3). */

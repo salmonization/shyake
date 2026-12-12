@@ -221,6 +221,7 @@ so that they are not proposed again without a new reason.
   type is a decoding failure.
 - **Why:** agents exchange structured data. A closed list keeps decoders strict.
 - **Gives up:** attachments and other media in version 1.
+- **Superseded in part:** D43 adds attachments. The two body types stay.
 
 ### D25. Agents are first-class users
 
@@ -501,3 +502,62 @@ so that they are not proposed again without a new reason.
 - **Gives up:** large mails cost less work per byte than small ones.
 - **Rejected alternatives:** a proof of work that grows with the envelope size (above). A higher
   limit now (needs a binary body, and measurements on the platforms first).
+
+### D45. A message names its recipients and has its own ID
+
+- **Decision:** the sealed content holds `to` and `cc`, at most 64 addresses together, and a
+  random `message_id` of 16 bytes (SPEC.md §6.6). A message to several recipients is one envelope
+  for each, with the same content. A blind copy recipient is in neither list. `in_reply_to` names a
+  `message_id`, not a Mail ID.
+- **Why:** before this, a mail to three people was three mails that knew nothing of each other.
+  Nobody could see who else got it or answer everyone. Inside the sealed content, the lists are as
+  secret as the subject. Each recipient holds a different envelope with its own Mail ID, so a reply
+  that names a Mail ID threads for one recipient only. A `message_id` is the same for all of them,
+  and lets a client show the envelopes of one message in `sent` as one.
+- **Gives up:** one proof of work and one envelope for each recipient. The sender's instance sees
+  the envelopes leave together and can guess the group. `to` and `cc` are the sender's claim, and
+  a `message_id` is the sender's choice, so neither proves anything.
+- **Rejected alternatives:** one envelope with a key slot for each recipient (an instance would see
+  every recipient of the message, and the envelope layout and its relay would change). Recipient
+  lists in the envelope header (the same exposure). Threads by Mail ID (above). Mailing lists in
+  the protocol: a list is a program that runs an account, and needs only these lists and a way to
+  forward the original envelope. It comes after client/posix.
+
+### D46. An identity can be linked to an OpenPGP key
+
+- **Decision:** a link is a short text that names an address, its Shyake fingerprint, and an
+  OpenPGP primary key fingerprint, signed by both keys (SPEC.md §8.7). The account publishes up to
+  4 links with its identity. A client checks the Shyake side itself, and the OpenPGP side with an
+  OpenPGP implementation the user trusts, such as GnuPG. A link that passes, from a key the user's
+  keyring trusts fully, MAY mark the contact verified.
+- **Why:** many people already publish an OpenPGP key ID on their profiles and keep its primary
+  key offline. A link lets everyone who trusts that key verify a Shyake identity without comparing
+  fingerprints. Two signatures stop anyone from claiming another user's account or another user's
+  OpenPGP key, as OpenPGP's own back signatures do for subkeys. A link to an older identity stays
+  valid through replacements that the recovery key proves, so the OpenPGP key rarely signs again.
+- **Gives up:** the OpenPGP side is usually classical. A link can mark a contact verified on the
+  strength of an RSA or elliptic curve key, the only place a classical algorithm decides anything.
+  It decides nothing unless the user relies on the link. One more signed object, one more endpoint,
+  and a field in the instance data export.
+- **Rejected alternatives:** OpenPGP as the encryption of Shyake, or as one choice among several
+  (optional or mixed encryption is what kept encrypted email rare, and an instance would then hold
+  plaintext). OpenPGP code in the libraries (a large format, and the user's own GnuPG already knows
+  which keys the user trusts). A link signed by the OpenPGP key only (anyone could claim any
+  account). A Shyake fingerprint inside the OpenPGP key as a notation (every change needs the
+  offline primary key, and clients would have to parse OpenPGP keys).
+
+### D47. An instance publishes no list of its accounts
+
+- **Decision:** no endpoint lists the accounts of an instance (SPEC.md §2.2).
+  `GET accounts/<address>` answers for one address that the asker already knows.
+- **Why:** a list would hand every address of an instance to spammers and to anyone who maps who
+  uses it, and nothing in the protocol needs one. A user learns an address from its owner, as with
+  email. Verification needs no directory either: fingerprints and links to OpenPGP keys cover it
+  (§8.6, §8.7).
+- **Gives up:** discovery. Nobody can find a user they do not know. A lookup still tells whether an
+  address exists, so anyone can test guessed addresses, such as common names. The rate limit of
+  §13.4 slows this, and does not stop it.
+- **Rejected alternatives:** a public directory of accounts, or a key transparency log (above, and
+  a non-goal of version 1). The same answer for a missing address as for an existing one (a
+  sender needs the keys of a real address, and registration tells whether an address is taken
+  anyway).

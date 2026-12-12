@@ -17,6 +17,7 @@ export interface Descriptor {
   federation: 'open' | 'allowlist' | 'off';
   max_envelope_size: number;
   pow_bits: number;
+  notify?: boolean;
   implementation?: string;
 }
 
@@ -37,6 +38,7 @@ export function parseDescriptor(m: Members): Descriptor {
   const federation = m.string('federation');
   const maxEnvelopeSize = m.integer('max_envelope_size');
   const powBits = m.integer('pow_bits');
+  const notify = m.boolean('notify', false);
   const implementation = m.string('implementation', false);
   if (!isHost(host)) throw new BodyError('noncanonical_address');
   if (
@@ -58,6 +60,7 @@ export function parseDescriptor(m: Members): Descriptor {
     max_envelope_size: maxEnvelopeSize,
     pow_bits: powBits,
   };
+  if (notify !== undefined) d.notify = notify;
   if (implementation !== undefined) d.implementation = implementation;
   return d;
 }

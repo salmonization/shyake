@@ -353,7 +353,8 @@ describe('json_bodies.json', () => {
       const d = parseDescriptor(new Members(parseJsonObject(bodyOf(v))));
       const want: Record<string, unknown> = {...v.descriptor};
       if (want.implementation === null) delete want.implementation;
-      expect(d).toEqual(want);
+      // SPEC.md §4.1.10: an absent notify means false.
+      expect({notify: false, ...d}).toEqual(want);
     });
   }
   for (const v of jsonBodies.descriptor_invalid) {

@@ -31,6 +31,7 @@ type InstanceDescriptor struct {
 	Federation      string
 	MaxEnvelopeSize uint64
 	PowBits         int
+	Notify          bool
 	Implementation  string
 }
 
@@ -105,6 +106,12 @@ func instanceDescriptor(v jsonValue) (*InstanceDescriptor, error) {
 		return nil, malformed(ReasonDescriptorValue, "pow_bits")
 	}
 	d.PowBits = int(bits)
+	if m, ok := v.member("notify"); ok {
+		if m.kind != jsonBool {
+			return nil, jsonError(ReasonJSONType, "notify")
+		}
+		d.Notify = m.text == "true"
+	}
 	if _, ok := v.member("implementation"); ok {
 		if d.Implementation, err = v.str("implementation"); err != nil {
 			return nil, err
