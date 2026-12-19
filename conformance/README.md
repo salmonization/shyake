@@ -308,7 +308,10 @@ generator:
   The key is version 4 Ed25519, made with `gpg --faked-system-time 20251128T030000
   --quick-gen-key 'salmon (Shyake conformance test key) <salmon@eee.coffee>' ed25519 sign never`
   and no passphrase. The signature is `gpg --faked-system-time 20251128T032000 --digest-algo
-  SHA256 --detach-sign` over the text of `check_valid` `current`. `public_key` and `secret_key` are
+  SHA256 --detach-sign` over the text of `check_valid` `current`. It was made again with the same
+  key, after `gpg --import` of `secret_key`, when the first line of the text became
+  `SHYAKE IDENTITY LINK`. The generator checks that the text it makes is the text GnuPG signed,
+  byte for byte. `public_key` and `secret_key` are
   `gpg --export` and `gpg --export-secret-keys`, as OpenPGP packets without ASCII armor. The secret
   key is a test key: it signs nothing else. The independent implementation verified the signature
   with its own Ed25519 code, from RFC 9580.

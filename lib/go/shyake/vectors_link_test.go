@@ -163,7 +163,11 @@ func (g *gen) genLink() linkFile {
 	}
 	fpHex, pgpHex := EncodeHex(fpA[:]), strings.ToUpper(EncodeHex(openpgpFP))
 	for _, v := range []struct{ name, desc, text string }{
-		{"title_other", "The first line ends with Link.", edit("y link", "y Link")},
+		{"title_other", "The first line ends with LINKS.", edit("Y LINK\n", "Y LINKS\n")},
+		{
+			"title_lowercase", "An earlier draft's first line: Shyake identity link.",
+			edit(linkTitle, "Shyake identity link"),
+		},
 		{"title_missing", "The first line is left out.", strings.Join(lines[1:], "")},
 		{
 			"line_missing", "The openpgp line is left out: three lines.",
@@ -248,8 +252,11 @@ func (g *gen) genLink() linkFile {
 		)
 	}
 	bad := salmon
-	bad.Text = edit("link\n", "Link\n")
-	ci("text", "Another first line (check 1).", bad, fetchedJSON(a, ra), LinkBadText)
+	bad.Text = edit(linkTitle, "Shyake identity link")
+	ci(
+		"text", "The first line of an earlier draft (check 1).", bad, fetchedJSON(a, ra),
+		LinkBadText,
+	)
 	other := g.link(
 		linkTextOf(addrFlat, fpA, openpgpFP), a, ra, a, labelLink, pgpSig,
 	)
@@ -332,7 +339,7 @@ func (g *gen) genLink() linkFile {
 		withPGP(salmon, make([]byte, MaxOpenPGPSignatureLen+1)), fetchedJSON(a, ra),
 		LinkOpenPGPSigLength,
 	)
-	si("text", "The text has another first line.", bad, fetchedJSON(a, ra), LinkBadText)
+	si("text", "The first line of an earlier draft.", bad, fetchedJSON(a, ra), LinkBadText)
 	si("address_other", "Another account's address.", other, fetchedJSON(a, ra), LinkAddress)
 	si(
 		"fingerprint_other", "The keys do not give the text's fingerprint.",

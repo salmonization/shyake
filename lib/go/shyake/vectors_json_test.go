@@ -432,7 +432,7 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	)
 	four := fields
 	broken := salmonLink
-	broken.Text = "Shyake identity link\n"
+	broken.Text = linkTitle + "\n"
 	four.Links = []linkFields{salmonLink, broken, salmonLink, broken}
 	bj := g.linkJSON(broken)
 	iv(
