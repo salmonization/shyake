@@ -1,10 +1,15 @@
 package suite
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -345,6 +350,162 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			if chal1 == chal2 {
 				t.Fatal("two notification channels received the same challenge")
 			}
+		})
+
+		// SPEC.md §9.6: a WebSocket upgrade requires Upgrade: websocket,
+		// Connection: Upgrade (case-insensitive tokens), one Sec-WebSocket-Key
+		// decoding to 16 bytes, and Sec-WebSocket-Version: 13. Any other
+		// request answers 400 bad_request, with Sec-WebSocket-Version: 13 when
+		// another version was sent.
+		t.Run("Handshake", func(t *testing.T) {
+			validKey := base64.StdEncoding.EncodeToString(make([]byte, 16))
+			shortKey := base64.StdEncoding.EncodeToString(make([]byte, 15))
+
+			badCases := []struct {
+				name        string
+				headers     []rawHeader
+				wantVersion bool
+			}{
+				{
+					"missing_connection",
+					[]rawHeader{
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"connection_keep_alive",
+					[]rawHeader{
+						{"Connection", "keep-alive"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"upgrade_h2c",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "h2c"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"missing_key",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"short_key_15_bytes",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", shortKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"invalid_base64_key",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", "not!base64!key!!"},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"duplicate_key",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+					false,
+				},
+				{
+					"missing_version",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+					},
+					false,
+				},
+				{
+					"version_8",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "8"},
+					},
+					true,
+				},
+			}
+			for _, tc := range badCases {
+				t.Run(tc.name, func(t *testing.T) {
+					r, conn, _ := sendRawNotifyHandshake(
+						t, c, env.clientIP, tc.headers,
+					)
+					if conn != nil {
+						_ = conn.Close()
+					}
+					r.AssertError(t, http.StatusBadRequest, "bad_request")
+					if tc.wantVersion {
+						got := r.Headers.Get("Sec-WebSocket-Version")
+						if got != "13" {
+							t.Fatalf("version = %q, want 13", got)
+						}
+					}
+				})
+			}
+
+			t.Run("valid_tokens_case_and_list", func(t *testing.T) {
+				hdrs := []rawHeader{
+					{"Connection", "keep-alive, Upgrade"},
+					{"Upgrade", "WebSocket"},
+					{"Sec-WebSocket-Key", validKey},
+					{"Sec-WebSocket-Version", "13"},
+				}
+				r, conn, br := sendRawNotifyHandshake(t, c, env.clientIP, hdrs)
+				if conn != nil {
+					defer func() { _ = conn.Close() }()
+				}
+				r.AssertStatus(t, http.StatusSwitchingProtocols)
+				msg := readRawWSTextFrame(t, br)
+				var out struct {
+					Challenge string `json:"challenge"`
+				}
+				if err := json.Unmarshal(msg, &out); err != nil {
+					t.Fatalf("unmarshal challenge: %v (%s)", err, string(msg))
+				}
+				raw, err := shyake.DecodeBase64(out.Challenge)
+				if err != nil {
+					t.Fatalf("decode challenge: %v (%q)", err, out.Challenge)
+				}
+				if len(raw) != shyake.NotifyChallengeSize {
+					t.Fatalf(
+						"challenge length = %d, want %d",
+						len(raw), shyake.NotifyChallengeSize,
+					)
+				}
+				c.Auditor.RecordBinaryBase64(out.Challenge)
+				// Send a minimal masked RFC 6455 close frame before closing TCP.
+				_, _ = conn.Write([]byte{0x88, 0x80, 0x00, 0x00, 0x00, 0x00})
+			})
 		})
 	})
 
@@ -940,4 +1101,97 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			assertNotifyClosed(t, conn, notifyCloseLoginFailed, 5*time.Second)
 		})
 	})
+}
+
+type rawHeader struct {
+	name  string
+	value string
+}
+
+func sendRawNotifyHandshake(
+	t *testing.T,
+	c *Client,
+	clientIP string,
+	headers []rawHeader,
+) (*Resp, net.Conn, *bufio.Reader) {
+	t.Helper()
+	c.Auditor.RecordTarget("notify")
+
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	if ip := net.ParseIP(clientIP); ip != nil {
+		dialer.LocalAddr = &net.TCPAddr{IP: ip}
+	}
+	conn, err := dialer.Dial("tcp", c.Host)
+	if err != nil {
+		t.Fatalf("dial %s: %v", c.Host, err)
+	}
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		_ = conn.Close()
+		t.Fatalf("SetDeadline: %v", err)
+	}
+
+	var req strings.Builder
+	fmt.Fprintf(&req, "GET /_shyake/v1/notify HTTP/1.1\r\nHost: %s\r\n", c.Host)
+	for _, h := range headers {
+		fmt.Fprintf(&req, "%s: %s\r\n", h.name, h.value)
+	}
+	req.WriteString("\r\n")
+	if _, err := io.WriteString(conn, req.String()); err != nil {
+		_ = conn.Close()
+		t.Fatalf("write handshake request: %v", err)
+	}
+
+	br := bufio.NewReader(conn)
+	httpResp, err := http.ReadResponse(br, &http.Request{Method: http.MethodGet})
+	if err != nil {
+		_ = conn.Close()
+		t.Fatalf("read handshake response: %v", err)
+	}
+	if httpResp.StatusCode == http.StatusSwitchingProtocols {
+		return &Resp{
+			Status:  httpResp.StatusCode,
+			Headers: httpResp.Header,
+		}, conn, br
+	}
+	body, err := io.ReadAll(httpResp.Body)
+	_ = httpResp.Body.Close()
+	_ = conn.Close()
+	if err != nil {
+		t.Fatalf("read handshake body: %v", err)
+	}
+	return &Resp{
+		Status:  httpResp.StatusCode,
+		Headers: httpResp.Header,
+		Body:    body,
+	}, nil, nil
+}
+
+func readRawWSTextFrame(t *testing.T, br *bufio.Reader) []byte {
+	t.Helper()
+	var hdr [2]byte
+	if _, err := io.ReadFull(br, hdr[:]); err != nil {
+		t.Fatalf("read WS frame header: %v", err)
+	}
+	if hdr[0]&0x80 == 0 || hdr[0]&0x0f != 1 {
+		t.Fatalf("WS frame byte0 = 0x%02x, want final text frame (0x81)", hdr[0])
+	}
+	if hdr[1]&0x80 != 0 {
+		t.Fatalf("server WS frame must not be masked (byte1 = 0x%02x)", hdr[1])
+	}
+	n := int(hdr[1] & 0x7f)
+	switch n {
+	case 126:
+		var ext [2]byte
+		if _, err := io.ReadFull(br, ext[:]); err != nil {
+			t.Fatalf("read WS 16-bit length: %v", err)
+		}
+		n = int(binary.BigEndian.Uint16(ext[:]))
+	case 127:
+		t.Fatal("unexpected 64-bit WS frame length for challenge")
+	}
+	payload := make([]byte, n)
+	if _, err := io.ReadFull(br, payload); err != nil {
+		t.Fatalf("read WS frame payload (%d bytes): %v", n, err)
+	}
+	return payload
 }
