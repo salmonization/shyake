@@ -22,6 +22,17 @@ None yet.
 
 ## Resolved
 
+### Which handshake headers reach a Cloudflare Worker
+
+- Section: SPEC.md §9.6, Opening
+- Found by: server/cf, follow-up 4
+- Resolution: (b), as D38 does for rewritten targets (D49). An instance whose platform replaces
+  handshake headers, or answers some handshakes itself, checks the headers as it sees them and
+  documents what the platform does. workerd alone passes the headers as the client sent them.
+  Under `wrangler dev`, the Worker always sees `Connection: Upgrade`, a new key, and version 13.
+  What the edge passes is to be measured on a deployed Worker. §9.6 now asks for `Upgrade` with the
+  single token `websocket`, so `h2c, websocket` is not an upgrade on either server.
+
 ### The version header on other `400` answers of `GET notify`
 
 - Section: SPEC.md §9.6, Opening

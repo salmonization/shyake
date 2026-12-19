@@ -252,6 +252,13 @@ address of this host, an unknown or destroyed account, a signature that does not
 wrong size, or does not verify, or an identity replaced while the signature was checked. The
 `Origin` header is not read.
 
+Handshake: the Worker answers `400 bad_request` unless `Upgrade` is `websocket`, in any case. The
+workerd runtime returns a WebSocket for nothing else, and §9.6 makes `h2c, websocket` no upgrade.
+The Worker does not check `Connection`, `Sec-WebSocket-Key`, or `Sec-WebSocket-Version` yet. §9.6
+lets a platform handle them (D49): under `wrangler dev` the Worker sees headers that miniflare
+made, and Cloudflare's documentation does not say what the edge passes. The runtime handles the
+rest of the handshake, and it can answer a malformed one with `101`, `426`, or a plain text `400`.
+
 ### What the channel costs on the Free plan
 
 From Cloudflare's pricing page: a request opens a WebSocket, incoming messages count as 1 request
