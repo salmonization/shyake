@@ -118,7 +118,8 @@ Before v1.0.0-alpha.1:
   and 4 MiB. The ping interval of §9.6 and any change to the envelope limit (D44) wait for these.
   Also which handshake headers reach a Worker as the client sent them (D49): a Worker that echoes
   its request headers, and raw handshakes without `Connection`, without a key, with a short key,
-  and with version 8. If `Connection` arrives unchanged, server/cf checks it too.
+  and with version 8. Until then server/cf leaves `Connection`, the key, and the version to the
+  platform. If they arrive unchanged, decide whether server/cf checks them.
 - Rewrite `.github/workflows/release.yml` for the new layout.
 - Move `actions/checkout` and `actions/setup-go` to the major versions that leave Node 20.
 - A threat model, and SECURITY.md: how to report a flaw, what is in scope, the known limits, and
