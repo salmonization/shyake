@@ -123,9 +123,10 @@ instance answers the first `bad_request` and the second `malformed_object`.
   caller that only checks the error shows nothing.
 - **JSON.** Bodies are parsed by a small strict parser, not `encoding/json`, which matches member
   names without regard to case and keeps the last of two equal names (SPEC.md §9.1). A body that is
-  not valid UTF-8, or has an unpaired surrogate in any string, is refused as a whole. `ParseJSONObject` exports the same parser, so that a server reads
-  the request bodies of §9.5 by the rules that the library uses for answers. It reads strings,
-  integers, and base64url values, not arrays or nested objects, and has no encoder.
+  not valid UTF-8, or has an unpaired surrogate in any string, is refused as a whole.
+  `ParseJSONObject` exports the same parser, so that a server reads the request bodies of §9.5 by
+  the rules that the library uses for answers. It reads strings, integers, and base64url values,
+  not arrays or nested objects, and has no encoder.
 - **Reserved addresses.** `ReservedAddr` answers for one `netip.Addr` that the caller resolved.
   The library does not resolve hosts or connect. `net/netip` is the one `net` package it may
   import: it only computes. The depguard rule in `.golangci.yml` denies `net` and every other

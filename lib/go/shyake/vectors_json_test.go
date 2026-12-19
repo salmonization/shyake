@@ -2,6 +2,8 @@ package shyake
 
 import (
 	"bytes"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -76,13 +78,30 @@ type jsonBodiesFile struct {
 	DescriptorInvalid []jsonInvalid     `json:"descriptor_invalid"`
 	IdentityValid     []identityValid   `json:"identity_valid"`
 	IdentityInvalid   []jsonInvalid     `json:"identity_invalid"`
+	LinksValid        []linksValid      `json:"links_request_valid"`
+	LinksInvalid      []linksInvalid    `json:"links_request_invalid"`
+}
+
+type linksValid struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	jsonBody
+	Links []linkFields `json:"links"`
+}
+
+type linksInvalid struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	jsonBody
+	Answer string `json:"answer"`
+	Reason string `json:"reason"`
 }
 
 func strp(s string) *string { return &s }
 
 func (g *gen) genJSONBodies() jsonBodiesFile {
 	f := jsonBodiesFile{fileHeader: header(
-		"json_bodies", "SPEC.md §4.1.10, §9.1, §9.5.1, §9.5.2",
+		"json_bodies", "SPEC.md §4.1.10, §9.1, §9.5.1, §9.5.2, §9.5.12",
 		"JSON bodies. The body is body, a string, or body_hex when it is not "+
 			"valid UTF-8. descriptor_valid: the body of GET instance parses to "+
 			"descriptor (implementation null when absent). descriptor_invalid "+
@@ -94,7 +113,10 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 			"member of the wrong type, which includes an integer with a sign, "+
 			"fraction, or exponent or above 2^53 - 1), json_duplicate_name, "+
 			"json_missing_member, descriptor_value (a value outside §4.1.10), "+
-			"address_mismatch, and the decoding reasons of the other files.",
+			"address_mismatch, and the decoding reasons of the other files. "+
+			"links_request_valid: the body of PUT accounts/<address>/links parses "+
+			"to links. links_request_invalid: an instance answers 400 with the "+
+			"error code answer, before it checks the links themselves, for reason.",
 		"Written by hand from SPEC.md §4.1.10, §9.1, and §9.5.2. The expected "+
 			"values are literal in the generator, not parsed by it.",
 	)}
@@ -432,7 +454,7 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	)
 	four := fields
 	broken := salmonLink
-	broken.Text = "Shyake identity link\n"
+	broken.Text = linkTitle + "\n"
 	four.Links = []linkFields{salmonLink, broken, salmonLink, broken}
 	bj := g.linkJSON(broken)
 	iv(
@@ -552,7 +574,88 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		"replacement_bad_magic", "The statement has magic SHYE.",
 		ir(sb, EncodeBase64(set(st, 3, 'E'))), ReasonMagic,
 	)
+	g.linksRequests(&f, salmonLink)
 	return f
+}
+
+// maxLinksBody is the request body limit of PUT accounts/<address>/links
+// (SPEC.md §9.1).
+const maxLinksBody = 131072
+
+// linksRequests adds the bodies of PUT accounts/<address>/links (SPEC.md
+// §9.5.12) to f.
+func (g *gen) linksRequests(f *jsonBodiesFile, l linkFields) {
+	body := func(links ...string) string {
+		return `{"links": [` + strings.Join(links, ", ") + `]}`
+	}
+	lv := func(name, desc, b string, links []linkFields) {
+		f.LinksValid = append(f.LinksValid, linksValid{name, desc, bodyOf(b), links})
+	}
+	lv("empty", "No links: the account's links are removed.", body(), []linkFields{})
+	lj := g.linkJSON(l)
+	lv(
+		"one", "One link: link.json check_valid current, with its GnuPG signature.",
+		body(lj), []linkFields{l},
+	)
+	big := l
+	big.OpenPGPSignature = bytes.Repeat(l.OpenPGPSignature, MaxOpenPGPSignatureLen)
+	big.OpenPGPSignature = big.OpenPGPSignature[:MaxOpenPGPSignatureLen]
+	bj := g.linkJSON(big)
+	most := body(bj, bj, bj, bj)
+	if len(most) > maxLinksBody {
+		panic("links request: the largest body is over the limit")
+	}
+	lv(
+		"largest",
+		"Four links, each with an openpgp_signature of 8192 bytes, the GnuPG "+
+			"signature repeated: the largest valid body, "+strconv.Itoa(len(most))+
+			" bytes, within the 131072 bytes of §9.1. The instance does not verify "+
+			"OpenPGP signatures.",
+		most, []linkFields{big, big, big, big},
+	)
+
+	li := func(name, desc, b, answer, reason string) {
+		f.LinksInvalid = append(
+			f.LinksInvalid, linksInvalid{name, desc, bodyOf(b), answer, reason},
+		)
+	}
+	const bad, mal = "bad_request", "malformed_object"
+	lr := func(old, new string) string {
+		if !strings.Contains(lj, old) {
+			panic("links request: " + old)
+		}
+		return body(strings.Replace(lj, old, new, 1))
+	}
+	key := g.dsaPub(l.IdentityKey)
+	k := EncodeBase64(key[:])
+	li("not_json", "The body ends inside the list.", `{"links": [`, bad, ReasonJSONSyntax)
+	li("missing_links", "links is REQUIRED.", `{}`, bad, ReasonJSONMissing)
+	li("links_null", "links null.", `{"links": null}`, bad, ReasonJSONType)
+	li("link_string", "An entry of links is a string.", `{"links": ["x"]}`, bad, ReasonJSONType)
+	li(
+		"link_text_number", "The text of a link is a number.",
+		lr(`"text": "`+strings.ReplaceAll(l.Text, "\n", `\n`)+`"`, `"text": 1`),
+		bad, ReasonJSONType,
+	)
+	li(
+		"link_identity_key_short", "The identity_key of a link has 30 bytes.",
+		lr(k, k[:40]), bad, ReasonLength,
+	)
+	li(
+		"link_missing_openpgp_signature", "A link without openpgp_signature.",
+		lr(`, "openpgp_signature": "`+EncodeBase64(l.OpenPGPSignature)+`"`, ``),
+		bad, ReasonJSONMissing,
+	)
+	li(
+		"link_signature_padding", "The signature of a link with base64 padding.",
+		lr(EncodeBase64(l.Signature), EncodeBase64(l.Signature)+"="), bad, ReasonTextForm,
+	)
+	li(
+		"links_5",
+		"Five links: at most 4. The instance checks the count with the body, before "+
+			"§9.3, and answers malformed_object.",
+		body(lj, lj, lj, lj, lj), mal, ReasonListLength,
+	)
 }
 
 func descriptorFrom(d *InstanceDescriptor) descriptorFields {
@@ -616,6 +719,30 @@ func checkJSONBodies(t *testing.T, keys *vkeys) {
 			t.Errorf("%s: %v, want %s", v.Name, err, v.Reason)
 		}
 	}
+	for _, v := range f.LinksValid {
+		links, err := ParseLinksRequest(v.bytes())
+		if err != nil || !sameLinks(t, keys, links, v.Links) ||
+			!bytes.Equal(must(LinksRequest(links)), v.bytes()) {
+			t.Errorf("%s: %v", v.Name, err)
+		}
+	}
+	for _, v := range f.LinksInvalid {
+		_, err := ParseLinksRequest(v.bytes())
+		if ReasonOf(err) != v.Reason || answerOf(err) != v.Answer {
+			t.Errorf("%s: %v, want %s %s", v.Name, err, v.Answer, v.Reason)
+		}
+	}
+}
+
+// answerOf is the error code of SPEC.md §9.2 for a body that err refuses.
+func answerOf(err error) string {
+	switch {
+	case errors.Is(err, ErrJSON):
+		return "bad_request"
+	case errors.Is(err, ErrMalformed):
+		return "malformed_object"
+	}
+	return ""
 }
 
 func sameLinks(t *testing.T, keys *vkeys, got []Link, want []linkFields) bool {

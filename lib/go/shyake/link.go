@@ -12,7 +12,7 @@ const (
 	MaxOpenPGPSignatureLen = 8192
 )
 
-const linkTitle = "Shyake identity link"
+const linkTitle = "SHYAKE IDENTITY LINK"
 
 // LinkText is what a link to an OpenPGP key names (SPEC.md §8.7). OpenPGP is
 // the fingerprint of the OpenPGP primary key: 20 bytes for a version 4 key,
