@@ -68,6 +68,21 @@ Then, in this order:
 1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
+   - Two changes to SPEC.md, to decide once it runs:
+     - Mail from senders that the user never added goes in a place of its own. Section 8.1 says a
+       client MAY show these contacts apart. Make it SHOULD. A new account costs one proof of work,
+       under a second at 22 bits. The share per sender (§12.4) limits one address or one host, and
+       new accounts spread over many hosts get a share each.
+     - Introductions. salmon can already mail flat_white the verification URI of latte, and
+       flat_white can paste it. The contact then becomes `verified`, as if flat_white had compared
+       the fingerprint itself. A state `introduced`, with the address of the contact who vouched,
+       keeps the two apart. If that contact's key is stolen, the client knows which contacts it
+       vouched for. The client offers it when a mail from a verified contact holds a verification
+       URI. It reaches one step, never further. It changes §4.1.9, §8.6, and the account export
+       (§14). Instances see nothing new.
+     - Rejected for introductions: a public web of signatures, as OpenPGP has. It publishes who
+       trusts whom, which §4.1.9 keeps even from instances. A keyserver that holds such signatures
+       can be flooded with them, as the SKS keyservers were in 2019.
 3. **Mailing lists.** A list is an account that a program runs, for announcement lists and
    discussion lists (D45).
    - The program is a separate Go program on lib/go, and the list's owner runs it, not the
@@ -105,6 +120,10 @@ Before v1.0.0-alpha.1:
 - Move `actions/checkout` and `actions/setup-go` to the major versions that leave Node 20.
 - A threat model, and SECURITY.md: how to report a flaw, what is in scope, the known limits, and
   the reward.
+- A README for the new layout: what Shyake is, and why it is post-quantum only (D4) and not
+  OpenPGP. It cites and thanks xkcd 3338, *Internet Friends* (https://xkcd.com/3338/). The comic
+  shows the problem that verified identities answer. The README links to it and does not copy the
+  image, which is under CC BY-NC 2.5 while the repository is under the BSD 2-Clause License.
 
 Review, in place of a paid audit:
 
