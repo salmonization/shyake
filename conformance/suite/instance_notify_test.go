@@ -352,19 +352,88 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			}
 		})
 
-		// SPEC.md §9.6: a WebSocket upgrade requires Upgrade: websocket,
-		// Connection: Upgrade (case-insensitive tokens), one Sec-WebSocket-Key
-		// decoding to 16 bytes, and Sec-WebSocket-Version: 13. Any other
-		// request answers 400 bad_request, with Sec-WebSocket-Version: 13 when
-		// another version was sent.
+		// SPEC.md §9.6, docs/DECISIONS.md D49: a WebSocket upgrade requires
+		// one Upgrade header with the single ASCII-case-insensitive token
+		// websocket, Connection with token Upgrade, one 16-byte base64
+		// Sec-WebSocket-Key, and Sec-WebSocket-Version: 13. Platforms may
+		// handle Connection, key, or version before the instance sees them,
+		// so those malformed cases accept 400 bad_request or the platform's
+		// answer (101, non-JSON 400, or 426), while wrong versions still
+		// require Sec-WebSocket-Version: 13.
 		t.Run("Handshake", func(t *testing.T) {
 			validKey := base64.StdEncoding.EncodeToString(make([]byte, 16))
 			shortKey := base64.StdEncoding.EncodeToString(make([]byte, 15))
 
-			badCases := []struct {
-				name        string
-				headers     []rawHeader
-				wantVersion bool
+			strictCases := []struct {
+				name    string
+				headers []rawHeader
+			}{
+				{
+					"upgrade_h2c",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "h2c"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+				},
+				{
+					"upgrade_list",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "h2c, websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+				},
+				{
+					"upgrade_two_headers",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+				},
+				{
+					"upgrade_kelvin",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websoc\u212Aet"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+				},
+				{
+					"upgrade_long_s",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "web\u017Focket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+					},
+				},
+			}
+			for _, tc := range strictCases {
+				t.Run(tc.name, func(t *testing.T) {
+					r, conn, _ := sendRawNotifyHandshake(
+						t, c, env.clientIP, tc.headers,
+					)
+					if conn != nil {
+						_ = conn.Close()
+					}
+					r.AssertError(t, http.StatusBadRequest, "bad_request")
+					t.Logf("observed: 400 bad_request (JSON)")
+				})
+			}
+
+			relaxedCases := []struct {
+				name             string
+				headers          []rawHeader
+				allow101         bool
+				allowPlain400    bool
+				requireVersion13 bool
 			}{
 				{
 					"missing_connection",
@@ -373,7 +442,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", validKey},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
+					true, true, false,
 				},
 				{
 					"connection_keep_alive",
@@ -383,17 +452,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", validKey},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
-				},
-				{
-					"upgrade_h2c",
-					[]rawHeader{
-						{"Connection", "Upgrade"},
-						{"Upgrade", "h2c"},
-						{"Sec-WebSocket-Key", validKey},
-						{"Sec-WebSocket-Version", "13"},
-					},
-					false,
+					true, true, false,
 				},
 				{
 					"missing_key",
@@ -402,7 +461,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Upgrade", "websocket"},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
+					true, true, false,
 				},
 				{
 					"short_key_15_bytes",
@@ -412,7 +471,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", shortKey},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
+					true, true, false,
 				},
 				{
 					"invalid_base64_key",
@@ -422,7 +481,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", "not!base64!key!!"},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
+					true, true, false,
 				},
 				{
 					"duplicate_key",
@@ -433,7 +492,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", validKey},
 						{"Sec-WebSocket-Version", "13"},
 					},
-					false,
+					true, true, false,
 				},
 				{
 					"missing_version",
@@ -442,7 +501,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Upgrade", "websocket"},
 						{"Sec-WebSocket-Key", validKey},
 					},
-					false,
+					false, true, false,
 				},
 				{
 					"version_8",
@@ -452,10 +511,21 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 						{"Sec-WebSocket-Key", validKey},
 						{"Sec-WebSocket-Version", "8"},
 					},
-					true,
+					false, true, true,
+				},
+				{
+					"two_versions",
+					[]rawHeader{
+						{"Connection", "Upgrade"},
+						{"Upgrade", "websocket"},
+						{"Sec-WebSocket-Key", validKey},
+						{"Sec-WebSocket-Version", "13"},
+						{"Sec-WebSocket-Version", "8"},
+					},
+					false, false, true,
 				},
 			}
-			for _, tc := range badCases {
+			for _, tc := range relaxedCases {
 				t.Run(tc.name, func(t *testing.T) {
 					r, conn, _ := sendRawNotifyHandshake(
 						t, c, env.clientIP, tc.headers,
@@ -463,12 +533,58 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 					if conn != nil {
 						_ = conn.Close()
 					}
-					r.AssertError(t, http.StatusBadRequest, "bad_request")
-					if tc.wantVersion {
-						got := r.Headers.Get("Sec-WebSocket-Version")
-						if got != "13" {
-							t.Fatalf("version = %q, want 13", got)
+					ver := r.Headers.Get("Sec-WebSocket-Version")
+					switch r.Status {
+					case http.StatusBadRequest:
+						if json.Valid(r.Body) {
+							r.AssertError(
+								t, http.StatusBadRequest,
+								"bad_request",
+							)
+							t.Logf(
+								"observed: 400 bad_request "+
+									"(JSON), version=%q",
+								ver,
+							)
+						} else if tc.allowPlain400 {
+							body := strings.TrimSpace(string(r.Body))
+							t.Logf(
+								"observed: 400 non-JSON (%q), "+
+									"version=%q",
+								body, ver,
+							)
+						} else {
+							t.Fatalf(
+								"status = 400 non-JSON, want "+
+									"JSON bad_request or 426; "+
+									"body: %s",
+								string(r.Body),
+							)
 						}
+					case http.StatusSwitchingProtocols:
+						if !tc.allow101 {
+							t.Fatalf(
+								"status = 101, not allowed for %s",
+								tc.name,
+							)
+						}
+						t.Logf("observed: 101 Switching Protocols")
+					case http.StatusUpgradeRequired:
+						body := strings.TrimSpace(string(r.Body))
+						t.Logf(
+							"observed: 426 Upgrade Required (%q), "+
+								"version=%q",
+							body, ver,
+						)
+					default:
+						t.Fatalf(
+							"status = %d, unexpected handshake "+
+								"answer; body: %s",
+							r.Status, string(r.Body),
+						)
+					}
+					if tc.requireVersion13 && ver != "13" {
+						t.Fatalf("version = %q, want 13", ver)
 					}
 				})
 			}
