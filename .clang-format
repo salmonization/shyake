@@ -1,12 +1,10 @@
-# Linux kernel coding style, adopted verbatim from the upstream
-# kernel .clang-format (https://github.com/torvalds/linux/blob/master/.clang-format),
-# with the kernel-specific ForEachMacros list removed (not applicable
-# here). See https://docs.kernel.org/process/coding-style.html.
+# SPDX-License-Identifier: GPL-2.0
 #
 # clang-format configuration file. Intended for clang-format >= 11.
 #
 # For more information, see:
 #
+#   Documentation/dev-tools/clang-format.rst
 #   https://clang.llvm.org/docs/ClangFormat.html
 #   https://clang.llvm.org/docs/ClangFormatStyleOptions.html
 #
@@ -14,7 +12,10 @@
 AccessModifierOffset: -4
 AlignAfterOpenBracket: Align
 AlignConsecutiveAssignments: false
-AlignConsecutiveDeclarations: false
+# shyake: keep hand-aligned declarations and macros
+AlignConsecutiveDeclarations: true
+AlignConsecutiveMacros: true
+# shyake: end of section
 AlignEscapedNewlines: Left
 AlignOperands: true
 AlignTrailingComments: false
@@ -65,7 +66,6 @@ DerivePointerAlignment: false
 DisableFormat: false
 ExperimentalAutoDetectBinPacking: false
 FixNamespaceComments: false
-
 IncludeBlocks: Preserve
 IncludeCategories:
   - Regex: '.*'
