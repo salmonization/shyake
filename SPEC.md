@@ -1698,7 +1698,9 @@ Replaces the account's links to OpenPGP keys (Section 8.7).
 ```
 
 - `links` has at most 4 entries. An empty list removes every link. The instance checks the count
-  with the body, before Section 9.3, and answers `400 malformed_object` to more than 4.
+  with the body, before Section 9.3, and answers `400 malformed_object` to more than 4. It checks
+  the count before the members of each link, so more than 4 links answer `malformed_object` even
+  when one of them breaks Section 9.1.
 - After the checks of Section 9.3, the instance MUST check every link, and answers
   `400 malformed_object` when one fails:
   1. Checks 1 to 3 of Section 8.7.
@@ -1724,12 +1726,20 @@ Opening:
 - An instance answers `400 bad_request` (Section 9.1) when it does not serve the channel, and
   when the request is not a WebSocket upgrade. One that refuses to open the channel answers with
   the errors of Section 9.2, for example `429 rate_limited`.
-- A request is a WebSocket upgrade when it has the headers that RFC 6455, Section 4.1, requires:
-  `Upgrade` with the token `websocket`, `Connection` with the token `Upgrade`, one
-  `Sec-WebSocket-Key` whose base64 decodes to 16 bytes, and `Sec-WebSocket-Version: 13`. The
-  tokens are case-insensitive.
-- A request with a `Sec-WebSocket-Version` other than `13` gets the header
-  `Sec-WebSocket-Version: 13` with its `400` answer (RFC 6455, Section 4.4).
+- A request is a WebSocket upgrade when it has the headers that RFC 6455, Section 4.1, requires,
+  in this form: one `Upgrade` whose value is the single token `websocket`, `Connection` with the
+  token `Upgrade`, one `Sec-WebSocket-Key` whose base64 decodes to 16 bytes, and
+  `Sec-WebSocket-Version: 13`. Tokens are compared without regard to ASCII case. An `Upgrade` with
+  another token as well, such as `h2c, websocket`, is not an upgrade. The client sends these
+  headers.
+- When an instance that serves the channel answers `400` because a request is not a WebSocket
+  upgrade, and the request has a `Sec-WebSocket-Version` other than `13`, the answer has the header
+  `Sec-WebSocket-Version: 13` (RFC 6455, Section 4.4). No other answer has it.
+- Some platforms handle part of the handshake before the instance sees the request. They replace
+  `Connection`, `Sec-WebSocket-Key`, or `Sec-WebSocket-Version` with headers of their own, or
+  answer some malformed handshakes themselves. An instance on such a platform checks the headers
+  as it sees them, and MUST document what the platform does. Only a malformed handshake gets a
+  different answer, because a client sends the headers above.
 - An instance MUST NOT refuse a channel for its `Origin` header. The login authenticates the
   channel, not a cookie, so a page of another origin that opens one gains nothing.
 

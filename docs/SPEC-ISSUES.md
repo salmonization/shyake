@@ -22,6 +22,36 @@ None yet.
 
 ## Resolved
 
+### Which handshake headers reach a Cloudflare Worker
+
+- Section: SPEC.md §9.6, Opening
+- Found by: server/cf, follow-up 4
+- Resolution: (b), as D38 does for rewritten targets (D49). An instance whose platform replaces
+  handshake headers, or answers some handshakes itself, checks the headers as it sees them and
+  documents what the platform does. workerd alone passes the headers as the client sent them.
+  Under `wrangler dev`, the Worker always sees `Connection: Upgrade`, a new key, and version 13.
+  What the edge passes is to be measured on a deployed Worker. §9.6 now asks for `Upgrade` with the
+  single token `websocket`, so `h2c, websocket` is not an upgrade on either server.
+
+### The version header on other `400` answers of `GET notify`
+
+- Section: SPEC.md §9.6, Opening
+- Found by: server/go, minor change 4
+- Resolution: (a). Only an instance that serves the channel, and answers `400` because the request
+  is not a WebSocket upgrade, sends the header. RFC 6455, Section 4.4, is version negotiation, and
+  an instance without the channel has no version to offer. A target with a query fails §9.1 first,
+  and its `400` has nothing to do with the version.
+
+### More than 4 links when a link also breaks §9.1
+
+- Section: SPEC.md §9.1, §9.5.12
+- Found by: design review of F20
+- Question: a body of `PUT accounts/<address>/links` with 5 links, one of them of the wrong type,
+  breaks both §9.1 (`bad_request`) and the count (`malformed_object`). Which answer does it get?
+- Resolution: the count comes first, before the members of each link, so it answers
+  `malformed_object`. lib/go's `ParseLinksRequest` and the `checkLinks` of server/cf already check
+  in this order, and the instance need not decode the keys of a list it refuses.
+
 ### Answering every recipient when the sender is in `cc`
 
 - Section: SPEC.md §6.6, Recipients

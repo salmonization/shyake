@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"runtime"
 	"strings"
@@ -701,5 +703,98 @@ func TestChannelNoCompression(t *testing.T) {
 	defer func() { _ = c.CloseNow() }()
 	if ext := resp.Header.Get("Sec-WebSocket-Extensions"); ext != "" {
 		t.Fatalf("extensions %q", ext)
+	}
+}
+
+// SPEC.md §9.6: what counts as a WebSocket upgrade, and the version header of
+// RFC 6455 §4.4 on a 400 answer to another version.
+func TestChannelHandshake(t *testing.T) {
+	in := newInstance(t, nil)
+	key := base64.StdEncoding.EncodeToString(make([]byte, 16))
+	short := base64.StdEncoding.EncodeToString(make([]byte, 15))
+	upgrade := func(edit func(h http.Header)) http.Header {
+		h := http.Header{
+			"Connection":            {"Upgrade"},
+			"Upgrade":               {"websocket"},
+			"Sec-Websocket-Key":     {key},
+			"Sec-Websocket-Version": {"13"},
+		}
+		if edit != nil {
+			edit(h)
+		}
+		return h
+	}
+	cases := []struct {
+		name    string
+		header  http.Header
+		status  int
+		version string
+	}{
+		{"upgrade", upgrade(nil), http.StatusSwitchingProtocols, ""},
+		{"token list and case", upgrade(func(h http.Header) {
+			h.Set("Connection", "keep-alive, Upgrade")
+			h.Set("Upgrade", "WebSocket")
+		}), http.StatusSwitchingProtocols, ""},
+		{"split headers", upgrade(func(h http.Header) {
+			h["Connection"] = []string{"keep-alive", "UPGRADE"}
+			h["Upgrade"] = []string{"h2c", "websocket"}
+		}), http.StatusSwitchingProtocols, ""},
+		{"version 8", upgrade(func(h http.Header) {
+			h.Set("Sec-WebSocket-Version", "8")
+		}), http.StatusBadRequest, "13"},
+		{"version 8 and no upgrade", upgrade(func(h http.Header) {
+			h.Set("Sec-WebSocket-Version", "8")
+			h.Del("Upgrade")
+		}), http.StatusBadRequest, "13"},
+		{"no version", upgrade(func(h http.Header) {
+			h.Del("Sec-WebSocket-Version")
+		}), http.StatusBadRequest, ""},
+		{"no upgrade", upgrade(func(h http.Header) {
+			h.Del("Upgrade")
+		}), http.StatusBadRequest, ""},
+		{"upgrade token missing", upgrade(func(h http.Header) {
+			h.Set("Upgrade", "websocket2")
+		}), http.StatusBadRequest, ""},
+		{"no connection token", upgrade(func(h http.Header) {
+			h.Set("Connection", "keep-alive")
+		}), http.StatusBadRequest, ""},
+		{"key of 15 bytes", upgrade(func(h http.Header) {
+			h.Set("Sec-WebSocket-Key", short)
+		}), http.StatusBadRequest, ""},
+		{"key not base64", upgrade(func(h http.Header) {
+			h.Set("Sec-WebSocket-Key", "!"+key[1:])
+		}), http.StatusBadRequest, ""},
+		{"two keys", upgrade(func(h http.Header) {
+			h.Add("Sec-WebSocket-Key", key)
+		}), http.StatusBadRequest, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			url := "http://" + in.host + "/_shyake/v1/notify"
+			req, err := http.NewRequest(http.MethodGet, url, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header = tc.header
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body []byte
+			if resp.StatusCode != http.StatusSwitchingProtocols {
+				body, _ = io.ReadAll(io.LimitReader(resp.Body, 1024))
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != tc.status {
+				t.Fatalf("status %d, want %d: %s", resp.StatusCode, tc.status, body)
+			}
+			if tc.status == http.StatusBadRequest &&
+				!strings.Contains(string(body), `"bad_request"`) {
+				t.Errorf("body %s", body)
+			}
+			if v := resp.Header.Get("Sec-WebSocket-Version"); v != tc.version {
+				t.Errorf("Sec-WebSocket-Version %q, want %q", v, tc.version)
+			}
+		})
 	}
 }

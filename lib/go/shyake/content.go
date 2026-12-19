@@ -185,9 +185,10 @@ func recipientsReason(to, cc []Address) string {
 // ReplyAll returns the to and cc of an answer to every recipient of c, which
 // sender sent and self received (SPEC.md §6.6): the sender and the addresses
 // of c.To in to, the addresses of c.Cc in cc, and self in neither. An address
-// that is already in the answer is not added again. It returns ErrInvalid
-// when the answer would name more than MaxRecipients addresses.
-func ReplyAll(c *Content, sender, self Address) (to, cc []Address, err error) {
+// that is already in the answer is not added again. The answer can name more
+// than MaxRecipients addresses: the user then chooses which to leave out, and
+// Content.Marshal refuses the answer until they do.
+func ReplyAll(c *Content, sender, self Address) (to, cc []Address) {
 	seen := map[Address]bool{self: true}
 	add := func(list []Address, a Address) []Address {
 		if seen[a] {
@@ -204,10 +205,7 @@ func ReplyAll(c *Content, sender, self Address) (to, cc []Address, err error) {
 	for _, a := range c.Cc {
 		cc = add(cc, a)
 	}
-	if len(to)+len(cc) > MaxRecipients {
-		return nil, nil, ErrInvalid
-	}
-	return to, cc, nil
+	return to, cc
 }
 
 func lenU64(b []byte) uint64 { return uint64(len(b)) }

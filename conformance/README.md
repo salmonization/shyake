@@ -34,7 +34,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
 | `link.json` | §8.7, §9.5.12 | Links to OpenPGP keys: the text, the identity key signature, checks 1 to 4 of a client, the checks of an instance, and a GnuPG key and signature for check 5 |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
-| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer, `links` included |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2, §9.5.12 | JSON bodies: the Instance Descriptor, `notify` included, the identity answer, `links` included, and the body of `PUT accounts/<address>/links` |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |
@@ -146,6 +146,14 @@ vector has one of the two.
 | `descriptor_invalid` | The body does not parse, for `reason` |
 | `identity_valid` | The body of `GET accounts/<asked_address>` parses to `identity`: keys by name, `endorsement` and `replacements` as decoded bytes |
 | `identity_invalid` | The body does not parse, for `reason` |
+| `links_request_valid` | The body of `PUT accounts/<address>/links` parses to `links`, each a link as `link.json` has it |
+| `links_request_invalid` | The instance answers `400` with the error code `answer`, for `reason`, before it checks the links themselves |
+
+In `links_request_invalid`, a body that breaks §9.1 answers `bad_request`, a key of the wrong
+length and a base64url value with padding included. More than 4 links answers `malformed_object`,
+as §9.5.12 says. The checks of the links themselves, after §9.3, are the `store_*` lists of
+`link.json`. `largest` is the largest valid body: 4 links, each with an `openpgp_signature` of
+8192 bytes. Its description gives its size, within the 131072 bytes of §9.1.
 
 ### Client Conformance files
 
@@ -228,6 +236,10 @@ The instance checks of `store_invalid` that repeat checks 1 to 3 use their reaso
 with `content_to` and `content_cc`, and `self` received it. The answer has `to` and `cc`. The
 order of the addresses within a list is not part of the rule, so compare each list as a set.
 
+The answer can name more than 64 addresses, as `over_64` does. §6.6 lets the user choose which to
+leave out, so the rule gives every address, and the content does not encode until the user has
+left some out (`recipients_65` of `sealed_content.json`).
+
 ### Reserved addresses
 
 `reserved_addresses.json` belongs to Instance Conformance (§19.3): it is the shared vector file
@@ -298,9 +310,10 @@ generator:
   include (`shared_secret`, `wrapping_key`, `header`, `plaintext`, `key`).
 - `keys.json`, `sealed_content.json`, `content_encryption.json`, `envelope.json`,
   `mail_verification.json`, `burn.json`, `pow.json`, `file_parts.json`, `reply_all.json`,
-  `link.json`, and the links of `json_bodies.json` were checked again by a second implementation
-  written from SPEC.md, post-quantum parts included: ML-DSA-87 and ML-KEM-1024 from dilithium-py
-  1.5.1 and kyber-py 1.2.0, and GnuPG 2.4.4 for the OpenPGP signature.
+  `link.json`, and the links and `links_request` lists of `json_bodies.json` were checked again by
+  a second implementation written from SPEC.md, post-quantum parts included: ML-DSA-87 and
+  ML-KEM-1024 from dilithium-py 1.5.1 and kyber-py 1.2.0, and GnuPG 2.4.4 for the OpenPGP
+  signature.
 - The invalid attachment and recipient vectors of `sealed_content.json` are assembled byte by byte
   in the generator, not encoded by lib/go, which refuses to encode them.
 - `message_id` is fixed in every vector, where a client draws it at random.
@@ -308,7 +321,10 @@ generator:
   The key is version 4 Ed25519, made with `gpg --faked-system-time 20251128T030000
   --quick-gen-key 'salmon (Shyake conformance test key) <salmon@eee.coffee>' ed25519 sign never`
   and no passphrase. The signature is `gpg --faked-system-time 20251128T032000 --digest-algo
-  SHA256 --detach-sign` over the text of `check_valid` `current`. `public_key` and `secret_key` are
+  SHA256 --detach-sign` over the text of `check_valid` `current`. It was made again with the same
+  key, after `gpg --import` of `secret_key`, when the first line of the text became
+  `SHYAKE IDENTITY LINK`. The generator checks that the text it makes is the text GnuPG signed,
+  byte for byte. `public_key` and `secret_key` are
   `gpg --export` and `gpg --export-secret-keys`, as OpenPGP packets without ASCII armor. The secret
   key is a test key: it signs nothing else. The independent implementation verified the signature
   with its own Ed25519 code, from RFC 9580.

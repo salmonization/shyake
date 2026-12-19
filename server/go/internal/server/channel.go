@@ -177,8 +177,8 @@ func (s *Server) identityChanged(addr string) {
 	s.chans.closeAccount(addr, closeReplaced)
 }
 
-// isUpgrade checks the request the way websocket.Accept does, so that every
-// request it would refuse gets 400 bad_request instead (SPEC.md §9.6).
+// isUpgrade is the WebSocket upgrade test of SPEC.md §9.6. Every request that
+// websocket.Accept would refuse fails it, so none gets Accept's own answer.
 func isUpgrade(r *http.Request) bool {
 	if r.ProtoMajor != 1 || r.ProtoMinor < 1 ||
 		!headerToken(r.Header, "Connection", "upgrade") ||
@@ -209,6 +209,9 @@ func headerToken(h http.Header, name, token string) bool {
 // log once the channel ends.
 func (s *Server) openChannel(w http.ResponseWriter, r *http.Request) int {
 	if !isUpgrade(r) {
+		if v, sent := r.Header["Sec-Websocket-Version"]; sent && v[0] != "13" {
+			w.Header().Set("Sec-WebSocket-Version", "13")
+		}
 		return s.writeError(w, badRequest("The request is not a WebSocket upgrade."))
 	}
 	if !s.chans.start() {

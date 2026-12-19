@@ -566,7 +566,8 @@ so that they are not proposed again without a new reason.
 
 - **Decision:** `GET notify` is a WebSocket upgrade only with the headers that RFC 6455, Section
   4.1, requires, at version 13. Any other request gets `400 bad_request`. A request for another
-  version also gets the header `Sec-WebSocket-Version: 13` (SPEC.md §9.6).
+  version also gets the header `Sec-WebSocket-Version: 13`, from an instance that serves the
+  channel (SPEC.md §9.6).
 - **Why:** both servers must answer the same request the same way. A review found that server/go
   answered every incomplete handshake with `400 bad_request`, while the Workers runtime under
   server/cf opened a channel without `Connection` or with a short key, and answered a wrong version
@@ -575,3 +576,39 @@ so that they are not proposed again without a new reason.
   appropriate error code with the version header, and `400` with that header is one.
 - **Rejected alternatives:** `426` for a wrong version and `400` for the rest (two error forms on
   one endpoint). Leaving the handshake to each platform (the two servers then differ).
+- **Superseded in part:** D49 lets a platform handle `Connection`, `Sec-WebSocket-Key`, and
+  `Sec-WebSocket-Version`. The rest stays.
+
+### D49. A platform's part of the WebSocket handshake is documented, as a rewritten target is
+
+- **Decision:** an instance whose platform replaces handshake headers, or answers some handshakes
+  itself, checks the headers as it sees them and documents what the platform does (SPEC.md §9.6).
+  For a handshake with a malformed `Connection`, `Sec-WebSocket-Key`, or `Sec-WebSocket-Version`,
+  the conformance suite accepts `400 bad_request` or the platform's answer: `101`, a plain text
+  `400`, or `426`. An answer to another version carries `Sec-WebSocket-Version: 13` either way.
+  `Upgrade` is the single token `websocket`, and tokens are compared without regard to ASCII case.
+- **Why:** a review measured what a Worker sees.
+  - workerd alone passes the four headers as the client sent them. It answers a request without a
+    key with a plain text `400`, and another version with `426`. It opens a channel without
+    `Connection`, or with a short key.
+  - Under `wrangler dev`, which runs the suites, miniflare makes a new handshake for the Worker.
+    The Worker always sees `Connection: Upgrade`, a new key, and version 13. miniflare checks the
+    client's headers only after the Worker answers `101`.
+  - Cloudflare does not document what its edge passes to a Worker.
+
+  So server/cf cannot pass a strict suite case for these headers, whatever it checks. A client
+  never sends such a handshake, and the login authenticates every channel, so an extra channel
+  gains nothing.
+- **Why one token:** workerd refuses to return a WebSocket for `Upgrade: h2c, websocket`. With a
+  single token, the two servers answer that request the same way.
+- **Why ASCII:** RFC 6455 compares these tokens without regard to ASCII case. server/go compared
+  them with Unicode case folding, and opened a channel for `websoc\u212Aet`, a Kelvin sign in
+  place of `k`.
+- **Gives up:** part of D48. Two servers may answer a malformed handshake differently. The suite
+  no longer catches an instance that skips these checks. The unit tests of server/go still do.
+- **Rejected alternatives:** checking all four headers in server/cf after a test on a deployed
+  Worker (the suites run under `wrangler dev`, where the Worker never sees the client's headers).
+  Dropping from §9.6 the headers that a platform may replace (server/go's WebSocket library then
+  refuses such requests with answers of its own, which are not errors of §9.2). A suite setting
+  that skips these cases for one platform (more machinery for requests no client sends, as in
+  D38).
