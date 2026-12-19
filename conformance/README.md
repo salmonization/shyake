@@ -34,7 +34,7 @@ All vectors are in `vectors/`, one JSON file per topic.
 | `notify.json` | §9.6 | Notification channel logins: signing bytes and signatures |
 | `link.json` | §8.7, §9.5.12 | Links to OpenPGP keys: the text, the identity key signature, checks 1 to 4 of a client, the checks of an instance, and a GnuPG key and signature for check 5 |
 | `pow.json` | §13.1 | Proof-of-work hashes, checks, challenges, nonce text form |
-| `json_bodies.json` | §4.1.10, §9.1, §9.5.2 | JSON bodies: the Instance Descriptor, `notify` included, and the identity answer, `links` included |
+| `json_bodies.json` | §4.1.10, §9.1, §9.5.2, §9.5.12 | JSON bodies: the Instance Descriptor, `notify` included, the identity answer, `links` included, and the body of `PUT accounts/<address>/links` |
 | `identity_change.json` | §8.4 | Client Conformance: following Identity Replacement Statements from a pinned contact |
 | `mail_verification.json` | §8.2, §17.1 | Client Conformance: verifying a received or sent mail, step by step |
 | `file_parts.json` | §6.6 | Client Conformance: splitting a file into parts, and joining parts into a file |
@@ -146,6 +146,14 @@ vector has one of the two.
 | `descriptor_invalid` | The body does not parse, for `reason` |
 | `identity_valid` | The body of `GET accounts/<asked_address>` parses to `identity`: keys by name, `endorsement` and `replacements` as decoded bytes |
 | `identity_invalid` | The body does not parse, for `reason` |
+| `links_request_valid` | The body of `PUT accounts/<address>/links` parses to `links`, each a link as `link.json` has it |
+| `links_request_invalid` | The instance answers `400` with the error code `answer`, for `reason`, before it checks the links themselves |
+
+In `links_request_invalid`, a body that breaks §9.1 answers `bad_request`, a key of the wrong
+length and a base64url value with padding included. More than 4 links answers `malformed_object`,
+as §9.5.12 says. The checks of the links themselves, after §9.3, are the `store_*` lists of
+`link.json`. `largest` is the largest valid body: 4 links, each with an `openpgp_signature` of
+8192 bytes. Its description gives its size, within the 131072 bytes of §9.1.
 
 ### Client Conformance files
 
