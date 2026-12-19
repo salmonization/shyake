@@ -166,8 +166,13 @@ The WebSocket is [github.com/coder/websocket](https://github.com/coder/websocket
 Opening:
 
 - The target check of §9.1 (no query) and the rate limit per client address run before the
-  upgrade, as for every request. A request that is not a WebSocket upgrade, by the checks
-  `websocket.Accept` makes, answers `400 bad_request`.
+  upgrade, as for every request. A request that is not a WebSocket upgrade by the test of §9.6
+  answers `400 bad_request`. The test is HTTP/1.1, `Upgrade` with the token `websocket`,
+  `Connection` with the token `Upgrade` (a list such as `keep-alive, Upgrade` passes, and tokens
+  are case-insensitive), one `Sec-WebSocket-Key` of 16 bytes, and `Sec-WebSocket-Version: 13`.
+  Every request that `websocket.Accept` would refuse fails it, so Accept never answers on its own.
+- A request with a `Sec-WebSocket-Version` other than `13` gets `Sec-WebSocket-Version: 13` with
+  its `400` (RFC 6455 §4.4). A request without the header gets a plain `400`.
 - Origin: coder/websocket refuses a request whose `Origin` differs from its `Host` with `403`.
   SPEC.md §9.6 forbids refusing a channel for its `Origin`, so the server sets
   `InsecureSkipVerify`. The login authenticates the channel, and no cookie is involved.
