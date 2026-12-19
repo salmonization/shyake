@@ -229,6 +229,24 @@ func (a *LogAuditor) RecordRequest(rawTarget string, headers map[string]string, 
 	if inv, ok := obj["invite"].(string); ok && inv != "" {
 		a.RecordInvite(inv)
 	}
+	if rawLinks, ok := obj["links"].([]any); ok {
+		for _, item := range rawLinks {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			for _, field := range []string{
+				"identity_key",
+				"recovery_key",
+				"signature",
+				"openpgp_signature",
+			} {
+				if s, ok := m[field].(string); ok {
+					a.RecordBinaryBase64(s)
+				}
+			}
+		}
+	}
 }
 
 // Check scans logs from instanceName and returns all SPEC.md §13.4 violations.

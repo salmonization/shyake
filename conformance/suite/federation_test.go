@@ -483,6 +483,60 @@ func TestFederation(t *testing.T) {
 		}
 	})
 
+	// SPEC.md §9.5.2, §9.5.12: proxied GET accounts/<address> returns the
+	// remote account's links unchanged.
+	t.Run("IdentityLookupProxyLinks", func(t *testing.T) {
+		alice := mustNewAccount(t, instA.Host, "")
+		bob := mustNewAccount(t, instB.Host, "")
+		cA.MustRegister(t, alice, "")
+		cB.MustRegister(t, bob, "")
+
+		bobLinks := []shyake.Link{
+			mustBuildLink(t, bob.Address, bob.Identity, bob.Recovery, 20, 128, 95),
+			mustBuildLink(
+				t, bob.Address, bob.Identity, bob.Recovery,
+				32, shyake.MaxOpenPGPSignatureLen, 96,
+			),
+		}
+		putLinks(t, cB, bob, bobLinks).AssertStatus(t, http.StatusOK)
+
+		respDirect, err := cB.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+bob.Address.String(), cB.Host, nil, nil,
+		)
+		if err != nil {
+			t.Fatalf("GET bob direct: %v", err)
+		}
+		respDirect.AssertStatus(t, http.StatusOK)
+		directID, err := shyake.ParseIdentity(respDirect.Body, bob.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity (direct): %v", err)
+		}
+		assertLinksEqual(t, directID.Links, bobLinks)
+
+		respProxy, err := cA.DoSigned(
+			context.Background(), http.MethodGet,
+			"accounts/"+bob.Address.String(),
+			alice, shyake.KeyIdentity, 0, "", nil,
+		)
+		if err != nil {
+			t.Fatalf("GET bob via A proxy: %v", err)
+		}
+		respProxy.AssertStatus(t, http.StatusOK)
+		if !bytes.Equal(respProxy.Body, respDirect.Body) {
+			t.Fatalf(
+				"proxied identity with links differs from direct:\n"+
+					"proxy:  %q\ndirect: %q",
+				respProxy.Body, respDirect.Body,
+			)
+		}
+		proxyID, err := shyake.ParseIdentity(respProxy.Body, bob.Address)
+		if err != nil {
+			t.Fatalf("ParseIdentity (proxied): %v", err)
+		}
+		assertLinksEqual(t, proxyID.Links, bobLinks)
+	})
+
 	// SPEC.md §19.4, §12.3: federation policy allowlist and off, both directions.
 	t.Run("FederationPoliciesAllowlistAndOff", func(t *testing.T) {
 		aAllow := mustNewAccount(t, instAllow.Host, "")

@@ -247,6 +247,7 @@ func populateAndExport(
 	cl.MustRegister(t, destroyed, "")
 
 	// Identity replacement on acctA so statements and replaced_keys are populated.
+	origID, origRec := acctA.Identity, acctA.Recovery
 	now := NowUnix()
 	newID, _ := shyake.NewSigningKey()
 	newRec, _ := shyake.NewSigningKey()
@@ -280,6 +281,35 @@ func populateAndExport(
 	acctA.Recovery = newRec
 	acctA.KEM = newKEM
 	acctA.Endorsement = newEnd
+
+	// SPEC.md §9.5.12, §16.3: attach 4 links (each with an 8192-byte
+	// openpgp_signature, mixing old and current identities) to acctA.
+	acctALinks := []shyake.Link{
+		mustBuildLink(
+			t, acctA.Address, origID, origRec,
+			20, shyake.MaxOpenPGPSignatureLen, 81,
+		),
+		mustBuildLink(
+			t, acctA.Address, acctA.Identity, acctA.Recovery,
+			32, shyake.MaxOpenPGPSignatureLen, 82,
+		),
+		mustBuildLink(
+			t, acctA.Address, acctA.Identity, acctA.Recovery,
+			20, shyake.MaxOpenPGPSignatureLen, 83,
+		),
+		mustBuildLink(
+			t, acctA.Address, acctA.Identity, acctA.Recovery,
+			32, shyake.MaxOpenPGPSignatureLen, 84,
+		),
+	}
+	putLinks(t, cl, acctA, acctALinks).AssertStatus(t, http.StatusOK)
+
+	// SPEC.md §9.5.12: store a link on the account to be destroyed, then
+	// destroy it and check that the link never appears in the export.
+	destroyedLink := mustBuildLink(
+		t, destroyed.Address, destroyed.Identity, destroyed.Recovery, 20, 128, 85,
+	)
+	putLinks(t, cl, destroyed, []shyake.Link{destroyedLink}).AssertStatus(t, http.StatusOK)
 
 	// Destroy one account.
 	respDel, err := cl.DoSigned(
@@ -391,6 +421,21 @@ func populateAndExport(
 	parsed, err := ParseInstanceExport(rawExport, host)
 	if err != nil {
 		t.Fatalf("ParseInstanceExport: %v", err)
+	}
+
+	if bytes.Contains(rawExport, destroyedLink.Text) ||
+		bytes.Contains(rawExport, destroyedLink.OpenPGPSignature) {
+		t.Fatal("export contains link bytes of destroyed account")
+	}
+	foundAcctALinks := false
+	for _, a := range parsed.Accounts {
+		if a.Address == acctA.Address {
+			assertLinksEqual(t, a.Links, acctALinks)
+			foundAcctALinks = true
+		}
+	}
+	if !foundAcctALinks {
+		t.Fatalf("export missing account %s", acctA.Address)
 	}
 
 	// Verify the export contains all expected kinds and all three burn relay states.
@@ -923,6 +968,68 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
+	// Check 3: link fingerprint does not belong to the account
+	// (SPEC.md §16.3 check 3, §9.5.12).
+	t.Run("Check3_LinkBadFingerprint", func(t *testing.T) {
+		e := cloneBase(t)
+		badLink := mustBuildLink(
+			t, snap.acctA.Address, snap.acctB.Identity, snap.acctB.Recovery,
+			20, 64, 91,
+		)
+		replaced := false
+		for i := range e.Accounts {
+			if e.Accounts[i].Address == snap.acctA.Address {
+				e.Accounts[i].Links = []shyake.Link{badLink}
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			t.Fatalf("account %s not found in export", snap.acctA.Address)
+		}
+		assertRejected(t, mustMarshal(t, e))
+	})
+
+	// Check 3: link text fingerprint does not match the link's keys
+	// (SPEC.md §16.3 check 3, §8.7 check 2).
+	t.Run("Check3_LinkKeysFingerprintMismatch", func(t *testing.T) {
+		e := cloneBase(t)
+		replaced := false
+		for i := range e.Accounts {
+			if e.Accounts[i].Address == snap.acctA.Address &&
+				len(e.Accounts[i].Links) > 0 {
+				e.Accounts[i].Links[0].RecoveryKey = snap.acctB.Recovery.PublicKey()
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			t.Fatalf("account %s links not found in export", snap.acctA.Address)
+		}
+		assertRejected(t, mustMarshal(t, e))
+	})
+
+	// Check 3: account has more than 4 links (SPEC.md §16.3 check 3).
+	t.Run("Check3_TooManyLinks", func(t *testing.T) {
+		e := cloneBase(t)
+		extra := mustBuildLink(
+			t, snap.acctA.Address, snap.acctA.Identity, snap.acctA.Recovery,
+			20, 64, 92,
+		)
+		replaced := false
+		for i := range e.Accounts {
+			if e.Accounts[i].Address == snap.acctA.Address {
+				e.Accounts[i].Links = append(e.Accounts[i].Links, extra)
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			t.Fatalf("account %s not found in export", snap.acctA.Address)
+		}
+		assertRejected(t, mustMarshal(t, e))
+	})
+
 	// Check 4: duplicate envelope with same Mail ID.
 	t.Run("Check4_DuplicateEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
@@ -1186,6 +1293,7 @@ func assertIdentityEqual(t *testing.T, got, want *shyake.Identity) {
 			t.Fatalf("replacement[%d] mismatch for %s", i, want.Address)
 		}
 	}
+	assertLinksEqual(t, got.Links, want.Links)
 }
 
 func assertEntriesEqual(t *testing.T, label string, got, want []MailboxEntry) {

@@ -156,6 +156,7 @@ func TestInstance(t *testing.T) {
 		testInstanceRegistrationPolicies(t, env)
 	})
 	t.Run("AccountsLifecycle", func(t *testing.T) { testInstanceAccountsLifecycle(t, env) })
+	t.Run("Links", func(t *testing.T) { testInstanceLinks(t, env) })
 	t.Run("SubmissionOrder", func(t *testing.T) { testInstanceSubmissionOrder(t, env) })
 	t.Run("LocalDeliveryAndMailbox", func(t *testing.T) {
 		testInstanceLocalDeliveryAndMailbox(t, env)
