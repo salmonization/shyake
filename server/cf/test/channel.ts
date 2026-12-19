@@ -46,9 +46,17 @@ export class Channel {
   }
 }
 
+/** A complete handshake of RFC 6455 §4.1, with the example key of §1.3. */
+export const UPGRADE = {
+  upgrade: 'websocket',
+  connection: 'Upgrade',
+  'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==',
+  'sec-websocket-version': '13',
+};
+
 export async function open(): Promise<{ch: Channel; challenge: Uint8Array}> {
   const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify`, {
-    headers: {upgrade: 'websocket'},
+    headers: UPGRADE,
   });
   expect(res.status).toBe(101);
   const ch = new Channel(res.webSocket!);

@@ -11,7 +11,7 @@ import {Members, parseJsonObject} from '../src/json';
 import {fingerprint} from '../src/crypto';
 import worker from '../src/index';
 import {InstanceStore} from '../src/store';
-import {login, loginMessage, open} from './channel';
+import {UPGRADE, login, loginMessage, open} from './channel';
 import {
   Account,
   HOST,
@@ -50,7 +50,7 @@ describe('opening the channel (SPEC.md §9.6)', () => {
       );
     const d = (await (await get('instance')).json()) as object;
     expect('notify' in d).toBe(false);
-    const r = await get('notify', {upgrade: 'websocket'});
+    const r = await get('notify', UPGRADE);
     expect(r.status).toBe(400);
     expect(((await r.json()) as {error: string}).error).toBe('bad_request');
   });
@@ -62,14 +62,40 @@ describe('opening the channel (SPEC.md §9.6)', () => {
 
   it('answers bad_request to a query', async () => {
     const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify?a=b`, {
-      headers: {upgrade: 'websocket'},
+      headers: UPGRADE,
     });
     expect(res.status).toBe(400);
   });
 
   it('opens for a request from another origin', async () => {
     const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify`, {
-      headers: {upgrade: 'websocket', origin: 'https://other.coffee'},
+      headers: {...UPGRADE, origin: 'https://other.coffee'},
+    });
+    expect(res.status).toBe(101);
+    res.webSocket!.accept();
+    res.webSocket!.close();
+  });
+
+  for (const upgrade of [undefined, 'h2c', 'websocket2', 'h2c, websocket']) {
+    it(`answers bad_request to a handshake with Upgrade ${upgrade}`, async () => {
+      const headers = new Headers(UPGRADE);
+      if (upgrade === undefined) headers.delete('upgrade');
+      else headers.set('upgrade', upgrade);
+      const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify`, {
+        headers,
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({error: 'bad_request'});
+    });
+  }
+
+  it('reads Upgrade case-insensitively and Connection as a list', async () => {
+    const res = await SELF.fetch(`https://${HOST}/_shyake/v1/notify`, {
+      headers: {
+        ...UPGRADE,
+        connection: 'keep-alive, Upgrade',
+        upgrade: 'WebSocket',
+      },
     });
     expect(res.status).toBe(101);
     res.webSocket!.accept();

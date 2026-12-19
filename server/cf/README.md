@@ -252,6 +252,16 @@ address of this host, an unknown or destroyed account, a signature that does not
 wrong size, or does not verify, or an identity replaced while the signature was checked. The
 `Origin` header is not read.
 
+Handshake: the Worker answers `400 bad_request` unless `Upgrade` is `websocket`, in any case. The
+workerd runtime returns a WebSocket for nothing else, so a list such as `h2c, websocket` also gets
+`400`, although §9.6 makes it an upgrade. §9.6 also asks for `Connection` with the token `Upgrade`,
+one `Sec-WebSocket-Key` of 16 bytes, and `Sec-WebSocket-Version: 13`, with that header on the `400`
+for another version. The Worker does not check these yet. Cloudflare's documentation does not say
+that they reach a Worker unchanged, and it says that the edge sets `Connection` to `Keep-Alive`. The
+question is open in [docs/SPEC-ISSUES.md](../../docs/SPEC-ISSUES.md). Until it is settled, the
+workerd runtime handles the rest of the handshake, and it can answer a malformed one with `101`,
+`426`, or a plain text `400`.
+
 ### What the channel costs on the Free plan
 
 From Cloudflare's pricing page: a request opens a WebSocket, incoming messages count as 1 request

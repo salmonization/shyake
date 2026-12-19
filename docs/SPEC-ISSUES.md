@@ -18,7 +18,34 @@ Template:
 
 ## Open
 
-None yet.
+### Which handshake headers reach a Cloudflare Worker
+
+- Section: SPEC.md §9.6, Opening
+- Found by: server/cf, follow-up 4
+- Question: §9.6 asks an instance to check `Connection`, `Sec-WebSocket-Key`, and
+  `Sec-WebSocket-Version` itself. Cloudflare's documentation does not say that the edge passes
+  them to a Worker unchanged. The list of request headers
+  (developers.cloudflare.com/fundamentals/reference/http-headers/) says that Cloudflare sets
+  `Connection` to `Keep-Alive` on incoming requests and overwrites the client's value, also over
+  HTTP/2 and HTTP/3. That page is about the origin, and it does not name Workers. The WebSocket
+  pages say only that the request reaches the Worker with `Upgrade: websocket`. No page names
+  `Sec-WebSocket-Key` or `Sec-WebSocket-Version` on an incoming request. No page says whether the
+  edge accepts WebSockets over HTTP/2 (RFC 8441) or HTTP/3 (RFC 9220), or what request a Worker
+  then sees. A Worker that checks a header the edge removes refuses every channel.
+- Options: (a) server/cf checks all four headers, and a test against a deployed Worker shows that
+  they arrive. (b) §9.6 asks an instance behind a proxy to check only the headers it receives, and
+  the proxy is trusted with the rest. The two servers then may answer a malformed handshake
+  differently. (c) §9.6 drops the headers that a proxy may rewrite, and keeps `Upgrade` and the
+  version, if those are shown to arrive.
+- Also: the workerd runtime returns a WebSocket only when `Upgrade` is `websocket` alone, in any
+  case. For `Upgrade: h2c, websocket` it refuses the Worker's `101` with a `TypeError`. §9.6 makes
+  that request an upgrade, but server/cf cannot open a channel for it. server/cf answers it
+  `400 bad_request`, as it answers an `Upgrade` without the token. The options are to keep that
+  difference, or to have §9.6 ask for `Upgrade` with the single token `websocket`.
+- Blocks: the server/cf checks of `Connection`, `Sec-WebSocket-Key`, and
+  `Sec-WebSocket-Version`, and the `Sec-WebSocket-Version: 13` header on a `400`. server/cf checks
+  only the `Upgrade` token until this is settled. The workerd runtime handles the rest of the
+  handshake, and it answers some malformed handshakes with `101`, `426`, or a plain text `400`.
 
 ## Resolved
 
