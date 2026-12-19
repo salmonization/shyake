@@ -1698,7 +1698,9 @@ Replaces the account's links to OpenPGP keys (Section 8.7).
 ```
 
 - `links` has at most 4 entries. An empty list removes every link. The instance checks the count
-  with the body, before Section 9.3, and answers `400 malformed_object` to more than 4.
+  with the body, before Section 9.3, and answers `400 malformed_object` to more than 4. It checks
+  the count before the members of each link, so more than 4 links answer `malformed_object` even
+  when one of them breaks Section 9.1.
 - After the checks of Section 9.3, the instance MUST check every link, and answers
   `400 malformed_object` when one fails:
   1. Checks 1 to 3 of Section 8.7.
@@ -1728,8 +1730,9 @@ Opening:
   `Upgrade` with the token `websocket`, `Connection` with the token `Upgrade`, one
   `Sec-WebSocket-Key` whose base64 decodes to 16 bytes, and `Sec-WebSocket-Version: 13`. The
   tokens are case-insensitive.
-- A request with a `Sec-WebSocket-Version` other than `13` gets the header
-  `Sec-WebSocket-Version: 13` with its `400` answer (RFC 6455, Section 4.4).
+- When an instance that serves the channel answers `400` because a request is not a WebSocket
+  upgrade, and the request has a `Sec-WebSocket-Version` other than `13`, the answer has the header
+  `Sec-WebSocket-Version: 13` (RFC 6455, Section 4.4). No other answer has it.
 - An instance MUST NOT refuse a channel for its `Origin` header. The login authenticates the
   channel, not a cookie, so a page of another origin that opens one gains nothing.
 

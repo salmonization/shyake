@@ -566,7 +566,8 @@ so that they are not proposed again without a new reason.
 
 - **Decision:** `GET notify` is a WebSocket upgrade only with the headers that RFC 6455, Section
   4.1, requires, at version 13. Any other request gets `400 bad_request`. A request for another
-  version also gets the header `Sec-WebSocket-Version: 13` (SPEC.md §9.6).
+  version also gets the header `Sec-WebSocket-Version: 13`, from an instance that serves the
+  channel (SPEC.md §9.6).
 - **Why:** both servers must answer the same request the same way. A review found that server/go
   answered every incomplete handshake with `400 bad_request`, while the Workers runtime under
   server/cf opened a channel without `Connection` or with a short key, and answered a wrong version
