@@ -18,7 +18,18 @@ Template:
 
 ## Open
 
-None yet.
+### The version header on other `400` answers of `GET notify`
+
+- Section: SPEC.md §9.6, Opening
+- Found by: server/go, minor change 4
+- Question: §9.6 gives a request with a `Sec-WebSocket-Version` other than `13` the header
+  `Sec-WebSocket-Version: 13` with "its `400` answer". It does not say whether that holds when the
+  `400` has another cause: an instance that does not serve the channel, or a target with a query.
+- Options: (a) only when the `400` is for a request that is not a WebSocket upgrade, at an instance
+  that serves the channel. RFC 6455 §4.4 is version negotiation, and an instance without the
+  channel has no version to offer. (b) on every `400` answer to `GET notify`.
+- Blocks: nothing. server/go does (a). The conformance cases for the header should test only a
+  well-formed target at an instance that serves the channel until this is decided.
 
 ## Resolved
 
