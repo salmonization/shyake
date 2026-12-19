@@ -12,7 +12,7 @@
 AccessModifierOffset: -4
 AlignAfterOpenBracket: Align
 AlignConsecutiveAssignments: false
-# shyake: keep hand-aligned declarations and macros
+# shyake: align consecutive declarations
 AlignConsecutiveDeclarations: true
 AlignConsecutiveMacros: true
 # shyake: end of section
