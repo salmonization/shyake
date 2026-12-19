@@ -53,14 +53,19 @@ func TestContentMarshalRefusesRecipients(t *testing.T) {
 	}
 }
 
-func TestReplyAllRefusesOver64(t *testing.T) {
+func TestReplyAllKeepsOver64(t *testing.T) {
 	many := numbered("guest", MaxRecipients)
 	c := Content{To: many[:32], Cc: many[32:]}
-	salmon := addr(addrSalmon)
-	if _, _, err := ReplyAll(&c, salmon, addr(addrFlat)); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("a blind copy recipient answers 65: %v", err)
+	to, cc := ReplyAll(&c, addr(addrSalmon), addr(addrFlat))
+	if len(to)+len(cc) != MaxRecipients+1 {
+		t.Fatalf("a blind copy recipient answers %d, %d", len(to), len(cc))
 	}
-	if _, _, err := ReplyAll(&c, salmon, many[0]); err != nil {
-		t.Fatalf("a named recipient answers 64: %v", err)
+	answer := Content{ContentType: ContentTypeText, To: to, Cc: cc}
+	if _, err := answer.Marshal(); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("an answer to 65 encodes: %v", err)
+	}
+	answer.To = to[1:]
+	if _, err := answer.Marshal(); err != nil {
+		t.Fatalf("an answer to 64 does not encode: %v", err)
 	}
 }

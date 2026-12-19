@@ -161,12 +161,14 @@ func (g *gen) genReplyAll() replyAllFile {
 		"Client Conformance. To answer every recipient of a message from sender "+
 			"that self received, with content_to and content_cc, a client names to "+
 			"and cc. The order within a list is not part of the rule: compare them "+
-			"as sets. Lists hold no address twice.",
+			"as sets. Lists hold no address twice. The answer can name more than 64 "+
+			"addresses: the client then lets the user choose which to leave out, and "+
+			"the content does not encode until they do.",
 		clientGenerated,
 	)}
 	add := func(name, desc, sender, self string, to, cc []string) {
 		c := Content{To: addrs(to), Cc: addrs(cc)}
-		gotTo, gotCc := must2(ReplyAll(&c, addr(sender), addr(self)))
+		gotTo, gotCc := ReplyAll(&c, addr(sender), addr(self))
 		f.Valid = append(f.Valid, replyAllCase{
 			name, desc, sender, self, addressesJSON(c.To), addressesJSON(c.Cc),
 			addressesJSON(gotTo), addressesJSON(gotCc),
@@ -190,6 +192,20 @@ func (g *gen) genReplyAll() replyAllFile {
 	add(
 		"sender_in_to", "The sender named itself in to: it is in the answer once.",
 		addrSalmon, addrFlat, []string{addrFlat, addrSalmon, addrLatte}, nil,
+	)
+	add(
+		"sender_in_cc", "The sender named itself in cc: the answer has it in to, not cc.",
+		addrSalmon, addrFlat, to, []string{addrMocha, addrSalmon},
+	)
+	guests := make([]string, 0, MaxRecipients)
+	for _, a := range numbered("guest", MaxRecipients) {
+		guests = append(guests, a.String())
+	}
+	add(
+		"over_64",
+		"self got a blind copy of a message to 64 addresses: the answer names 65, "+
+			"more than sealed content holds.",
+		addrSalmon, addrCortado, guests[:32], guests[32:],
 	)
 	add(
 		"no_lists", "Empty to and cc: the answer goes to the sender alone.",
@@ -217,10 +233,9 @@ func checkReplyAll(t *testing.T) {
 	for _, v := range f.Valid {
 		c := Content{To: addressesFrom(t, v.ContentTo), Cc: addressesFrom(t, v.ContentCc)}
 		people := addressesFrom(t, []string{v.Sender, v.Self})
-		to, cc, err := ReplyAll(&c, people[0], people[1])
-		if err != nil || !sameSet(to, addressesFrom(t, v.To)) ||
-			!sameSet(cc, addressesFrom(t, v.Cc)) {
-			t.Errorf("%s: %v %v, %v", v.Name, to, cc, err)
+		to, cc := ReplyAll(&c, people[0], people[1])
+		if !sameSet(to, addressesFrom(t, v.To)) || !sameSet(cc, addressesFrom(t, v.Cc)) {
+			t.Errorf("%s: %v %v", v.Name, to, cc)
 		}
 	}
 }

@@ -228,6 +228,10 @@ The instance checks of `store_invalid` that repeat checks 1 to 3 use their reaso
 with `content_to` and `content_cc`, and `self` received it. The answer has `to` and `cc`. The
 order of the addresses within a list is not part of the rule, so compare each list as a set.
 
+The answer can name more than 64 addresses, as `over_64` does. §6.6 lets the user choose which to
+leave out, so the rule gives every address, and the content does not encode until the user has
+left some out (`recipients_65` of `sealed_content.json`).
+
 ### Reserved addresses
 
 `reserved_addresses.json` belongs to Instance Conformance (§19.3): it is the shared vector file
