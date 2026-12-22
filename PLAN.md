@@ -58,10 +58,6 @@ shyake/
 In progress:
 
 - The share of an inbox per sender (SPEC.md §12.4, D44). Neither server limits it yet.
-- Recipient lists and message IDs (SPEC.md §6.6, D45), and links to OpenPGP keys (§8.7, D46). The
-  vectors and lib/go are in. Both servers answer `GET accounts` with an empty `links`. Next:
-  `PUT accounts/<address>/links`, its storage, and links in the instance data export (§16.3), in
-  server/go and server/cf, then the suite.
 
 Then, in this order:
 
