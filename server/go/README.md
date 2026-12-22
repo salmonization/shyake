@@ -335,6 +335,8 @@ Both commands exit with 0 on success and with 1 when they fail. Under the suite 
 
 - **`pow_bits` and `max_envelope_size`:** the configured values, 22 and 262144 by default. Both are
   published in `GET instance`.
+- **`implementation`:** `shyake-server-go` and the version, which a release build takes from its
+  tag. It is cut to 128 bytes (SPEC.md §4.1.10).
 - **Invite codes:** the operator lists them in `invites`. Each has `max_uses`, the number of
   distinct accounts that may register with it, and an optional `expires_at` in Unix seconds. Uses
   are counted in the state file, so a restart does not reset them. Repeating a registration that
@@ -385,6 +387,10 @@ Relays, relayed burns, and identity lookups go through `internal/fed`:
 - Requests use HTTPS, to port 443 or to the port in the address, with the system's certificate
   authorities. Proxy environment variables are ignored.
 - The instance waits at most 15 seconds for an answer.
+- It reads at most 1048576 bytes of an answer. A longer one counts as no answer, whatever its
+  status: `502 identity_unavailable` for an identity, `502 relay_unreachable` for a relay, and
+  `"relay": "failed"` for a relayed burn. An answer with `Content-Encoding: gzip` is counted after
+  it is decoded.
 - `dev_allow_hosts` lets only the hosts it names resolve to reserved addresses, and only those are
   reached over plain HTTP. Every other host keeps every rule above. Redirects stay refused for all.
 
@@ -415,10 +421,9 @@ write transactions one at a time. Every check that a write depends on runs again
 transaction: the account's keys did not change since the signature was checked, the address is
 free, the invite has a use left, the stored endorsement is older, the mail is not burned, the
 recipient has not blocked the sender, and the mailbox has space. Unchanged keys also mean unchanged
-statements, which the checks of links depend on. Two requests that race therefore
-see each other's writes in some order and never interleave. Signatures, proofs of work, and
-outbound requests run outside transactions, so they never hold the write lock. Reads use
-concurrent read transactions.
+statements, which the checks of links depend on. Two requests that race therefore see each other's
+writes in some order and never interleave. Signatures, proofs of work, and outbound requests run
+outside transactions, so they never hold the write lock. Reads use concurrent read transactions.
 
 Cursors: a cursor is a random value of the state file and a position in the account's mailbox.
 The random value is chosen when the state file is created and again at each import. A cursor with

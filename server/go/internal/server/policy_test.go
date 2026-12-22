@@ -21,6 +21,7 @@ type peer struct {
 	host     string
 	mu       sync.Mutex
 	relay    http.HandlerFunc
+	all      http.HandlerFunc
 	accounts map[string][]byte
 	requests atomic.Int64
 	burns    atomic.Int64
@@ -32,8 +33,12 @@ func newPeer(t *testing.T) *peer {
 	p.ts = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.requests.Add(1)
 		p.mu.Lock()
-		relay := p.relay
+		relay, all := p.relay, p.all
 		p.mu.Unlock()
+		if all != nil {
+			all(w, r)
+			return
+		}
 		switch rel := strings.TrimPrefix(r.URL.Path, "/_shyake/v1/"); {
 		case rel == "relay" && relay != nil:
 			relay(w, r)
@@ -68,6 +73,13 @@ func (p *peer) setRelay(h http.HandlerFunc) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.relay = h
+}
+
+// setAll makes h answer every request.
+func (p *peer) setAll(h http.HandlerFunc) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.all = h
 }
 
 // addAccount publishes a's identity at the peer, in the form of SPEC.md
