@@ -389,20 +389,54 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 			links := []shyake.Link{
 				mustBuildLink(
 					t, acct.Address, acct.Identity, acct.Recovery,
-					20, shyake.MaxOpenPGPSignatureLen, 31,
+					20, shyake.MaxOpenPGPSignatureLen, 0xd0,
 				),
 				mustBuildLink(
 					t, acct.Address, acct.Identity, acct.Recovery,
-					32, shyake.MaxOpenPGPSignatureLen, 32,
+					32, shyake.MaxOpenPGPSignatureLen, 0x20,
 				),
 				mustBuildLink(
 					t, acct.Address, acct.Identity, acct.Recovery,
-					20, shyake.MaxOpenPGPSignatureLen, 33,
+					20, shyake.MaxOpenPGPSignatureLen, 0xf0,
 				),
 				mustBuildLink(
 					t, acct.Address, acct.Identity, acct.Recovery,
-					32, shyake.MaxOpenPGPSignatureLen, 34,
+					32, shyake.MaxOpenPGPSignatureLen, 0x10,
 				),
+			}
+			resp := putLinks(t, c, acct, links)
+			resp.AssertStatus(t, http.StatusOK)
+			assertEmptyObject(t, resp)
+
+			got := fetchIdentity(t, c, acct.Address)
+			assertLinksEqual(t, got.Links, links)
+		})
+
+		// SPEC.md §9.5.12: the instance keeps links in the order of the
+		// request, even when unsorted by text, fingerprint, or signature size.
+		t.Run("order_preserved", func(t *testing.T) {
+			links := []shyake.Link{
+				mustBuildLink(
+					t, acct.Address, acct.Identity, acct.Recovery,
+					32, 300, 0xe0,
+				),
+				mustBuildLink(
+					t, acct.Address, acct.Identity, acct.Recovery,
+					20, 100, 0x30,
+				),
+				mustBuildLink(
+					t, acct.Address, acct.Identity, acct.Recovery,
+					32, 400, 0xf5,
+				),
+				mustBuildLink(
+					t, acct.Address, acct.Identity, acct.Recovery,
+					20, 200, 0x15,
+				),
+			}
+			if bytes.Compare(links[0].Text, links[1].Text) <= 0 ||
+				bytes.Compare(links[1].Text, links[2].Text) >= 0 ||
+				bytes.Compare(links[2].Text, links[3].Text) <= 0 {
+				t.Fatal("test links are unexpectedly monotonic by text")
 			}
 			resp := putLinks(t, c, acct, links)
 			resp.AssertStatus(t, http.StatusOK)
@@ -579,6 +613,26 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 				t.Fatalf("PUT %s by other: %v", target, err)
 			}
 			resp.AssertError(t, http.StatusUnauthorized, "auth_failed")
+		})
+
+		// SPEC.md §9.3 check 2, §9.5.12: another account cannot clear an
+		// account's links with an empty list.
+		t.Run("empty_list_signed_by_other_account", func(t *testing.T) {
+			body, err := shyake.LinksRequest(nil)
+			if err != nil {
+				t.Fatalf("LinksRequest(nil): %v", err)
+			}
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodPut, target,
+				other, shyake.KeyIdentity, 0, "", body,
+			)
+			if err != nil {
+				t.Fatalf("PUT %s empty by other: %v", target, err)
+			}
+			resp.AssertError(t, http.StatusUnauthorized, "auth_failed")
+
+			got := fetchIdentity(t, c, acct.Address)
+			assertLinksEqual(t, got.Links, []shyake.Link{sentinel})
 		})
 
 		got := fetchIdentity(t, c, acct.Address)

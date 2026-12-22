@@ -1099,6 +1099,91 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			t.Fatalf("GET remote 500: %v", err)
 		}
 		resp500.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+
+		// SPEC.md §10.5, §9.5.2, docs/DECISIONS.md D50: an instance reads at
+		// most 1048576 bytes of an answer from another instance and treats a
+		// longer answer as none (502 identity_unavailable).
+		const maxPeerAnswerBytes = 1048576
+		makePaddedIdentity := func(t *testing.T, acct *Account, totalBytes int) []byte {
+			t.Helper()
+			idK := acct.Identity.PublicKey()
+			recK := acct.Recovery.PublicKey()
+			base := fmt.Appendf(
+				nil,
+				"{\"address\":%q,\"identity_key\":%q,\"recovery_key\":%q,"+
+					"\"endorsement\":%q,\"replacements\":[],\"links\":[],"+
+					"\"instance\":{\"protocol\":1,\"host\":%q,"+
+					"\"registration\":\"open\",\"federation\":\"open\","+
+					"\"max_envelope_size\":%d,\"pow_bits\":%d}}",
+				acct.Address.String(),
+				shyake.EncodeBase64(idK[:]),
+				shyake.EncodeBase64(recK[:]),
+				shyake.EncodeBase64(acct.Endorsement.Marshal()),
+				env.mockPeer.Host,
+				defaultMaxEnvelopeSize,
+				defaultPowBits,
+			)
+			if len(base) >= totalBytes {
+				t.Fatalf("base identity len = %d, want < %d", len(base), totalBytes)
+			}
+			pad := bytes.Repeat([]byte{' '}, totalBytes-len(base))
+			return append(base, pad...)
+		}
+
+		t.Run("exact_1mib", func(t *testing.T) {
+			remoteExact := mustNewAccount(t, env.mockPeer.Host, "")
+			exactBody := makePaddedIdentity(t, remoteExact, maxPeerAnswerBytes)
+			env.mockPeer.SetAccountHandler(
+				remoteExact.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(exactBody)
+				},
+			)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remoteExact.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote 1 MiB: %v", err)
+			}
+			resp.AssertStatus(t, http.StatusOK)
+			if !bytes.Equal(resp.Body, exactBody) {
+				t.Fatalf(
+					"proxied 1 MiB body differs (got %d bytes, want %d)",
+					len(resp.Body), len(exactBody),
+				)
+			}
+			if _, err := shyake.ParseIdentity(
+				resp.Body, remoteExact.Address,
+			); err != nil {
+				t.Fatalf("ParseIdentity (1 MiB): %v", err)
+			}
+		})
+
+		t.Run("over_1mib", func(t *testing.T) {
+			remoteOver := mustNewAccount(t, env.mockPeer.Host, "")
+			overBody := makePaddedIdentity(t, remoteOver, maxPeerAnswerBytes+1)
+			env.mockPeer.SetAccountHandler(
+				remoteOver.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(overBody)
+				},
+			)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remoteOver.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote >1 MiB: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
 	})
 
 	// SPEC.md §10.3 steps 2–5: 4xx (except 408/429) and 507 are forwarded with

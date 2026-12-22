@@ -283,23 +283,25 @@ func populateAndExport(
 	acctA.Endorsement = newEnd
 
 	// SPEC.md §9.5.12, §16.3: attach 4 links (each with an 8192-byte
-	// openpgp_signature, mixing old and current identities) to acctA.
+	// openpgp_signature, mixing old and current identities) in an unsorted
+	// order across text, fingerprint, and identity_key so GET, export, and
+	// import must preserve the request and export order.
 	acctALinks := []shyake.Link{
 		mustBuildLink(
+			t, acctA.Address, acctA.Identity, acctA.Recovery,
+			32, shyake.MaxOpenPGPSignatureLen, 0xf0,
+		),
+		mustBuildLink(
+			t, acctA.Address, acctA.Identity, acctA.Recovery,
+			20, shyake.MaxOpenPGPSignatureLen, 0x20,
+		),
+		mustBuildLink(
 			t, acctA.Address, origID, origRec,
-			20, shyake.MaxOpenPGPSignatureLen, 81,
+			20, shyake.MaxOpenPGPSignatureLen, 0xd0,
 		),
 		mustBuildLink(
 			t, acctA.Address, acctA.Identity, acctA.Recovery,
-			32, shyake.MaxOpenPGPSignatureLen, 82,
-		),
-		mustBuildLink(
-			t, acctA.Address, acctA.Identity, acctA.Recovery,
-			20, shyake.MaxOpenPGPSignatureLen, 83,
-		),
-		mustBuildLink(
-			t, acctA.Address, acctA.Identity, acctA.Recovery,
-			32, shyake.MaxOpenPGPSignatureLen, 84,
+			32, shyake.MaxOpenPGPSignatureLen, 0x60,
 		),
 	}
 	putLinks(t, cl, acctA, acctALinks).AssertStatus(t, http.StatusOK)

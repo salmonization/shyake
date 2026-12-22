@@ -50,6 +50,14 @@ func testInstanceTransportAndFraming(t *testing.T, env *instanceEnv) {
 		if desc.PowBits != defaultPowBits {
 			t.Fatalf("pow_bits = %d, want %d", desc.PowBits, defaultPowBits)
 		}
+		// SPEC.md §4.1.10, docs/DECISIONS.md D50: implementation is at most
+		// 128 bytes.
+		if len(desc.Implementation) > 128 {
+			t.Fatalf(
+				"implementation length = %d bytes, want <= 128 (%q)",
+				len(desc.Implementation), desc.Implementation,
+			)
+		}
 	})
 
 	// SPEC.md §4.1.1, §9.1: An instance serves exactly one host and MUST answer
