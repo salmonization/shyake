@@ -1,4 +1,4 @@
-import {decodeUtf8} from './bytes';
+import {decodeUtf8, fromBase64url} from './bytes';
 
 /** A JSON number, kept as text so that any size parses (SPEC.md §9.1). */
 export class JsonNumber {
@@ -289,4 +289,17 @@ export class Members {
     if (!(v instanceof Map)) throw new JsonError('json_type');
     return new Members(v);
   }
+}
+
+/**
+ * Decodes the text form of a binary member (SPEC.md §6.2). A text that does
+ * not decode, or bytes of the wrong length, are a member of the wrong type
+ * (SPEC.md §9.1).
+ */
+export function binary(v: string, length?: number): Uint8Array {
+  const b = fromBase64url(v);
+  if (b === null || (length !== undefined && b.length !== length)) {
+    throw new JsonError('json_type');
+  }
+  return b;
 }

@@ -7,7 +7,7 @@ plan, and on self-hosted [workerd](https://github.com/cloudflare/workerd). Its d
 - `src/index.ts`: the Worker. It parses the request target, the JSON body, and the objects in it,
   checks proofs of work and request signatures, and talks to other instances.
 - `src/store.ts`: one SQLite-backed Durable Object, `InstanceStore`, that holds all state.
-- `src/address.ts`, `bytes.ts`, `json.ts`, `objects.ts`, `protocol.ts`, `identity.ts`,
+- `src/address.ts`, `bytes.ts`, `json.ts`, `objects.ts`, `protocol.ts`, `identity.ts`, `link.ts`,
   `exportfmt.ts`: the object layer, with no I/O.
 - `src/crypto.ts`: the only module that calls ML-DSA and SHA-256, through Web Crypto (D35).
 - `src/outbound.ts`: the guard and the client for requests to other instances (§10.5).
@@ -164,15 +164,17 @@ runtime's clock has a resolution of 1 ms.
 | Object, the signature of a 768 KiB envelope | 3 ms | 4 ms |
 | Worker, `POST relay` with a 768 KiB envelope and a sender with 64 statements | 3 ms | 4 ms |
 | Worker, `POST accounts/<address>/replacement`: three ML-DSA signatures | 1 ms | 1 ms |
-| Object, import of one account with 64 statements | 16 ms | 18 ms |
+| Worker, `PUT accounts/<address>/links` with 4 links of 8192-byte OpenPGP signatures: 97 KB of JSON, the request signature, 5 fingerprints, 4 link signatures | 2 ms | 3 ms |
+| Object, import of one account with 64 statements | 17 ms | 20 ms |
+| Object, import of one account with 64 statements and 4 such links | 14 ms | 18 ms |
 
 An ML-DSA-87 verification of a short message takes about 0.2 ms. Over a 768 KiB envelope it takes
 about 3 ms, because ML-DSA hashes the whole message. That one check was most of the CPU time of a
 large submission, so the object checks the envelope signature (§10.1 step 7, §10.4 step 8), in the
 same order of checks. Every other signature is checked in the Worker. The most a Worker request
-verifies is three signatures (a replacement). The first call of a new isolate is slower, while the
-JavaScript is compiled. Durable Objects have 30 seconds of CPU time for each request, and an import
-runs entirely inside the object.
+verifies is five signatures (`PUT accounts/<address>/links`: the request and four links). The
+first call of a new isolate is slower, while the JavaScript is compiled. Durable Objects have 30
+seconds of CPU time for each request, and an import runs entirely inside the object.
 
 `test/limits.test.ts` runs the largest inputs through the whole request in local workerd:
 
@@ -180,6 +182,10 @@ runs entirely inside the object.
   (§6.6). `POST mail` with it took 54 ms of wall time in all, Worker, object, and storage, and
   `GET mail/<mail_id>` returns it byte for byte.
 - A body of `ceil(786432 × 4 / 3) + 4096` bytes is read, and one byte more answers `413`.
+- The largest `GET accounts/<address>` answer, 64 statements and 4 links of 8192-byte OpenPGP
+  signatures for an address of 255 bytes, is 977189 bytes (`test/cpu.test.ts`). An answer from
+  another instance is read up to 1 MiB (1048576 bytes), so 71387 bytes are left. A longer
+  `implementation` in the other instance's descriptor uses them.
 - 45 such envelopes give an export of 36 MB, above the 32 MiB limit of one RPC message. It streams
   out of one object and into another in under a second.
 
@@ -190,7 +196,7 @@ From Cloudflare's documentation, for the Free plan:
 | Limit | Value | How the instance stays within it |
 |---|---|---|
 | CPU time per Worker request | 10 ms | Measured above. The envelope signature is checked in the object (D40) |
-| CPU time per Durable Object request | 30 s | An import of one account with 64 statements takes 16 ms |
+| CPU time per Durable Object request | 30 s | An import of one account with 64 statements and 4 links takes under 20 ms |
 | Memory per isolate | 128 MB | Bodies are at most about 1 MiB. Export and import stream |
 | Request body | 100 MB | Only the admin import comes near it |
 | One RPC message | 32 MiB | Export and import stream through the object (D39) |
@@ -209,6 +215,42 @@ From Cloudflare's documentation, for the Free plan:
 | Shutdown or eviction of the object | Closes every channel | The `channels` table is cleared when the object starts with no WebSockets |
 | Rows written per day | 100,000 | About 4 to 5 for each channel opened |
 | Outbound network | Public Internet only | See Outbound requests |
+
+## Links to OpenPGP Keys (§9.5.12)
+
+`PUT accounts/<address>/links` replaces the account's links. The Worker checks, in this order:
+
+1. The target, and that the address in the path is canonical (`address_invalid`).
+2. The body, up to 131072 bytes, by §9.1. More than 4 links answer `400 malformed_object` before
+   the members of each link are read, so 5 links of which one breaks §9.1 answer
+   `malformed_object` too. Any other fault of the body answers `400 bad_request`.
+3. The request signature (§9.3), with the identity key of the account in the path.
+4. Each link, cheapest check first, and `400 malformed_object` when one fails: the text has the
+   form of §8.7 and names the account, the keys give the text's fingerprint, that fingerprint is
+   the account's current one or the `old_fingerprint` of one of its statements, the OpenPGP
+   signature has 1 to 8192 bytes, and the identity key's signature verifies with the context
+   `shyake/v1/link`. The OpenPGP signature itself is not verified.
+
+The object stores the links in its SQLite table `links`, one row per link with its position, and
+replaces them in one transaction. An empty list deletes every row. `GET accounts/<address>` lists
+the links in the order they were sent. A replacement of the identity keeps them, and the
+destruction of the account deletes them in the transaction that destroys it.
+
+Concurrent changes: the Worker reads the account's identity and statements after the signature
+check, and refuses the request with `401 auth_failed` unless the identity key it read is the one
+that signed. It checks the links against what it read. The object's transaction that stores them
+checks again that the account exists and that its identity key is still that key. An identity key
+never returns to an account (§7.5), and a destroyed address stays reserved, so while the key is
+the same, the account's fingerprints are the ones the Worker checked. A replacement or a
+destruction that commits first makes the store answer `auth_failed` or `account_destroyed`, and
+nothing is written. One that commits after it finds the links stored: a replacement keeps them,
+and they stay valid, since the replaced fingerprint becomes the `old_fingerprint` of the new
+statement. A destruction deletes them.
+
+The export carries the links in each account record (§16.3). An import checks them as §9.5.12
+does, at most 4 per account, and rejects the whole export when one fails. It writes them
+in the transaction that writes the account. An export from a server/cf before links has no
+`links` field in its account records, and does not import.
 
 ## Notification Channel (§9.6, D42)
 

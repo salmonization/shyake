@@ -10,6 +10,7 @@ export type SignatureContext =
   | 'shyake/v1/burn'
   | 'shyake/v1/replace'
   | 'shyake/v1/request'
+  | 'shyake/v1/link'
   | 'shyake/v1/notify';
 
 /**

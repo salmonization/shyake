@@ -1,5 +1,6 @@
-import {DecodeError, Reader, Writer, concat} from './bytes';
-import {PUBLIC_KEY_SIZE} from './crypto';
+import {DecodeError, Reader, Writer, concat, decodeUtf8, utf8} from './bytes';
+import {PUBLIC_KEY_SIZE, SIGNATURE_SIZE} from './crypto';
+import {Link} from './link';
 import {
   BurnStatement,
   ENDORSEMENT_SIZE,
@@ -22,6 +23,7 @@ export type ExportRecord =
       endorsement: Uint8Array;
       statements: Uint8Array[];
       replacedKeys: Uint8Array[];
+      links: Link[];
     }
   | {kind: 2; address: string}
   | {kind: 3; envelope: Uint8Array}
@@ -74,6 +76,14 @@ export function encodeRecord(rec: ExportRecord): Uint8Array {
         .bytes(rec.endorsement);
       list16(w, rec.statements, (w, s) => w.var32(s));
       list16(w, rec.replacedKeys, (w, k) => w.bytes(k));
+      list16(w, rec.links, (w, l) =>
+        w
+          .var16(utf8(l.text))
+          .bytes(l.identityKey)
+          .bytes(l.recoveryKey)
+          .bytes(l.signature)
+          .var16(l.openpgpSignature),
+      );
       break;
     case 2:
       w.ascii8(rec.address);
@@ -108,6 +118,18 @@ export function encodeRecord(rec: ExportRecord): Uint8Array {
   return new Writer().u8(rec.kind).var32(body).finish();
 }
 
+function decodeLink(r: Reader): Link {
+  const text = decodeUtf8(r.var16());
+  if (text === null) throw new DecodeError('link text');
+  return {
+    text,
+    identityKey: r.bytes(PUBLIC_KEY_SIZE),
+    recoveryKey: r.bytes(PUBLIC_KEY_SIZE),
+    signature: r.bytes(SIGNATURE_SIZE),
+    openpgpSignature: r.var16(),
+  };
+}
+
 function decodeBody(kind: number, r: Reader): DecodedRecord {
   switch (kind) {
     case 1: {
@@ -119,6 +141,7 @@ function decodeBody(kind: number, r: Reader): DecodedRecord {
       const replacedKeys = Array.from({length: r.u16()}, () =>
         r.bytes(PUBLIC_KEY_SIZE),
       );
+      const links = Array.from({length: r.u16()}, () => decodeLink(r));
       return {
         kind,
         address,
@@ -127,6 +150,7 @@ function decodeBody(kind: number, r: Reader): DecodedRecord {
         endorsement,
         statements,
         replacedKeys,
+        links,
         endorsementObj: decodeEndorsement(endorsement),
         statementObjs: statements.map(decodeReplacement),
       };

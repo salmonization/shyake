@@ -1,5 +1,12 @@
 import {canonicalHost, hostOf, isAddress, isHost} from './address';
-import {DecodeError, fromBase64url, toBase64url, toHex, utf8} from './bytes';
+import {
+  DecodeError,
+  equal,
+  fromBase64url,
+  toBase64url,
+  toHex,
+  utf8,
+} from './bytes';
 import {
   Config,
   ConfigEnv,
@@ -10,8 +17,9 @@ import {
 } from './config';
 import {SIGNATURE_SIZE, fingerprint, sha256, verify} from './crypto';
 import {ApiError, ERRORS, ErrorCode, Result, fail, isErrorCode} from './errors';
-import {BodyError, binary, identityBody, parseIdentity} from './identity';
-import {JsonError, Members, parseJsonObject} from './json';
+import {BodyError, identityBody, parseIdentity} from './identity';
+import {JsonError, Members, binary, parseJsonObject} from './json';
+import {TooManyLinks, checkLinkToStore, parseLinks} from './link';
 import {
   MAX_VALIDITY,
   decodeBurn,
@@ -44,7 +52,9 @@ export interface Env extends ConfigEnv {
 const BASE = '/_shyake/v1/';
 const ADMIN = '/_shyake-admin/';
 const WINDOW = 300;
+/** SPEC.md §9.1. */
 const SMALL_BODY = 65536;
+const LINKS_BODY = 131072;
 const METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE']);
 
 interface Ctx {
@@ -64,6 +74,7 @@ interface Route {
   handler: Handler;
   params?: string[];
   mailBody?: boolean;
+  bodyLimit?: number;
 }
 
 function json(status: number, value: unknown): Response {
@@ -331,6 +342,34 @@ async function replaceIdentity(c: Ctx): Promise<Response> {
       notBefore: e.notBefore,
     }),
   );
+  return json(200, {});
+}
+
+/** SPEC.md §9.5.12: the count with the body, each link after §9.3. */
+async function putLinks(c: Ctx): Promise<Response> {
+  const address = pathAddress(c.target.segments[1]);
+  const m = body(c);
+  const links = member(() => {
+    try {
+      return parseLinks(m.array('links'));
+    } catch (e) {
+      if (e instanceof TooManyLinks) fail('malformed_object');
+      throw e;
+    }
+  });
+  const auth = await authenticate(c, 'identity', address);
+  const id = unwrap(await c.store.identity(address));
+  if (!equal(id.identityKey, auth.key)) fail('auth_failed');
+  const known = new Set([
+    toHex(await fingerprint(id.identityKey, id.recoveryKey)),
+    ...id.replacements.map(r => toHex(decodeReplacement(r).oldFingerprint)),
+  ]);
+  for (const l of links) {
+    if ((await checkLinkToStore(address, l, known)) !== null) {
+      fail('malformed_object');
+    }
+  }
+  unwrap(await c.store.putLinks(auth, links));
   return json(200, {});
 }
 
@@ -618,6 +657,12 @@ function route(method: string, segments: string[]): Route | null {
         endpoint: 'PUT accounts/<address>/endorsement',
         handler: putEndorsement,
       };
+    case 'PUT accounts/3/links':
+      return {
+        endpoint: 'PUT accounts/<address>/links',
+        handler: putLinks,
+        bodyLimit: LINKS_BODY,
+      };
     case 'POST accounts/3/replacement':
       return {
         endpoint: 'POST accounts/<address>/replacement',
@@ -692,7 +737,7 @@ async function api(
   limit(clients, req.headers.get('cf-connecting-ip') ?? '', cfg.rateLimit);
   const bodyLimit = r.mailBody
     ? Math.ceil((cfg.maxEnvelopeSize * 4) / 3) + 4096
-    : SMALL_BODY;
+    : (r.bodyLimit ?? SMALL_BODY);
   const body = await readLimited(req, bodyLimit);
   if (body === null) fail(r.mailBody ? 'envelope_too_large' : 'bad_request');
   const id = env.SHYAKE_STORE.idFromName('instance');
