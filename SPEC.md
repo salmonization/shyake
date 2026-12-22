@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-04
+- Updated: 2026-12-22
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -463,7 +463,7 @@ Fields:
   - OPTIONAL. `true` when the instance serves the notification channel (Section 9.6). Absent means
     `false`.
 - `implementation` (string)
-  - OPTIONAL. Free text naming the server software and version.
+  - OPTIONAL. Free text naming the server software and version, at most 128 bytes.
 
 A client MUST reject a descriptor with a value outside these rules, for example a `protocol` other
 than `1` or an unknown `registration`.
@@ -1443,7 +1443,7 @@ leading zero, and `Shyake-Signature` decodes to a signature. A request that fail
 1. `Shyake-Time` is within 300 seconds of its clock.
 2. The account exists and is not destroyed. For registration, the identity key is the one in the
    body (Section 9.5). For the endpoints that act on the account in their path (Sections 9.5.4
-   to 9.5.6), the address in the path is the account's address.
+   to 9.5.6, and 9.5.12), the address in the path is the account's address.
 3. The signature is valid for the account's key named by `Shyake-Key`.
 4. The endpoint accepts that key. Only the endpoints marked "recovery" in Section 9.5 accept the
    recovery key, and they accept no other.
@@ -1708,6 +1708,9 @@ Replaces the account's links to OpenPGP keys (Section 8.7).
      of the account's statements.
   3. `openpgp_signature` has 1 to 8192 bytes.
 - The instance does not verify OpenPGP signatures.
+- The instance keeps the links in the order of the request, and an import keeps the order of the
+  export. `GET accounts/<address>` (Section 9.5.2) and the instance data export (Section 16.3)
+  list them in that order.
 - The instance keeps the links through identity replacements. It deletes them when it destroys the
   account.
 - Answers `200` with `{}`.
@@ -1914,6 +1917,8 @@ come from addresses that anyone can write. An instance MUST therefore:
 - Not follow HTTP redirects.
 - Use HTTPS, on port 443 or on the port in the address.
 - Wait at most 15 seconds for each answer, and treat a later answer as none.
+- Read at most 1048576 bytes of each answer, and treat a longer answer as none. Every valid answer
+  is shorter.
 
 A reserved address is an IPv4 address in a block of the table below, an IPv6 address outside
 `2000::/3`, or an IPv6 address in a block of the table below. An IPv4-mapped IPv6 address

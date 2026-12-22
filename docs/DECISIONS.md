@@ -612,3 +612,21 @@ so that they are not proposed again without a new reason.
   refuses such requests with answers of its own, which are not errors of §9.2). A suite setting
   that skips these cases for one platform (more machinery for requests no client sends, as in
   D38).
+
+### D50. An instance reads at most 1 MiB of an answer from another instance
+
+- **Decision:** an instance reads at most 1048576 bytes of an answer from another instance, and
+  treats a longer answer as none (SPEC.md §10.5). `implementation` in the Instance Descriptor has
+  at most 128 bytes (§4.1.10).
+- **Why:** server/go read up to 4 MiB of an answer, and server/cf up to 1 MiB. One returned an
+  answer between the two unchanged, and the other answered `502 identity_unavailable`. The largest
+  valid answer is a `GET accounts` answer with 64 statements, 4 links with OpenPGP signatures of
+  8192 bytes, and an address of 255 bytes. server/cf measured it at 977189 bytes. Only
+  `implementation` had no bound, so with one, every valid answer fits.
+- **Why 1 MiB:** it is the smallest power of two above the largest valid answer, and server/cf
+  already used it. A larger bound admits only answers that no valid identity needs.
+- **Gives up:** about 70 KB of headroom. A new member of the identity answer must fit in it, or the
+  bound changes with it.
+- **Rejected alternatives:** no bound in SPEC.md, with each implementation choosing its own (two
+  servers then answer the same peer differently). A bound on the answer alone, without one on
+  `implementation` (a valid answer could exceed it).

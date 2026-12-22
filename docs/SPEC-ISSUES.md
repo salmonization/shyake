@@ -18,21 +18,34 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### The address rule of check 2 and `PUT accounts/<address>/links`
 
 - Section: SPEC.md §9.3 check 2, §9.5.12
 - Found by: server/go, minor change 5
-- Question: check 2 asks that the address in the path be the account's address only for the
-  endpoints of §9.5.4 to §9.5.6, and an earlier resolution keeps the rule to those. §9.5.12 also
-  acts on the account in its path, but the list does not name it. May `flat_white` sign a
-  `PUT accounts/salmon@eee.coffee/links`, and if not, what is the answer?
-- Options: (a) the rule holds for §9.5.12 too, and the request answers `401 auth_failed`, as at
-  §9.5.4 to §9.5.6. (b) Another code. (c) No rule. The checks of §9.5.12 refuse every link that
-  does not name an identity of `salmon`, but an empty list from `flat_white` would remove
-  `salmon`'s links.
-- Blocks: nothing. server/go does (a), and the conformance suite of follow-up 15 expects (a).
+- Resolution: (a). Check 2 now names §9.5.12, and a request signed by another account answers
+  `401 auth_failed`. Without the rule, `flat_white` could remove `salmon`'s links with an empty
+  list. Both servers and the conformance suite already did this.
 
-## Resolved
+### The order of links
+
+- Section: SPEC.md §9.5.12, §16.3
+- Found by: conformance suite, follow-up 15
+- Resolution: the instance keeps the links in the order of the request, and an import keeps the
+  order of the export. `GET accounts/<address>` and the export list them in that order. Both
+  servers already did this, and the suite compares links in order.
+
+### The size of an answer from another instance
+
+- Section: SPEC.md §4.1.10, §10.5
+- Found by: server/cf, follow-up 5
+- Resolution: an instance reads at most 1048576 bytes of an answer and treats a longer answer as
+  none (D50). `implementation` has at most 128 bytes, so every valid answer is shorter. The largest
+  `GET accounts` answer, with 64 statements, 4 links of 8192 bytes, and a 255-byte address, is
+  977189 bytes.
 
 ### Which handshake headers reach a Cloudflare Worker
 
