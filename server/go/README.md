@@ -167,12 +167,17 @@ Opening:
 
 - The target check of §9.1 (no query) and the rate limit per client address run before the
   upgrade, as for every request. A request that is not a WebSocket upgrade by the test of §9.6
-  answers `400 bad_request`. The test is HTTP/1.1, `Upgrade` with the token `websocket`,
-  `Connection` with the token `Upgrade` (a list such as `keep-alive, Upgrade` passes, and tokens
-  are case-insensitive), one `Sec-WebSocket-Key` of 16 bytes, and `Sec-WebSocket-Version: 13`.
-  Every request that `websocket.Accept` would refuse fails it, so Accept never answers on its own.
-- A request with a `Sec-WebSocket-Version` other than `13` gets `Sec-WebSocket-Version: 13` with
-  its `400` (RFC 6455 §4.4). A request without the header gets a plain `400`.
+  answers `400 bad_request`. The test is HTTP/1.1, exactly one `Upgrade` whose value is the
+  single token `websocket`, `Connection` with the token `Upgrade` (a list such as
+  `keep-alive, Upgrade` passes, as do several `Connection` lines), exactly one `Sec-WebSocket-Key`
+  of 16 bytes, and exactly one `Sec-WebSocket-Version: 13`. `h2c, websocket`, or `Upgrade` sent
+  twice, is not an upgrade. Tokens are compared without regard to ASCII case only, so
+  `websoc\u212Aet` (Kelvin sign) and `web\u017Focket` (long s) fail, though `strings.EqualFold`
+  and coder/websocket would let them pass. Every request that `websocket.Accept` would refuse fails
+  the test, so Accept never answers on its own.
+- When any `Sec-WebSocket-Version` of a request is not `13`, for example `13` and `8` on two
+  lines, its `400` has `Sec-WebSocket-Version: 13` (RFC 6455 §4.4). A request without the header
+  gets a plain `400`, and so does every other `400` of `GET notify`.
 - Origin: coder/websocket refuses a request whose `Origin` differs from its `Host` with `403`.
   SPEC.md §9.6 forbids refusing a channel for its `Origin`, so the server sets
   `InsecureSkipVerify`. The login authenticates the channel, and no cookie is involved.
