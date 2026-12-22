@@ -18,7 +18,19 @@ Template:
 
 ## Open
 
-None yet.
+### The address rule of check 2 and `PUT accounts/<address>/links`
+
+- Section: SPEC.md §9.3 check 2, §9.5.12
+- Found by: server/go, minor change 5
+- Question: check 2 asks that the address in the path be the account's address only for the
+  endpoints of §9.5.4 to §9.5.6, and an earlier resolution keeps the rule to those. §9.5.12 also
+  acts on the account in its path, but the list does not name it. May `flat_white` sign a
+  `PUT accounts/salmon@eee.coffee/links`, and if not, what is the answer?
+- Options: (a) the rule holds for §9.5.12 too, and the request answers `401 auth_failed`, as at
+  §9.5.4 to §9.5.6. (b) Another code. (c) No rule. The checks of §9.5.12 refuse every link that
+  does not name an identity of `salmon`, but an empty list from `flat_white` would remove
+  `salmon`'s links.
+- Blocks: nothing. server/go does (a), and the conformance suite of follow-up 15 expects (a).
 
 ## Resolved
 
