@@ -55,6 +55,7 @@ type ExportAccount struct {
 	Endorsement  []byte
 	Statements   [][]byte
 	ReplacedKeys []shyake.DSAPublicKey
+	Links        []shyake.Link
 }
 
 // ExportEnvelope is one kind-3 envelope record (SPEC.md §16.3).
@@ -174,6 +175,22 @@ func (r *exportReader) address() (shyake.Address, error) {
 		return shyake.Address{}, err
 	}
 	return shyake.ParseAddress(s)
+}
+
+func (r *exportReader) var16() ([]byte, error) {
+	n, err := r.u16()
+	if err != nil {
+		return nil, err
+	}
+	rem := r.remaining()
+	if rem < 0 || int(n) > rem {
+		return nil, fmt.Errorf("var16 length %d exceeds remaining %d", n, rem)
+	}
+	b, err := r.next(int(n))
+	if err != nil {
+		return nil, err
+	}
+	return bytes.Clone(b), nil
 }
 
 func (r *exportReader) var32() ([]byte, error) {
@@ -415,6 +432,44 @@ func decodeExportAccount(r *exportReader) (ExportAccount, error) {
 		repKeys = append(repKeys, pk)
 	}
 
+	linkCount, err := r.u16()
+	if err != nil {
+		return ExportAccount{}, fmt.Errorf("links count: %w", err)
+	}
+	links := make([]shyake.Link, 0, linkCount)
+	for i := range linkCount {
+		text, err := r.var16()
+		if err != nil {
+			return ExportAccount{}, fmt.Errorf("links[%d].text: %w", i, err)
+		}
+		lIDBytes, err := r.next(shyake.DSAPublicKeySize)
+		if err != nil {
+			return ExportAccount{}, fmt.Errorf("links[%d].identity_key: %w", i, err)
+		}
+		lRecBytes, err := r.next(shyake.DSAPublicKeySize)
+		if err != nil {
+			return ExportAccount{}, fmt.Errorf("links[%d].recovery_key: %w", i, err)
+		}
+		lSigBytes, err := r.next(shyake.DSASignatureSize)
+		if err != nil {
+			return ExportAccount{}, fmt.Errorf("links[%d].signature: %w", i, err)
+		}
+		pgpSig, err := r.var16()
+		if err != nil {
+			return ExportAccount{}, fmt.Errorf("links[%d] openpgp sig: %w", i, err)
+		}
+		var lID, lRec shyake.DSAPublicKey
+		copy(lID[:], lIDBytes)
+		copy(lRec[:], lRecBytes)
+		links = append(links, shyake.Link{
+			Text:             text,
+			IdentityKey:      lID,
+			RecoveryKey:      lRec,
+			Signature:        bytes.Clone(lSigBytes),
+			OpenPGPSignature: pgpSig,
+		})
+	}
+
 	var idPub, recPub shyake.DSAPublicKey
 	copy(idPub[:], idBytes)
 	copy(recPub[:], recBytes)
@@ -425,6 +480,7 @@ func decodeExportAccount(r *exportReader) (ExportAccount, error) {
 		Endorsement:  bytes.Clone(endBytes),
 		Statements:   stmts,
 		ReplacedKeys: repKeys,
+		Links:        links,
 	}, nil
 }
 
@@ -673,6 +729,27 @@ func encodeExportAccount(a ExportAccount) ([]byte, error) {
 	for _, rk := range a.ReplacedKeys {
 		buf = append(buf, rk[:]...)
 	}
+	if buf, err = appendU16Len(buf, len(a.Links)); err != nil {
+		return nil, err
+	}
+	for i := range a.Links {
+		l := &a.Links[i]
+		if len(l.Signature) != shyake.DSASignatureSize {
+			return nil, fmt.Errorf(
+				"links[%d] signature length %d != %d",
+				i, len(l.Signature), shyake.DSASignatureSize,
+			)
+		}
+		if buf, err = appendVar16Bytes(buf, l.Text); err != nil {
+			return nil, err
+		}
+		buf = append(buf, l.IdentityKey[:]...)
+		buf = append(buf, l.RecoveryKey[:]...)
+		buf = append(buf, l.Signature...)
+		if buf, err = appendVar16Bytes(buf, l.OpenPGPSignature); err != nil {
+			return nil, err
+		}
+	}
 	return buf, nil
 }
 
@@ -778,6 +855,25 @@ func compareExportAccounts(a, b []ExportAccount) error {
 		}
 		if !slices.Equal(x.ReplacedKeys, y.ReplacedKeys) {
 			return fmt.Errorf("account %s replaced_keys mismatch", y.Address)
+		}
+		if err := compareLinks(y.Address.String(), x.Links, y.Links); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func compareLinks(label string, a, b []shyake.Link) error {
+	if len(a) != len(b) {
+		return fmt.Errorf("%s: link count mismatch: %d vs %d", label, len(a), len(b))
+	}
+	for i := range a {
+		if !bytes.Equal(a[i].Text, b[i].Text) ||
+			a[i].IdentityKey != b[i].IdentityKey ||
+			a[i].RecoveryKey != b[i].RecoveryKey ||
+			!bytes.Equal(a[i].Signature, b[i].Signature) ||
+			!bytes.Equal(a[i].OpenPGPSignature, b[i].OpenPGPSignature) {
+			return fmt.Errorf("%s: link[%d] mismatch", label, i)
 		}
 	}
 	return nil

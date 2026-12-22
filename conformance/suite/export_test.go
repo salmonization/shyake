@@ -44,6 +44,25 @@ func buildSampleExport(t *testing.T, host string) *InstanceExport {
 	}
 	burnRaw, _ := burnStmt.Marshal()
 
+	oldPGP := make([]byte, 20)
+	oldPGP[0] = 0x1a
+	newPGP := make([]byte, 32)
+	newPGP[0] = 0x2b
+	bigSig := make([]byte, shyake.MaxOpenPGPSignatureLen)
+	for i := range bigSig {
+		bigSig[i] = byte((i*31 + 7) & 0xff)
+	}
+	linkOld, err := BuildLink(
+		acct1.Address, acct1.Identity, acct1.Recovery, oldPGP, []byte{0x89, 0x01, 0x02},
+	)
+	if err != nil {
+		t.Fatalf("BuildLink old: %v", err)
+	}
+	linkNew, err := BuildLink(acct1.Address, newID, newRec, newPGP, bigSig)
+	if err != nil {
+		t.Fatalf("BuildLink new: %v", err)
+	}
+
 	return &InstanceExport{
 		Host:       host,
 		ExportedAt: now,
@@ -55,6 +74,7 @@ func buildSampleExport(t *testing.T, host string) *InstanceExport {
 				Endorsement:  newEnd.Marshal(),
 				Statements:   [][]byte{repRaw},
 				ReplacedKeys: []shyake.DSAPublicKey{origID},
+				Links:        []shyake.Link{linkOld, linkNew},
 			},
 			{
 				Address:     acct2.Address,

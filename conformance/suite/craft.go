@@ -1,9 +1,11 @@
 package suite
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sync/atomic"
@@ -21,6 +23,7 @@ const (
 	CtxBurn        = "shyake/v1/burn"
 	CtxReplace     = "shyake/v1/replace"
 	CtxRequest     = "shyake/v1/request"
+	CtxLink        = "shyake/v1/link"
 )
 
 var accountCounter atomic.Uint64
@@ -135,12 +138,16 @@ func appendVar8(dst []byte, s string) ([]byte, error) {
 }
 
 func appendVar16(dst []byte, s string) ([]byte, error) {
-	n := len(s)
+	return appendVar16Bytes(dst, []byte(s))
+}
+
+func appendVar16Bytes(dst []byte, b []byte) ([]byte, error) {
+	n := len(b)
 	if n < 0 || n > math.MaxUint16 {
 		return nil, fmt.Errorf("var16 length %d out of range", n)
 	}
 	dst = binary.BigEndian.AppendUint16(dst, uint16(n))
-	return append(dst, s...), nil
+	return append(dst, b...), nil
 }
 
 func appendVar32Bytes(dst []byte, b []byte) ([]byte, error) {
@@ -294,4 +301,60 @@ func CraftBurnStatement(
 	}
 	buf = append(buf, sig[:]...)
 	return buf, nil
+}
+
+// BuildLink constructs a valid OpenPGP link for (addr, idKey, recKey) using
+// lib/go/shyake (SPEC.md §8.7).
+func BuildLink(
+	addr shyake.Address,
+	idKey, recKey *shyake.SigningKey,
+	openPGPFP, openPGPSig []byte,
+) (shyake.Link, error) {
+	idPub := idKey.PublicKey()
+	recPub := recKey.PublicKey()
+	lt := &shyake.LinkText{
+		Address:     addr,
+		Fingerprint: shyake.FingerprintOf(idPub, recPub),
+		OpenPGP:     openPGPFP,
+	}
+	text, err := lt.Marshal()
+	if err != nil {
+		return shyake.Link{}, err
+	}
+	sig, err := shyake.SignLink(idKey, text)
+	if err != nil {
+		return shyake.Link{}, err
+	}
+	return shyake.Link{
+		Text:             text,
+		IdentityKey:      idPub,
+		RecoveryKey:      recPub,
+		Signature:        bytes.Clone(sig[:]),
+		OpenPGPSignature: bytes.Clone(openPGPSig),
+	}, nil
+}
+
+// MarshalRawLinksRequest encodes links into a PUT accounts/<address>/links JSON
+// body without enforcing SPEC.md §8.7 or §9.5.12 content limits, so tests can
+// send intentionally invalid links.
+func MarshalRawLinksRequest(links []shyake.Link) ([]byte, error) {
+	type rawLink struct {
+		Text             string `json:"text"`
+		IdentityKey      string `json:"identity_key"`
+		RecoveryKey      string `json:"recovery_key"`
+		Signature        string `json:"signature"`
+		OpenPGPSignature string `json:"openpgp_signature"`
+	}
+	items := make([]rawLink, len(links))
+	for i := range links {
+		l := &links[i]
+		items[i] = rawLink{
+			Text:             string(l.Text),
+			IdentityKey:      shyake.EncodeBase64(l.IdentityKey[:]),
+			RecoveryKey:      shyake.EncodeBase64(l.RecoveryKey[:]),
+			Signature:        shyake.EncodeBase64(l.Signature),
+			OpenPGPSignature: shyake.EncodeBase64(l.OpenPGPSignature),
+		}
+	}
+	return json.Marshal(map[string]any{"links": items})
 }
