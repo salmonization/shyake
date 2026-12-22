@@ -242,6 +242,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/race"
           go test -count=1 -timeout 20m -v -run TestFederation ./...
 
+      - name: Instance data export between server/go and server/cf
+        working-directory: conformance/suite
+        env:
+          SHYAKE_SUITE_SERVER: ${{ runner.temp }}/shyake-server-go
+          SHYAKE_SUITE_PEER: ${{ env.CF_SERVER }}
+          GORACE: log_path=${{ runner.temp }}/race/server
+        run: |
+          mkdir -p "$RUNNER_TEMP/race"
+          go test -count=1 -timeout 20m -v -run TestInstance/InstanceDataExport/CrossImplementation ./...
+
       - name: Check server/go for data races
         if: always()
         run: |
