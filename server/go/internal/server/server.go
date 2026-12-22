@@ -41,8 +41,19 @@ type Server struct {
 	loginWithin time.Duration
 }
 
+// maxImplementation is the most bytes of the descriptor's implementation
+// (SPEC.md §4.1.10).
+const maxImplementation = 128
+
+func cutImplementation(s string) string {
+	if len(s) > maxImplementation {
+		s = strings.ToValidUTF8(s[:maxImplementation], "")
+	}
+	return s
+}
+
 // New returns a Server. implementation is the descriptor's free text that
-// names the software and its version (SPEC.md §4.1.10).
+// names the software and its version, cut to 128 bytes (SPEC.md §4.1.10).
 func New(
 	cfg *config.Config, st *store.Store, fc *fed.Client,
 	log *slog.Logger, implementation string,
@@ -66,7 +77,7 @@ func New(
 			Federation:      cfg.Federation,
 			MaxEnvelopeSize: cfg.MaxEnvelopeSize,
 			PowBits:         cfg.PowBits,
-			Implementation:  implementation,
+			Implementation:  cutImplementation(implementation),
 			Notify:          cfg.NotifyOn(),
 		},
 		loginWithin: channelLoginWithin,

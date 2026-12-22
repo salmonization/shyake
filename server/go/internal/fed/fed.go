@@ -23,7 +23,9 @@ import (
 // §10.3 step 2, §11.1 step 6).
 const Timeout = 15 * time.Second
 
-const maxAnswer = 4 << 20
+// maxAnswer is how much of an answer the instance reads. A longer answer
+// counts as none (SPEC.md §10.5).
+const maxAnswer = 1048576
 
 // ErrRefused is a host that SPEC.md §10.5 does not let the instance reach.
 var ErrRefused = errors.New("fed: host refused")
@@ -87,7 +89,7 @@ func New(dev []string) *Client {
 // Do sends a request to path under https://<host>/_shyake/v1/ and returns the
 // answer, a redirect included. It returns ErrRefused, before it connects, for
 // a host that resolves to a reserved address. Any other error means that no
-// answer came.
+// answer came, or one longer than maxAnswer, which counts as none.
 func (c *Client) Do(ctx context.Context, method, host, path string, body []byte) (*Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
