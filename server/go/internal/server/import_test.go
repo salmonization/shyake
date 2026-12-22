@@ -21,6 +21,10 @@ func TestImportServesTheSameState(t *testing.T) {
 	for _, a := range []*account{salmon, flat, espresso} {
 		old.mustRegister(t, a)
 	}
+	links := []shyake.Link{salmon.link(t, 8192), salmon.link(t, 1)}
+	if ans := old.putLinks(t, salmon, linksBody(t, links...)); ans.status != http.StatusOK {
+		t.Fatalf("links: %d %s", ans.status, ans.body)
+	}
 	kept, keptID := seal(t, salmon, flat, "kept")
 	burned, burnedID := seal(t, salmon, flat, "burned")
 	for _, raw := range [][]byte{kept, burned} {
@@ -90,6 +94,7 @@ func TestImportServesTheSameState(t *testing.T) {
 	if ans := moved.register(t, espresso, ""); ans.status != http.StatusConflict {
 		t.Fatalf("destroyed address after import: %d %s", ans.status, ans.body)
 	}
+	sameLinks(t, moved.links(t, salmon), links...)
 	blocks := moved.signed(t, http.MethodGet, "blocks", flat, shyake.KeyIdentity, "", nil)
 	if !bytes.Contains(blocks.body, []byte(`"`+remote+`"`)) {
 		t.Fatalf("blocks after import: %s", blocks.body)

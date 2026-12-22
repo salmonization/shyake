@@ -397,6 +397,13 @@ func TestChannelNotifiesRelayedMail(t *testing.T) {
 
 func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	t.Helper()
+	newIdentity(t, in, a)
+}
+
+// newIdentity replaces the identity key of a and returns the new key. a
+// keeps its old key.
+func newIdentity(t *testing.T, in *testInstance, a *account) *shyake.SigningKey {
+	t.Helper()
 	newID, err := shyake.NewSigningKey()
 	if err != nil {
 		t.Fatal(err)
@@ -427,6 +434,7 @@ func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	if ans.status != http.StatusOK {
 		t.Fatalf("replace: %d %s", ans.status, ans.body)
 	}
+	return newID
 }
 
 func destroyAccount(t *testing.T, in *testInstance, a *account) {

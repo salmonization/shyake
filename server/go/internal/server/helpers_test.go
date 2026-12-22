@@ -97,7 +97,7 @@ type account struct {
 
 var counter atomic.Uint64
 
-func newAccount(t *testing.T, host, local string) *account {
+func newAccount(t testing.TB, host, local string) *account {
 	t.Helper()
 	if local == "" {
 		local = fmt.Sprintf("user%d", counter.Add(1))
@@ -140,7 +140,7 @@ func (a *answer) code() string {
 }
 
 func (in *testInstance) do(
-	t *testing.T, method, target string, headers map[string]string, body []byte,
+	t testing.TB, method, target string, headers map[string]string, body []byte,
 ) *answer {
 	t.Helper()
 	var rd io.Reader
@@ -169,9 +169,24 @@ func (in *testInstance) do(
 }
 
 func (in *testInstance) signed(
-	t *testing.T, method, target string, a *account, key shyake.KeyKind,
+	t testing.TB, method, target string, a *account, key shyake.KeyKind,
 	pow string, body []byte,
 ) *answer {
+	t.Helper()
+	h := in.signHeaders(t, method, target, a, key, body)
+	if h == nil {
+		return &answer{}
+	}
+	if pow != "" {
+		h["Shyake-Pow"] = pow
+	}
+	return in.do(t, method, target, h, body)
+}
+
+// signHeaders are the headers of SPEC.md §9.3 for a request signed now.
+func (in *testInstance) signHeaders(
+	t testing.TB, method, target string, a *account, key shyake.KeyKind, body []byte,
+) map[string]string {
 	t.Helper()
 	signer := a.identity
 	if key == shyake.KeyRecovery {
@@ -184,21 +199,17 @@ func (in *testInstance) signed(
 	})
 	if err != nil {
 		t.Error(err)
-		return &answer{}
+		return nil
 	}
-	h := map[string]string{
+	return map[string]string{
 		"Shyake-Address":   a.addr.String(),
 		"Shyake-Key":       key.String(),
 		"Shyake-Time":      strconv.FormatUint(now, 10),
 		"Shyake-Signature": shyake.EncodeBase64(sig[:]),
 	}
-	if pow != "" {
-		h["Shyake-Pow"] = pow
-	}
-	return in.do(t, method, target, h, body)
 }
 
-func mint(t *testing.T, challenge []byte) string {
+func mint(t testing.TB, challenge []byte) string {
 	t.Helper()
 	n, err := shyake.MintPow(context.Background(), challenge, shyake.MinPowBits)
 	if err != nil {
@@ -207,7 +218,7 @@ func mint(t *testing.T, challenge []byte) string {
 	return shyake.EncodeBase64(n[:])
 }
 
-func jsonBody(t *testing.T, v any) []byte {
+func jsonBody(t testing.TB, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -216,7 +227,7 @@ func jsonBody(t *testing.T, v any) []byte {
 	return b
 }
 
-func (in *testInstance) register(t *testing.T, a *account, invite string) *answer {
+func (in *testInstance) register(t testing.TB, a *account, invite string) *answer {
 	t.Helper()
 	id, rec := a.identity.PublicKey(), a.recovery.PublicKey()
 	m := map[string]string{
@@ -231,7 +242,7 @@ func (in *testInstance) register(t *testing.T, a *account, invite string) *answe
 	return in.signed(t, http.MethodPost, "accounts", a, shyake.KeyIdentity, pow, jsonBody(t, m))
 }
 
-func (in *testInstance) mustRegister(t *testing.T, a *account) {
+func (in *testInstance) mustRegister(t testing.TB, a *account) {
 	t.Helper()
 	if ans := in.register(t, a, ""); ans.status != http.StatusCreated {
 		t.Fatalf("register: %d %s", ans.status, ans.body)

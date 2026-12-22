@@ -23,7 +23,7 @@ type party struct {
 	end      *shyake.VerifiedEndorsement
 }
 
-func newParty(t *testing.T, addr string) *party {
+func newParty(t testing.TB, addr string) *party {
 	t.Helper()
 	p := &party{}
 	var err error
@@ -35,7 +35,27 @@ func newParty(t *testing.T, addr string) *party {
 	return p
 }
 
-func signingKey(t *testing.T) *shyake.SigningKey {
+// makeLink is a link from addr to an OpenPGP key, made with the identity of
+// p, and an OpenPGP signature of pgp bytes. The instance does not verify
+// OpenPGP signatures (SPEC.md §9.5.12).
+func makeLink(t testing.TB, addr shyake.Address, p *party, pgp int) shyake.Link {
+	t.Helper()
+	id, rec := p.identity.PublicKey(), p.recovery.PublicKey()
+	lt := shyake.LinkText{
+		Address: addr, Fingerprint: shyake.FingerprintOf(id, rec),
+		OpenPGP: bytes.Repeat([]byte{0xab}, 20),
+	}
+	text, err := lt.Marshal()
+	must(t, err)
+	sig, err := shyake.SignLink(p.identity, text)
+	must(t, err)
+	return shyake.Link{
+		Text: text, IdentityKey: id, RecoveryKey: rec, Signature: sig[:],
+		OpenPGPSignature: bytes.Repeat([]byte{0xc3}, pgp),
+	}
+}
+
+func signingKey(t testing.TB) *shyake.SigningKey {
 	t.Helper()
 	k, err := shyake.NewSigningKey()
 	if err != nil {
@@ -44,7 +64,7 @@ func signingKey(t *testing.T) *shyake.SigningKey {
 	return k
 }
 
-func (p *party) endorse(t *testing.T) {
+func (p *party) endorse(t testing.TB) {
 	t.Helper()
 	kem, err := shyake.NewKEMKey()
 	if err != nil {
@@ -161,7 +181,7 @@ func (d *dump) bytes(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
-func must(t *testing.T, err error) {
+func must(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
@@ -170,6 +190,7 @@ func must(t *testing.T, err error) {
 
 type world struct {
 	salmon, flat, remote *party
+	salmon0              *party
 	toFlat, fromRemote   shyake.MailID
 	toSelf               shyake.MailID
 	burnedOut, burnedIn  shyake.MailID
@@ -185,11 +206,17 @@ func validDump(t *testing.T) (*dump, *world) {
 		flat:   newParty(t, "flat_white@"+dumpHost),
 		remote: newParty(t, "cortado@"+remoteHost),
 	}
+	first := *w.salmon
+	w.salmon0 = &first
 	st1, old1 := w.salmon.replace(t)
 	st2, old2 := w.salmon.replace(t)
 	salmon := w.salmon.record()
 	salmon.Statements = [][]byte{st1, st2}
 	salmon.ReplacedKeys = []shyake.DSAPublicKey{old1, old2}
+	salmon.Links = []shyake.Link{
+		makeLink(t, w.salmon.addr, w.salmon, 1),
+		makeLink(t, w.salmon.addr, w.salmon0, shyake.MaxOpenPGPSignatureLen),
+	}
 
 	toFlat := seal(t, w.salmon, w.flat, dumpNow)
 	fromRemote := seal(t, w.remote, w.salmon, dumpNow)
@@ -273,6 +300,16 @@ func TestExportRoundTrip(t *testing.T) {
 	acc, err := b.Account(salmon)
 	if err != nil || len(acc.Replacements) != 2 || len(acc.ReplacedKeys) != 2 {
 		t.Fatalf("account after import: %+v %v", acc, err)
+	}
+	want := d.accounts[0].Links
+	if len(acc.Links) != len(want) {
+		t.Fatalf("links after import: %d, want %d", len(acc.Links), len(want))
+	}
+	for i, l := range acc.Links {
+		if !bytes.Equal(l.Text, want[i].Text) ||
+			!bytes.Equal(l.OpenPGPSignature, want[i].OpenPGPSignature) {
+			t.Fatalf("link %d after import differs", i)
+		}
 	}
 	if acc, err := b.Account("espresso@" + dumpHost); err != nil || !acc.Destroyed {
 		t.Fatalf("destroyed address after import: %+v %v", acc, err)
@@ -370,6 +407,37 @@ func addr(t *testing.T, s string) shyake.Address {
 }
 
 var importCases = []importCase{
+	{"five links", 3, func(t *testing.T, d *dump, w *world) []byte {
+		l := makeLink(t, w.salmon.addr, w.salmon, 1)
+		d.accounts[0].Links = append(d.accounts[0].Links, l, l, l)
+		return nil
+	}},
+	{"link signature invalid", 3, func(_ *testing.T, d *dump, _ *world) []byte {
+		d.accounts[0].Links[1].Signature[0] ^= 1
+		return nil
+	}},
+	{"link to another identity", 3, func(t *testing.T, d *dump, w *world) []byte {
+		other := newParty(t, w.salmon.addr.String())
+		d.accounts[0].Links[0] = makeLink(t, w.salmon.addr, other, 1)
+		return nil
+	}},
+	{"link of another account", 3, func(t *testing.T, d *dump, w *world) []byte {
+		d.accounts[0].Links[0] = makeLink(t, w.flat.addr, w.salmon, 1)
+		return nil
+	}},
+	{"link without an OpenPGP signature", 3, func(t *testing.T, d *dump, w *world) []byte {
+		d.accounts[0].Links[0] = makeLink(t, w.salmon.addr, w.salmon, 0)
+		return nil
+	}},
+	{"link with 8193 OpenPGP bytes", 3, func(t *testing.T, d *dump, w *world) []byte {
+		l := makeLink(t, w.salmon.addr, w.salmon, shyake.MaxOpenPGPSignatureLen+1)
+		d.accounts[0].Links[0] = l
+		return nil
+	}},
+	{"link text malformed", 3, func(_ *testing.T, d *dump, _ *world) []byte {
+		d.accounts[0].Links[0].Text = append(d.accounts[0].Links[0].Text, '\n')
+		return nil
+	}},
 	{"another host", 1, func(_ *testing.T, d *dump, _ *world) []byte {
 		d.host = remoteHost
 		return nil

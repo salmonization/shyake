@@ -281,6 +281,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, pattern *string) 
 		return s.writeError(w, errRateLimited)
 	}
 	limit := int64(65536)
+	if rt.bodyMax != 0 {
+		limit = rt.bodyMax
+	}
 	if rt.envelope {
 		limit = int64((s.cfg.MaxEnvelopeSize*4+2)/3) + 4096
 	}

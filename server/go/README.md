@@ -155,6 +155,42 @@ mv /var/lib/shyake/shyake.db.new /var/lib/shyake/shyake.db
 
 Then start the server again.
 
+## Links to OpenPGP Keys (SPEC.md §8.7, §9.5.12)
+
+`PUT accounts/<address>/links` replaces the account's links. `GET accounts/<address>` answers them
+in the order they were stored, and an empty list for an account without links.
+
+- Order of checks (SPEC.md §9.1): the target and the form of the address in the path, then the
+  body, then the request authentication of §9.3 with the identity key, then every link.
+- The body limit of this endpoint is 131072 bytes, and 65536 for the other endpoints that carry no
+  envelope. A larger body answers `400 bad_request`.
+- The body is parsed with `ParseLinksRequest` of lib/go. A body that breaks §9.1 answers
+  `400 bad_request`. More than 4 links answers `400 malformed_object`, even when one of them breaks
+  §9.1, since the count comes first.
+- The request must be signed by the account in the path. One signed by another account, or with
+  the recovery key, answers `401 auth_failed` (docs/SPEC-ISSUES.md).
+- Each link is checked with `CheckLinkToStore` of lib/go, against the fingerprint and the
+  statements of the account as authentication read them. One that fails answers
+  `400 malformed_object`, and nothing is stored. The instance does not verify OpenPGP signatures.
+- Success answers `200 {}`. The new list replaces the old one. An empty list removes every link.
+- A replacement keeps the links. Destruction deletes them with the rest of the account.
+
+Storage: the links are a member of the account record, so they are written, replaced, and deleted
+in the same transaction as the rest of the account. The write takes the keys that authentication
+read and runs only while the account is not destroyed and still has those keys. A replacement
+always changes the identity key and is the only change to the statements, so the same keys mean
+the same fingerprint and statements that the links were checked against. A `PUT` that races a
+replacement answers `401 auth_failed`, and one that races a destruction answers
+`410 account_destroyed`. Neither stores a link. bbolt runs write transactions one at a time, so a
+destruction that commits after the links deletes them.
+
+Measured with `go test -bench 'PutLinksLargest' ./internal/server` and
+`go test -bench 'LargestLinks' ./internal/store` on a 4-core 2.1 GHz Xeon: the largest request, 4
+links with an OpenPGP signature of 8192 bytes each (97111 bytes), takes about 5.3 ms and 1.7 MB in
+612 allocations, most of it 5 ML-DSA-87 verifications and the fsync of the write. Exporting an
+account with those links takes about 1.7 ms and 0.53 MB, and importing it about 2.4 ms and
+0.9 MB.
+
 ## Notification Channel (SPEC.md §9.6, D42)
 
 `GET notify` opens a WebSocket that tells a logged-in client when its inbox or sent folder gets a
@@ -246,9 +282,10 @@ server as its own process:
 ## Instance Data Export (SPEC.md §16.3)
 
 An instance data export moves the whole instance to another machine, or to another implementation
-that serves the same host. It holds the accounts, destroyed addresses, envelopes, mailbox entries,
-blocks, and burn records. It holds no secret key, but it shows who wrote to whom and when, and
-every block. Protect it as well as the state file. The file is written with mode 0600.
+that serves the same host. It holds the accounts with their links to OpenPGP keys, destroyed
+addresses, envelopes, mailbox entries, blocks, and burn records. It holds no secret key, but it
+shows who wrote to whom and when, and every block. Protect it as well as the state file. The file
+is written with mode 0600.
 
 It does not hold the configuration, invite codes, reserved local parts, or rate limit state. Copy
 the configuration to the new instance yourself, and keep the same `host`.
@@ -277,6 +314,8 @@ Then start the server as usual. The import:
 - Refuses, by check 1, a time above 2^53 − 1 in the header's `exported_at`, an envelope's
   `created_at`, an entry's `received_at`, or a burn record's `created_at` and `burned_at`. It does
   not check the times inside endorsements and statements (docs/SPEC-ISSUES.md).
+- Refuses, by check 3, an account with more than 4 links, or with a link that fails the checks of
+  SPEC.md §9.5.12 against the account's own identity and statements.
 - Stores every envelope and entry, even above `max_envelope_size` or `max_mailbox_bytes`. Those
   limits apply to new mail.
 - Keeps destroyed addresses reserved, and keeps burn records as SPEC.md §11.3 says, counted from
@@ -285,7 +324,7 @@ Then start the server as usual. The import:
   from before the move. Clients then list from the oldest entry again.
 
 A record body can be at most 8 MiB. The largest record that SPEC.md allows, an account with 64
-statements, is below 1 MiB.
+statements and 4 links, is below 1 MiB.
 
 Both commands exit with 0 on success and with 1 when they fail. Under the suite contract
 (`conformance/suite/README.md`), the server runs the action that `SHYAKE_SUITE_ACTION` names
@@ -375,7 +414,8 @@ Concurrency: each request that changes state runs in one bbolt write transaction
 write transactions one at a time. Every check that a write depends on runs again inside that
 transaction: the account's keys did not change since the signature was checked, the address is
 free, the invite has a use left, the stored endorsement is older, the mail is not burned, the
-recipient has not blocked the sender, and the mailbox has space. Two requests that race therefore
+recipient has not blocked the sender, and the mailbox has space. Unchanged keys also mean unchanged
+statements, which the checks of links depend on. Two requests that race therefore
 see each other's writes in some order and never interleave. Signatures, proofs of work, and
 outbound requests run outside transactions, so they never hold the write lock. Reads use
 concurrent read transactions.
