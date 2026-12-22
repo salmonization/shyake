@@ -619,12 +619,15 @@ so that they are not proposed again without a new reason.
   treats a longer answer as none (SPEC.md §10.5). `implementation` in the Instance Descriptor has
   at most 128 bytes (§4.1.10).
 - **Why:** server/go read up to 4 MiB of an answer, and server/cf up to 1 MiB. One returned an
-  answer between the two unchanged, and the other answered `502 identity_unavailable`. The largest
-  valid answer is a `GET accounts` answer with 64 statements, 4 links with OpenPGP signatures of
-  8192 bytes, and an address of 255 bytes. server/cf measured it at 977189 bytes. Only
-  `implementation` had no bound, so with one, every valid answer fits.
-- **Why 1 MiB:** it is the smallest power of two above the largest valid answer, and server/cf
-  already used it. A larger bound admits only answers that no valid identity needs.
+  answer between the two unchanged, and the other answered `502 identity_unavailable`. Without
+  whitespace or unknown members, the largest answer is a `GET accounts` answer with 64 statements,
+  4 links with OpenPGP signatures of 8192 bytes, and an address of 255 bytes. server/cf measured it
+  at 977189 bytes. Only `implementation` had no bound, so with one, every such answer fits.
+- **Why decoded bytes:** Go's HTTP client and the `fetch` of workerd both remove gzip by
+  themselves, so both servers already counted the decoded bytes. A small compressed answer that
+  decodes to much more is then cut at the same point.
+- **Why 1 MiB:** it is the smallest power of two above that answer, and server/cf already used it.
+  A larger bound admits only answers that no valid identity needs.
 - **Gives up:** about 70 KB of headroom. A new member of the identity answer must fit in it, or the
   bound changes with it.
 - **Rejected alternatives:** no bound in SPEC.md, with each implementation choosing its own (two

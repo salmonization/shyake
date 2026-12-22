@@ -1917,8 +1917,9 @@ come from addresses that anyone can write. An instance MUST therefore:
 - Not follow HTTP redirects.
 - Use HTTPS, on port 443 or on the port in the address.
 - Wait at most 15 seconds for each answer, and treat a later answer as none.
-- Read at most 1048576 bytes of each answer, and treat a longer answer as none. Every valid answer
-  is shorter.
+- Read at most 1048576 bytes of each answer, counted after any content coding is removed, and
+  treat a longer answer as none. An answer without whitespace between tokens, and without members
+  this specification does not define, is always shorter.
 
 A reserved address is an IPv4 address in a block of the table below, an IPv6 address outside
 `2000::/3`, or an IPv6 address in a block of the table below. An IPv4-mapped IPv6 address

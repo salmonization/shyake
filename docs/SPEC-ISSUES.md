@@ -42,10 +42,12 @@ None yet.
 
 - Section: SPEC.md §4.1.10, §10.5
 - Found by: server/cf, follow-up 5
-- Resolution: an instance reads at most 1048576 bytes of an answer and treats a longer answer as
-  none (D50). `implementation` has at most 128 bytes, so every valid answer is shorter. The largest
+- Resolution: an instance reads at most 1048576 bytes of an answer, counted after any content
+  coding is removed, and treats a longer answer as none (D50). `implementation` has at most 128
+  bytes, so every answer without whitespace or unknown members is shorter. The largest such
   `GET accounts` answer, with 64 statements, 4 links of 8192 bytes, and a 255-byte address, is
-  977189 bytes.
+  977189 bytes. server/cf found that whitespace and unknown members can make a valid answer longer,
+  and server/go asked how gzip counts, after the first wording.
 
 ### Which handshake headers reach a Cloudflare Worker
 
