@@ -1,5 +1,5 @@
 import {hostOf, isAddress, isHost} from './address';
-import {toBase64url} from './bytes';
+import {toBase64url, utf8} from './bytes';
 import {PUBLIC_KEY_SIZE} from './crypto';
 import {JsonError, JsonValue, Members, binary, parseJsonObject} from './json';
 import {Link, TooManyLinks, linkJson, parseLinks} from './link';
@@ -29,6 +29,9 @@ export class BodyError extends Error {
   }
 }
 
+/** SPEC.md §4.1.10, in bytes of UTF-8. */
+export const MAX_IMPLEMENTATION = 128;
+
 const REGISTRATION = ['open', 'invite', 'closed'];
 const FEDERATION = ['open', 'allowlist', 'off'];
 
@@ -49,7 +52,9 @@ export function parseDescriptor(m: Members): Descriptor {
     maxEnvelopeSize < 65536 ||
     maxEnvelopeSize > 786432 ||
     powBits < 16 ||
-    powBits > 28
+    powBits > 28 ||
+    (implementation !== undefined &&
+      utf8(implementation).length > MAX_IMPLEMENTATION)
   ) {
     throw new BodyError('descriptor_value');
   }

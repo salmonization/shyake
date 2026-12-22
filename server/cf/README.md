@@ -182,10 +182,12 @@ seconds of CPU time for each request, and an import runs entirely inside the obj
   (§6.6). `POST mail` with it took 54 ms of wall time in all, Worker, object, and storage, and
   `GET mail/<mail_id>` returns it byte for byte.
 - A body of `ceil(786432 × 4 / 3) + 4096` bytes is read, and one byte more answers `413`.
-- The largest `GET accounts/<address>` answer, 64 statements and 4 links of 8192-byte OpenPGP
-  signatures for an address of 255 bytes, is 977189 bytes (`test/cpu.test.ts`). An answer from
-  another instance is read up to 1 MiB (1048576 bytes), so 71387 bytes are left. A longer
-  `implementation` in the other instance's descriptor uses them.
+- The largest `GET accounts/<address>` answer, written without white space, has 64 statements, 4
+  links of 8192-byte OpenPGP signatures, an address of 255 bytes, and an `implementation` of 128
+  ASCII bytes, the most §4.1.10 allows. It is 977295 bytes (`test/cpu.test.ts`), 71281 below the
+  bound of the next item. With the 22 bytes of `shyake-server-cf 0.1.0` it is 977189 bytes.
+- An answer from another instance is read up to 1048576 bytes (§10.5, D50). One byte more counts
+  as no answer, and an identity lookup answers `502 identity_unavailable` (`test/answers.test.ts`).
 - 45 such envelopes give an export of 36 MB, above the 32 MiB limit of one RPC message. It streams
   out of one object and into another in under a second.
 
@@ -442,6 +444,7 @@ connection is made. The code itself:
 - uses HTTPS on the port of the host, and plain HTTP only for hosts that `SHYAKE_DEV_ALLOW_HOSTS`
   names.
 - waits at most 15 seconds for a request and its answer (§10.3), for identity lookups too.
+- reads at most 1048576 bytes of an answer, and treats a longer one as none.
 - sets `global_fetch_strictly_public`, so a request to a host in the same Cloudflare zone goes over
   the public Internet and not straight to an origin.
 

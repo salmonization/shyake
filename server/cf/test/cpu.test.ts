@@ -10,8 +10,7 @@ import {
 import {fingerprint, sha256, verify} from '../src/crypto';
 import {DecodedRecord} from '../src/exportfmt';
 import {isAddress} from '../src/address';
-import {IMPLEMENTATION} from '../src/config';
-import {identityBody, parseIdentity} from '../src/identity';
+import {MAX_IMPLEMENTATION, identityBody, parseIdentity} from '../src/identity';
 import {Link, checkLinkToStore, linkJson, parseLinks} from '../src/link';
 import {Members, parseJsonObject} from '../src/json';
 import {
@@ -21,6 +20,7 @@ import {
   verifyEndorsement,
   verifyEnvelope,
 } from '../src/objects';
+import {MAX_ANSWER} from '../src/outbound';
 import {powValid, requestSigningBytes} from '../src/protocol';
 import {checkChain, checkLinks} from '../src/store';
 import {Account, endorsement, newAccount, now, sign} from './helpers';
@@ -290,15 +290,15 @@ it('keeps the largest GET accounts answer within MAX_ANSWER', async () => {
           max_envelope_size: 786432,
           pow_bits: 28,
           notify: true,
-          implementation: IMPLEMENTATION,
+          implementation: 'i'.repeat(MAX_IMPLEMENTATION),
         },
       ),
     ),
   );
   console.log(
     `largest GET accounts answer: ${answer.length} bytes, ` +
-      `${(1 << 20) - answer.length} below MAX_ANSWER`,
+      `${MAX_ANSWER - answer.length} below MAX_ANSWER`,
   );
-  expect(answer.length).toBeLessThanOrEqual(1 << 20);
+  expect(answer.length).toBeLessThanOrEqual(MAX_ANSWER);
   expect(parseIdentity(answer, address).replacements).toHaveLength(64);
 });
