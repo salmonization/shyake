@@ -4,7 +4,8 @@ import {Config, federationAllows} from './config';
 /** How long an instance waits for another instance (SPEC.md §10.3). */
 export const OUTBOUND_TIMEOUT_MS = 15_000;
 
-const MAX_ANSWER = 1 << 20;
+/** The longest answer an instance reads from another (SPEC.md §10.5). */
+export const MAX_ANSWER = 1048576;
 
 /** The blocks of the table of SPEC.md §10.5, as [first octets, prefix]. */
 const RESERVED_V4: [number[], number][] = [
