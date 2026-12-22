@@ -546,6 +546,15 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		lr(EncodeBase64(salmonLink.Signature), EncodeBase64(salmonLink.Signature)+"="),
 		ReasonTextForm,
 	)
+	text := `"text": "` + strings.ReplaceAll(salmonLink.Text, "\n", `\n`) + `"`
+	num := strings.Replace(lj, text, `"text": 1`, 1)
+	five := strings.Join([]string{lj, lj, num, lj, lj}, ", ")
+	ii(
+		"links_5_bad_entry",
+		"Five links, the third with a number for its text. The count is checked before "+
+			"the members of each link (§9.5.12).",
+		ir(`"links": []`, `"links": [`+five+`]`), ReasonListLength,
+	)
 	ii("replacements_null", "replacements null.", ir(`["`+sb+`"]`, `null`), ReasonJSONType)
 	ii(
 		"replacement_number", "An entry of replacements is a number.",
@@ -632,11 +641,9 @@ func (g *gen) linksRequests(f *jsonBodiesFile, l linkFields) {
 	li("missing_links", "links is REQUIRED.", `{}`, bad, ReasonJSONMissing)
 	li("links_null", "links null.", `{"links": null}`, bad, ReasonJSONType)
 	li("link_string", "An entry of links is a string.", `{"links": ["x"]}`, bad, ReasonJSONType)
-	li(
-		"link_text_number", "The text of a link is a number.",
-		lr(`"text": "`+strings.ReplaceAll(l.Text, "\n", `\n`)+`"`, `"text": 1`),
-		bad, ReasonJSONType,
-	)
+	text := `"text": "` + strings.ReplaceAll(l.Text, "\n", `\n`) + `"`
+	num := strings.Replace(lj, text, `"text": 1`, 1)
+	li("link_text_number", "The text of a link is a number.", body(num), bad, ReasonJSONType)
 	li(
 		"link_identity_key_short", "The identity_key of a link has 30 bytes.",
 		lr(k, k[:40]), bad, ReasonLength,
@@ -655,6 +662,12 @@ func (g *gen) linksRequests(f *jsonBodiesFile, l linkFields) {
 		"Five links: at most 4. The instance checks the count with the body, before "+
 			"§9.3, and answers malformed_object.",
 		body(lj, lj, lj, lj, lj), mal, ReasonListLength,
+	)
+	li(
+		"links_5_bad_entry",
+		"Five links, the third with a number for its text. The instance checks the "+
+			"count before the members of each link, and answers malformed_object.",
+		body(lj, lj, num, lj, lj), mal, ReasonListLength,
 	)
 }
 

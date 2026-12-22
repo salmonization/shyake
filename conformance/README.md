@@ -153,7 +153,9 @@ In `links_request_invalid`, a body that breaks §9.1 answers `bad_request`, a ke
 length and a base64url value with padding included. More than 4 links answers `malformed_object`,
 as §9.5.12 says. The checks of the links themselves, after §9.3, are the `store_*` lists of
 `link.json`. `largest` is the largest valid body: 4 links, each with an `openpgp_signature` of
-8192 bytes. Its description gives its size, within the 131072 bytes of §9.1.
+8192 bytes. Its description gives its size, within the 131072 bytes of §9.1. The count of links is
+checked before the members of each link, so 5 links where one also breaks §9.1 answer
+`malformed_object` too (`links_5_bad_entry`).
 
 ### Client Conformance files
 
