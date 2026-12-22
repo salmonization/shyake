@@ -1,8 +1,18 @@
 import {expect, it} from 'vitest';
-import {Writer, concat, fromBase64url, toBase64url, utf8} from '../src/bytes';
+import {
+  Writer,
+  concat,
+  fromBase64url,
+  toBase64url,
+  toHex,
+  utf8,
+} from '../src/bytes';
 import {fingerprint, sha256, verify} from '../src/crypto';
 import {DecodedRecord} from '../src/exportfmt';
-import {parseIdentity} from '../src/identity';
+import {isAddress} from '../src/address';
+import {IMPLEMENTATION} from '../src/config';
+import {identityBody, parseIdentity} from '../src/identity';
+import {Link, checkLinkToStore, linkJson, parseLinks} from '../src/link';
 import {Members, parseJsonObject} from '../src/json';
 import {
   decodeEndorsement,
@@ -12,7 +22,7 @@ import {
   verifyEnvelope,
 } from '../src/objects';
 import {powValid, requestSigningBytes} from '../src/protocol';
-import {checkChain} from '../src/store';
+import {checkChain, checkLinks} from '../src/store';
 import {Account, endorsement, newAccount, now, sign} from './helpers';
 
 const results: string[] = [];
@@ -171,5 +181,124 @@ it('measures the CPU of the heaviest paths', async () => {
     },
   )();
 
-  expect(results).toHaveLength(5);
+  const links = await bigLinks(last);
+  const linksBody = utf8(JSON.stringify({links: links.map(linkJson)}));
+  expect(linksBody.length).toBeGreaterThan(97000);
+  expect(linksBody.length).toBeLessThanOrEqual(131072);
+  const linksSigned = async () =>
+    requestSigningBytes({
+      method: 'PUT',
+      host: 'eee.coffee',
+      path: `accounts/${last.address}/links`,
+      address: last.address,
+      key: 'identity',
+      time: 1n << 40n,
+      bodyHash: await sha256(linksBody),
+    });
+  const linksSig = await sign(
+    last.identity.privateKey,
+    'shyake/v1/request',
+    await linksSigned(),
+  );
+  await bench(
+    'PUT links, 4 links of 8192-byte OpenPGP signatures (Worker)',
+    async () => {
+      const m = new Members(parseJsonObject(linksBody));
+      const parsed = parseLinks(m.array('links'));
+      const signed = await linksSigned();
+      expect(
+        await verify(last.identityKey, signed, linksSig, 'shyake/v1/request'),
+      ).toBe(true);
+      const known = new Set([
+        toHex(await fingerprint(last.identityKey, last.recoveryKey)),
+        ...statements.map(s => toHex(decodeReplacement(s).oldFingerprint)),
+      ]);
+      for (const l of parsed) {
+        expect(await checkLinkToStore(last.address, l, known)).toBeNull();
+      }
+    },
+  )();
+
+  record.links = links;
+  await bench(
+    'import one account with 64 statements and 4 links (Durable Object)',
+    async () => {
+      await verifyEndorsement(record.endorsementObj, record.identityKey);
+      await checkChain(record);
+      await checkLinks(record);
+    },
+  )();
+
+  expect(results).toHaveLength(7);
+});
+
+/** Four links to a's identity, each with 8192 bytes of OpenPGP signature. */
+async function bigLinks(a: Account, address = a.address): Promise<Link[]> {
+  const fp = toHex(await fingerprint(a.identityKey, a.recoveryKey));
+  const text =
+    'SHYAKE IDENTITY LINK\n' +
+    `address: ${address}\n` +
+    `fingerprint: ${fp}\n` +
+    `openpgp: ${'AB'.repeat(32)}\n`;
+  const signature = await sign(
+    a.identity.privateKey,
+    'shyake/v1/link',
+    utf8(text),
+  );
+  const l = {
+    text,
+    identityKey: a.identityKey,
+    recoveryKey: a.recoveryKey,
+    signature,
+    openpgpSignature: new Uint8Array(8192).fill(0x88),
+  };
+  return [l, l, l, l];
+}
+
+it('keeps the largest GET accounts answer within MAX_ANSWER', async () => {
+  const host = `${'x'.repeat(63)}.${'y'.repeat(63)}.${'z'.repeat(63)}.${'w'.repeat(30)}`;
+  const address = `${'s'.repeat(32)}@${host}`;
+  expect([address.length, isAddress(address)]).toEqual([255, true]);
+  const a = await newAccount();
+  const statement = concat(
+    new Writer()
+      .magic('SHYR')
+      .ascii8(address)
+      .bytes(new Uint8Array(32))
+      .bytes(a.identityKey)
+      .bytes(a.recoveryKey)
+      .u64(BigInt(now()))
+      .finish(),
+    new Uint8Array(4627),
+  );
+  const answer = utf8(
+    JSON.stringify(
+      identityBody(
+        {
+          address,
+          identityKey: a.identityKey,
+          recoveryKey: a.recoveryKey,
+          endorsement: await endorsement(a),
+          replacements: Array(64).fill(statement),
+          links: await bigLinks(a, address),
+        },
+        {
+          protocol: 1,
+          host,
+          registration: 'invite',
+          federation: 'allowlist',
+          max_envelope_size: 786432,
+          pow_bits: 28,
+          notify: true,
+          implementation: IMPLEMENTATION,
+        },
+      ),
+    ),
+  );
+  console.log(
+    `largest GET accounts answer: ${answer.length} bytes, ` +
+      `${(1 << 20) - answer.length} below MAX_ANSWER`,
+  );
+  expect(answer.length).toBeLessThanOrEqual(1 << 20);
+  expect(parseIdentity(answer, address).replacements).toHaveLength(64);
 });

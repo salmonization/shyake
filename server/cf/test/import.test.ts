@@ -46,6 +46,7 @@ async function exportOf(
       endorsement: e,
       statements: [],
       replacedKeys: [],
+      links: [],
     };
     parts.push(encodeRecord(rec));
   }

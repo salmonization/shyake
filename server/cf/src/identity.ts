@@ -1,7 +1,8 @@
 import {hostOf, isAddress, isHost} from './address';
-import {fromBase64url, toBase64url} from './bytes';
+import {toBase64url} from './bytes';
 import {PUBLIC_KEY_SIZE} from './crypto';
-import {JsonError, JsonValue, Members, parseJsonObject} from './json';
+import {JsonError, JsonValue, Members, binary, parseJsonObject} from './json';
+import {Link, TooManyLinks, linkJson, parseLinks} from './link';
 import {
   Endorsement,
   ReplacementStatement,
@@ -75,14 +76,6 @@ export interface Identity {
   instance: Descriptor;
 }
 
-export function binary(v: string, length?: number): Uint8Array {
-  const b = fromBase64url(v);
-  if (b === null || (length !== undefined && b.length !== length)) {
-    throw new JsonError('json_type');
-  }
-  return b;
-}
-
 /** Parses an identity answer for asked as a client does (SPEC.md §9.5.2). */
 export function parseIdentity(body: Uint8Array, asked: string): Identity {
   const m = new Members(parseJsonObject(body));
@@ -98,7 +91,12 @@ export function parseIdentity(body: Uint8Array, asked: string): Identity {
     throw new BodyError('address_mismatch');
   }
   if (replacementsRaw.length > 64) throw new BodyError('list_too_long');
-  checkLinks(links);
+  try {
+    parseLinks(links);
+  } catch (e) {
+    if (e instanceof TooManyLinks) throw new BodyError('list_too_long');
+    throw e;
+  }
   return {
     address,
     identityKey,
@@ -107,23 +105,6 @@ export function parseIdentity(body: Uint8Array, asked: string): Identity {
     replacements: replacementsRaw.map(r => decodeReplacement(binary(r))),
     instance,
   };
-}
-
-/**
- * Checks the links of an identity answer by the rules of SPEC.md §9.1 and
- * §9.5.2. The instance does not use them.
- */
-function checkLinks(links: JsonValue[]) {
-  if (links.length > 4) throw new BodyError('list_too_long');
-  for (const l of links) {
-    if (!(l instanceof Map)) throw new JsonError('json_type');
-    const m = new Members(l);
-    m.string('text');
-    binary(m.string('identity_key'), PUBLIC_KEY_SIZE);
-    binary(m.string('recovery_key'), PUBLIC_KEY_SIZE);
-    binary(m.string('signature'));
-    binary(m.string('openpgp_signature'));
-  }
 }
 
 function stringOf(v: JsonValue): string {
@@ -137,6 +118,7 @@ export interface StoredIdentity {
   recoveryKey: Uint8Array;
   endorsement: Uint8Array;
   replacements: Uint8Array[];
+  links: Link[];
 }
 
 export function identityBody(s: StoredIdentity, instance: Descriptor) {
@@ -146,7 +128,7 @@ export function identityBody(s: StoredIdentity, instance: Descriptor) {
     recovery_key: toBase64url(s.recoveryKey),
     endorsement: toBase64url(s.endorsement),
     replacements: s.replacements.map(toBase64url),
-    links: [],
+    links: s.links.map(linkJson),
     instance,
   };
 }

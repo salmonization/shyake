@@ -142,6 +142,7 @@ function exportSeed(): Uint8Array {
       endorsement: hex(endorsement.valid[0].encoded),
       statements: [hex(replacement.valid[0].encoded)],
       replacedKeys: [rk],
+      links: [],
     },
     {kind: 2, address: 'gone@eee.coffee'},
     {kind: 3, envelope: env},

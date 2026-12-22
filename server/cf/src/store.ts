@@ -19,6 +19,7 @@ import {
   encodeRecord,
 } from './exportfmt';
 import {StoredIdentity} from './identity';
+import {Link, MAX_LINKS, checkLinkToStore} from './link';
 import {
   MAX_VALIDITY,
   decodeEnvelope,
@@ -120,6 +121,16 @@ CREATE TABLE IF NOT EXISTS statements (
   replaced_key BLOB NOT NULL,
   PRIMARY KEY (address, idx)
 );
+CREATE TABLE IF NOT EXISTS links (
+  address TEXT NOT NULL,
+  idx INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  identity_key BLOB NOT NULL,
+  recovery_key BLOB NOT NULL,
+  signature BLOB NOT NULL,
+  openpgp_signature BLOB NOT NULL,
+  PRIMARY KEY (address, idx)
+);
 CREATE TABLE IF NOT EXISTS destroyed (address TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS envelopes (
   mail_id BLOB PRIMARY KEY,
@@ -179,6 +190,7 @@ interface Channel {
 const DATA_TABLES = [
   'accounts',
   'statements',
+  'links',
   'destroyed',
   'envelopes',
   'entries',
@@ -548,7 +560,52 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
           'SELECT statement FROM statements WHERE address = ? ORDER BY idx',
           address,
         ).map(r => bytes(r.statement)),
+        links: this.links(address),
       };
+    });
+  }
+
+  private links(address: string): Link[] {
+    return this.rows(
+      'SELECT * FROM links WHERE address = ? ORDER BY idx',
+      address,
+    ).map(r => ({
+      text: r.text as string,
+      identityKey: bytes(r.identity_key),
+      recoveryKey: bytes(r.recovery_key),
+      signature: bytes(r.signature),
+      openpgpSignature: bytes(r.openpgp_signature),
+    }));
+  }
+
+  private insertLinks(address: string, links: Link[]): void {
+    links.forEach((l, i) =>
+      this.sql.exec(
+        `INSERT INTO links (address, idx, text, identity_key, recovery_key,
+           signature, openpgp_signature) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        address,
+        i,
+        l.text,
+        blob(l.identityKey),
+        blob(l.recoveryKey),
+        blob(l.signature),
+        blob(l.openpgpSignature),
+      ),
+    );
+  }
+
+  /**
+   * SPEC.md §9.5.12: replaces the account's links, which the Worker checked
+   * against the identity of auth.key. An identity key never returns to an
+   * account, and a destroyed address stays reserved, so while auth.key is
+   * the account's identity key, its fingerprints are the ones checked.
+   */
+  putLinks(auth: Auth, links: Link[]): Result<null> {
+    return this.run(true, () => {
+      this.authed(auth);
+      this.sql.exec('DELETE FROM links WHERE address = ?', auth.address);
+      this.insertLinks(auth.address, links);
+      return null;
     });
   }
 
@@ -693,6 +750,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       this.sql.exec('DELETE FROM entries WHERE address = ?', a);
       for (const r of ids) this.dropIfUnreferenced(r.mail_id);
       this.sql.exec('DELETE FROM statements WHERE address = ?', a);
+      this.sql.exec('DELETE FROM links WHERE address = ?', a);
       this.sql.exec('DELETE FROM blocks WHERE address = ?', a);
       this.sql.exec('DELETE FROM accounts WHERE address = ?', a);
       this.sql.exec('INSERT INTO destroyed (address) VALUES (?)', a);
@@ -1217,6 +1275,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
           endorsement: bytes(a.endorsement),
           statements: st.map(s => bytes(s.statement)),
           replacedKeys: st.map(s => bytes(s.replaced_key)),
+          links: this.links(a.address as string),
         });
         key = a.address;
       }
@@ -1449,6 +1508,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
           throw new ImportError('an endorsement does not verify');
         }
         await checkChain(rec);
+        await checkLinks(rec);
         this.ctx.storage.transactionSync(() => {
           this.sql.exec(
             `INSERT INTO accounts (address, identity_key, recovery_key,
@@ -1469,6 +1529,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
               blob(rec.replacedKeys[i]),
             ),
           );
+          this.insertLinks(rec.address, rec.links);
         });
         return;
       case 2:
@@ -1663,5 +1724,22 @@ export async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
       !equal(last.newRecoveryKey, rec.recoveryKey))
   ) {
     throw bad('chain does not end at its identity');
+  }
+}
+
+/** SPEC.md §16.3 check 3: at most 4 links, each passing §9.5.12. */
+export async function checkLinks(rec: Extract<DecodedRecord, {kind: 1}>) {
+  if (rec.links.length > MAX_LINKS) {
+    throw new ImportError('an account has more than 4 links');
+  }
+  const known = new Set([
+    toHex(await fingerprint(rec.identityKey, rec.recoveryKey)),
+    ...rec.statementObjs.map(s => toHex(s.oldFingerprint)),
+  ]);
+  for (const l of rec.links) {
+    const reason = await checkLinkToStore(rec.address, l, known);
+    if (reason !== null) {
+      throw new ImportError(`an account has a link that fails (${reason})`);
+    }
   }
 }

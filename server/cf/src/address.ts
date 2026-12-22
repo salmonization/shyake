@@ -70,7 +70,8 @@ export function canonicalAddress(s: string): string | null {
   return isAddress(a) ? a : null;
 }
 
-function asciiLower(s: string): string {
+/** s with A to Z in lowercase, and every other character as it is. */
+export function asciiLower(s: string): string {
   return s.replace(/[A-Z]+/g, c => c.toLowerCase());
 }
 
