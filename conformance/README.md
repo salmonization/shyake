@@ -140,6 +140,11 @@ Other failures:
 body is given as `body`, a JSON string, or as `body_hex` when the bytes are not valid UTF-8. Each
 vector has one of the two.
 
+`implementation` has at most 128 bytes, counted in UTF-8 after the JSON escapes are decoded. The
+`implementation_*` vectors of `descriptor_valid` hold 128 bytes, in ASCII and with the 3-byte
+character `€`. Those of `descriptor_invalid` hold 129 bytes, and so does
+`instance_implementation_129_bytes` in an identity answer. They fail with `descriptor_value`.
+
 | List | Meaning |
 |---|---|
 | `descriptor_valid` | The body of `GET instance` parses to `descriptor`. `implementation` is `null` when the body has none |

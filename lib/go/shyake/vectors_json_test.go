@@ -219,6 +219,26 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		"notify_false", "notify false. Absent, as in basic, also means false.",
 		r(`"pow_bits": 22,`, `"pow_bits": 22, "notify": false,`), baseFields,
 	)
+	implAs := func(v string) (string, descriptorFields) {
+		d := baseFields
+		d.Implementation = strp(v)
+		return r(`"shyake-server-go v1.0.0"`, `"`+v+`"`), d
+	}
+	ascii128 := "shyake-server-go v1.0.0 " + strings.Repeat("x", 128-24)
+	euro128 := strings.Repeat("€", 42) + "v1"
+	b, d := implAs(ascii128)
+	dv(
+		"implementation_128_bytes",
+		"implementation of 128 ASCII bytes, the most §4.1.10 allows.",
+		b, d,
+	)
+	b, d = implAs(euro128)
+	dv(
+		"implementation_multibyte_128",
+		"implementation of 42 € (3 bytes each in UTF-8) and v1: 44 characters, 128 bytes. "+
+			"The limit counts UTF-8 bytes.",
+		b, d,
+	)
 	nest := func(depth int, inner string) string {
 		x := strings.Repeat("[", depth-1) + inner + strings.Repeat("]", depth-1)
 		return r(`"protocol": 1,`, `"protocol": 1, "x": `+x+`,`)
@@ -402,6 +422,18 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	)
 	di("pow_15", "pow_bits 15.", r(`22`, `15`), ReasonDescriptorValue)
 	di("pow_29", "pow_bits 29.", r(`22`, `29`), ReasonDescriptorValue)
+	b, _ = implAs(ascii128 + "x")
+	di(
+		"implementation_129_bytes", "implementation of 129 ASCII bytes: at most 128.",
+		b, ReasonDescriptorValue,
+	)
+	b, _ = implAs(strings.Repeat("€", 43))
+	di(
+		"implementation_multibyte_129",
+		"implementation of 43 €: 43 characters, 129 bytes in UTF-8. "+
+			"The limit counts bytes.",
+		b, ReasonDescriptorValue,
+	)
 	di(
 		"host_uppercase", "host EEE.coffee is not canonical.",
 		r(`"eee.coffee"`, `"EEE.coffee"`), ReasonAddress,
@@ -497,6 +529,11 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	ii(
 		"instance_value", "instance has pow_bits 29.",
 		ir(`"pow_bits": 22`, `"pow_bits": 29`), ReasonDescriptorValue,
+	)
+	long := strings.Repeat("x", MaxImplementationLen+1)
+	ii(
+		"instance_implementation_129_bytes", "instance has an implementation of 129 bytes.",
+		ir(`"shyake-server-go v1.0.0"`, `"`+long+`"`), ReasonDescriptorValue,
 	)
 	ii(
 		"missing_replacements", "Every member is REQUIRED.",

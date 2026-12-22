@@ -1,11 +1,13 @@
 package shyake
 
-// Instance Descriptor limits of SPEC.md §12.4 and §13.1.
+// Instance Descriptor limits of SPEC.md §4.1.10, §12.4 and §13.1.
 const (
 	MinEnvelopeSize = 65536
 	MaxEnvelopeSize = 786432
 	MinPowBits      = 16
 	MaxPowBits      = 28
+
+	MaxImplementationLen = 128
 )
 
 // Registration policies of SPEC.md §12.2.
@@ -116,6 +118,9 @@ func instanceDescriptor(v jsonValue) (*InstanceDescriptor, error) {
 	if _, ok := v.member("implementation"); ok {
 		if d.Implementation, err = v.str("implementation"); err != nil {
 			return nil, err
+		}
+		if len(d.Implementation) > MaxImplementationLen {
+			return nil, malformed(ReasonDescriptorValue, "implementation")
 		}
 	}
 	return d, nil
