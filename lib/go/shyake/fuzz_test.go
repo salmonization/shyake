@@ -3,8 +3,10 @@ package shyake
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"unicode/utf8"
 )
@@ -352,6 +354,43 @@ func FuzzParseLinkText(f *testing.F) {
 		out, err := lt.Marshal()
 		if err != nil || !bytes.Equal(out, b) {
 			t.Fatalf("re-encoding differs: %v", err)
+		}
+	})
+}
+
+func FuzzParseLinksRequest(f *testing.F) {
+	var jf jsonBodiesFile
+	b := must(os.ReadFile(filepath.Join(vectorDir, "json_bodies.json")))
+	if err := json.Unmarshal(b, &jf); err != nil {
+		f.Fatal(err)
+	}
+	for _, v := range jf.LinksValid {
+		f.Add(v.bytes())
+	}
+	for _, v := range jf.LinksInvalid {
+		f.Add(v.bytes())
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		links, err := ParseLinksRequest(b)
+		if err != nil {
+			if !errors.Is(err, ErrJSON) && !errors.Is(err, ErrMalformed) {
+				t.Fatalf("refused with %v", err)
+			}
+			return
+		}
+		if len(links) > MaxLinks {
+			t.Fatalf("accepted %d links", len(links))
+		}
+		out, err := LinksRequest(links)
+		if err != nil {
+			return
+		}
+		again, err := ParseLinksRequest(out)
+		if err != nil || !reflect.DeepEqual(again, links) {
+			t.Fatalf("re-encoding parses to other links: %v", err)
+		}
+		if second, err := LinksRequest(again); err != nil || !bytes.Equal(second, out) {
+			t.Fatalf("encoding is not stable: %v", err)
 		}
 	})
 }
