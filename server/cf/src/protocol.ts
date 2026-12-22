@@ -1,4 +1,4 @@
-import {isAddress, isHost} from './address';
+import {asciiLower, isAddress, isHost} from './address';
 import {Writer, concat, utf8} from './bytes';
 import {sha256} from './crypto';
 
@@ -32,6 +32,14 @@ export function parseTarget(t: string): Target | null {
     }
   }
   return {segments, params, duplicateParam};
+}
+
+/**
+ * Whether an `Upgrade` value is the single token `websocket`, compared
+ * without regard to ASCII case (SPEC.md §9.6).
+ */
+export function isWebSocketUpgrade(v: string | null): boolean {
+  return v !== null && asciiLower(v) === 'websocket';
 }
 
 export type KeyKind = 'identity' | 'recovery';

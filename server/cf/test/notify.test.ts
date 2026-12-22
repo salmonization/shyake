@@ -10,6 +10,7 @@ import {parseDescriptor} from '../src/identity';
 import {Members, parseJsonObject} from '../src/json';
 import {fingerprint} from '../src/crypto';
 import worker from '../src/index';
+import {isWebSocketUpgrade} from '../src/protocol';
 import {InstanceStore} from '../src/store';
 import {UPGRADE, login, loginMessage, open} from './channel';
 import {
@@ -100,6 +101,20 @@ describe('opening the channel (SPEC.md §9.6)', () => {
     expect(res.status).toBe(101);
     res.webSocket!.accept();
     res.webSocket!.close();
+  });
+
+  it('compares the Upgrade token without regard to ASCII case only', () => {
+    expect(isWebSocketUpgrade('websocket')).toBe(true);
+    expect(isWebSocketUpgrade('WebSocket')).toBe(true);
+    for (const v of [
+      'websoc\u212Aet',
+      'web\u017Focket',
+      'h2c, websocket',
+      '',
+      null,
+    ]) {
+      expect(isWebSocketUpgrade(v)).toBe(false);
+    }
   });
 
   it('sends a new challenge for each channel', async () => {

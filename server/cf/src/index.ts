@@ -27,6 +27,7 @@ import {contact, mayContact, outboundAllowed, readLimited} from './outbound';
 import {
   KeyKind,
   Target,
+  isWebSocketUpgrade,
   parseTarget,
   powValid,
   requestSigningBytes,
@@ -592,9 +593,7 @@ async function receiveBurn(c: Ctx): Promise<Response> {
  * that an open channel costs nothing while no mail arrives (D42).
  */
 async function openChannel(c: Ctx): Promise<Response> {
-  if (c.req.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
-    fail('bad_request');
-  }
+  if (!isWebSocketUpgrade(c.req.headers.get('upgrade'))) fail('bad_request');
   return c.store.fetch('https://store/notify', {
     headers: {upgrade: 'websocket'},
   });

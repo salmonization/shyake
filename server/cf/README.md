@@ -252,12 +252,9 @@ address of this host, an unknown or destroyed account, a signature that does not
 wrong size, or does not verify, or an identity replaced while the signature was checked. The
 `Origin` header is not read.
 
-Handshake: the Worker answers `400 bad_request` unless `Upgrade` is `websocket`, in any case. The
-workerd runtime returns a WebSocket for nothing else, and §9.6 makes `h2c, websocket` no upgrade.
-The Worker does not check `Connection`, `Sec-WebSocket-Key`, or `Sec-WebSocket-Version` yet. §9.6
-lets a platform handle them (D49): under `wrangler dev` the Worker sees headers that miniflare
-made, and Cloudflare's documentation does not say what the edge passes. The runtime handles the
-rest of the handshake, and it can answer a malformed one with `101`, `426`, or a plain text `400`.
+Handshake: the Worker answers `400 bad_request` unless `Upgrade` is the single token `websocket`,
+compared without regard to ASCII case. It leaves the other headers of the handshake to the
+platform, as "Notify handshake" under What Depends on the Platform says.
 
 ### What the channel costs on the Free plan
 
@@ -436,6 +433,26 @@ plan. The decoding of percent-encodings and the uppercase hex then stop. The rew
 and the merging of adjacent slashes stay. For `workers.dev`, no documentation says whether
 normalization can be turned off. Its settings are those of a zone, and `workers.dev` is not the
 operator's zone. Either setting is fine for clients.
+
+### Notify handshake (§9.6, D49)
+
+The Worker checks only `Upgrade`: one value, the single token `websocket`, compared without regard
+to ASCII case (`websoc\u212Aet`, with a Kelvin sign, is not an upgrade). It answers anything else
+`400 bad_request`. It does not check `Connection`, `Sec-WebSocket-Key`, or
+`Sec-WebSocket-Version`, and leaves them to the platform. A review measured what each platform
+does with them:
+
+| Platform | What the Worker sees | What the platform answers itself |
+|---|---|---|
+| workerd alone (`workerd serve`) | The four headers as the client sent them, with lowercase names and repeated headers joined with `, ` | A plain text `400` (`Missing Sec-WebSocket-Key`) without a key. `426` with `Sec-WebSocket-Version: 13` for a missing version or one other than 13. `101` without `Connection`, for a short key, and for two keys |
+| `wrangler dev` (the suites and CI) | `connection: Upgrade`, a new valid key, and `sec-websocket-version: 13`, whatever the client sent. No `Upgrade` and no `Connection` for `h2c, websocket`, two `Upgrade` headers, or non-ASCII characters | After the Worker answers `101`, miniflare checks the client's headers: a plain text `400` without a key, and `426` with the version header for another version, two version headers (`13` and `8`) included |
+| Cloudflare's edge | Not documented | Not known |
+
+Under `wrangler dev` a check of the three headers would never fire, since the Worker sees only what
+miniflare made. What the edge passes is to be measured on a deployed Worker (PLAN.md). Until then
+server/cf leaves the three headers to the platform, and decides after the measurement whether to
+check them. A client always sends a valid handshake (§9.6), so only a malformed one gets a
+different answer from server/go, and the login authenticates every channel.
 
 ### Logs (§13.4, D33)
 
