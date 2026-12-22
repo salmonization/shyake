@@ -176,6 +176,10 @@ func (d *Decoder) account(p *parser) (*Account, error) {
 		copy(k[:], p.next(len(k)))
 		a.ReplacedKeys = append(a.ReplacedKeys, k)
 	}
+	n = p.u16()
+	for i := 0; i < int(n) && p.ok(); i++ {
+		a.Links = append(a.Links, p.link())
+	}
 	if err := p.finish(); err != nil {
 		return nil, err
 	}
@@ -210,7 +214,25 @@ func (d *Decoder) account(p *parser) (*Account, error) {
 		}
 		seen[k] = true
 	}
+	if err := checkLinks(a, statements); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+// checkLinks is the last part of import check 3: at most 4 links, each
+// passing the checks of SPEC.md §9.5.12.
+func checkLinks(a *Account, statements []*shyake.ReplacementStatement) error {
+	if len(a.Links) > shyake.MaxLinks {
+		return Reject(3, "an account has more than 4 links")
+	}
+	current := shyake.FingerprintOf(a.IdentityKey, a.RecoveryKey)
+	for i := range a.Links {
+		if shyake.CheckLinkToStore(a.Address, &a.Links[i], current, statements) != nil {
+			return Reject(3, "a link fails the checks of SPEC.md §9.5.12")
+		}
+	}
+	return nil
 }
 
 func (d *Decoder) destroyed(p *parser) (string, error) {
@@ -360,6 +382,25 @@ func (p *parser) var32() []byte {
 		return nil
 	}
 	return p.next(int(n))
+}
+
+func (p *parser) var16() []byte {
+	n := p.u16()
+	if p.why == "" && int(n) > len(p.b) {
+		p.fail("a length runs past the end of a record")
+		return nil
+	}
+	return p.next(int(n))
+}
+
+func (p *parser) link() shyake.Link {
+	var l shyake.Link
+	l.Text = p.var16()
+	copy(l.IdentityKey[:], p.next(len(l.IdentityKey)))
+	copy(l.RecoveryKey[:], p.next(len(l.RecoveryKey)))
+	l.Signature = p.next(shyake.DSASignatureSize)
+	l.OpenPGPSignature = p.var16()
+	return l
 }
 
 func (p *parser) ascii8() string {

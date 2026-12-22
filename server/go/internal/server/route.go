@@ -8,13 +8,15 @@ import (
 
 // route is one endpoint of SPEC.md §9.5. pattern names it in logs. params
 // are the query parameters it defines. envelope marks the endpoints whose
-// body carries an envelope (SPEC.md §9.1).
+// body carries an envelope, and bodyMax a body limit other than 65536 bytes
+// (SPEC.md §9.1).
 type route struct {
 	pattern  string
 	handle   handler
 	params   []string
 	envelope bool
 	channel  bool
+	bodyMax  int64
 }
 
 type handler func(*Server, *request) (*reply, error)
@@ -45,6 +47,10 @@ var (
 	routeRelayBurn   = endpoint("POST relay/burn", (*Server).relayBurnIn)
 	routeNotify      = &route{pattern: "GET notify", channel: true}
 )
+
+var routeLinks = &route{
+	pattern: "PUT accounts/{address}/links", handle: (*Server).putLinks, bodyMax: 131072,
+}
 
 // match returns the endpoint for a method and the segments of a path, or nil
 // (SPEC.md §9.1).
@@ -111,6 +117,8 @@ func match3(method string, segs []string) *route {
 		return routeEndorsement
 	case http.MethodPost + " replacement":
 		return routeReplacement
+	case http.MethodPut + " links":
+		return routeLinks
 	}
 	return nil
 }

@@ -397,6 +397,13 @@ func TestChannelNotifiesRelayedMail(t *testing.T) {
 
 func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	t.Helper()
+	newIdentity(t, in, a)
+}
+
+// newIdentity replaces the identity key of a and returns the new key. a
+// keeps its old key.
+func newIdentity(t *testing.T, in *testInstance, a *account) *shyake.SigningKey {
+	t.Helper()
 	newID, err := shyake.NewSigningKey()
 	if err != nil {
 		t.Fatal(err)
@@ -427,6 +434,7 @@ func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	if ans.status != http.StatusOK {
 		t.Fatalf("replace: %d %s", ans.status, ans.body)
 	}
+	return newID
 }
 
 func destroyAccount(t *testing.T, in *testInstance, a *account) {
@@ -735,10 +743,33 @@ func TestChannelHandshake(t *testing.T) {
 			h.Set("Connection", "keep-alive, Upgrade")
 			h.Set("Upgrade", "WebSocket")
 		}), http.StatusSwitchingProtocols, ""},
-		{"split headers", upgrade(func(h http.Header) {
+		{"split connection", upgrade(func(h http.Header) {
 			h["Connection"] = []string{"keep-alive", "UPGRADE"}
-			h["Upgrade"] = []string{"h2c", "websocket"}
 		}), http.StatusSwitchingProtocols, ""},
+		{"two upgrade headers", upgrade(func(h http.Header) {
+			h["Upgrade"] = []string{"h2c", "websocket"}
+		}), http.StatusBadRequest, ""},
+		{"upgrade token list", upgrade(func(h http.Header) {
+			h.Set("Upgrade", "h2c, websocket")
+		}), http.StatusBadRequest, ""},
+		{"kelvin sign in upgrade", upgrade(func(h http.Header) {
+			h.Set("Upgrade", "websoc\u212Aet")
+		}), http.StatusBadRequest, ""},
+		{"long s in upgrade", upgrade(func(h http.Header) {
+			h.Set("Upgrade", "web\u017Focket")
+		}), http.StatusBadRequest, ""},
+		{"kelvin sign in connection", upgrade(func(h http.Header) {
+			h.Set("Connection", "\u212Aeep-alive")
+		}), http.StatusBadRequest, ""},
+		{"long s in connection", upgrade(func(h http.Header) {
+			h.Set("Connection", "clo\u017Fe")
+		}), http.StatusBadRequest, ""},
+		{"versions 13 and 8", upgrade(func(h http.Header) {
+			h.Add("Sec-WebSocket-Version", "8")
+		}), http.StatusBadRequest, "13"},
+		{"two versions 13", upgrade(func(h http.Header) {
+			h.Add("Sec-WebSocket-Version", "13")
+		}), http.StatusBadRequest, ""},
 		{"version 8", upgrade(func(h http.Header) {
 			h.Set("Sec-WebSocket-Version", "8")
 		}), http.StatusBadRequest, "13"},
@@ -796,5 +827,25 @@ func TestChannelHandshake(t *testing.T) {
 				t.Errorf("Sec-WebSocket-Version %q, want %q", v, tc.version)
 			}
 		})
+	}
+}
+
+// SPEC.md §9.6 compares tokens without regard to ASCII case only. "upgrade"
+// has no k or s, so this checks the Connection path with other tokens.
+func TestHeaderTokenASCIIFold(t *testing.T) {
+	cases := []struct {
+		value, token string
+		want         bool
+	}{
+		{"Keep-Alive, Upgrade", "keep-alive", true},
+		{"\u212Aeep-alive, Upgrade", "keep-alive", false},
+		{"Upgrade, clo\u017Fe", "close", false},
+		{"UPGRADE", "upgrade", true},
+	}
+	for _, tc := range cases {
+		h := http.Header{"Connection": {tc.value}}
+		if got := headerToken(h, "Connection", tc.token); got != tc.want {
+			t.Errorf("headerToken(%q, %q) = %v", tc.value, tc.token, got)
+		}
 	}
 }

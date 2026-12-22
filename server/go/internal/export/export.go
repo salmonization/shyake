@@ -86,6 +86,7 @@ type Account struct {
 	NotBefore    uint64
 	Statements   [][]byte
 	ReplacedKeys []shyake.DSAPublicKey
+	Links        []shyake.Link
 }
 
 // Envelope is a record of kind 3.
@@ -176,6 +177,15 @@ func (x *Writer) Account(a *Account) error {
 	for _, k := range a.ReplacedKeys {
 		b.raw(k[:])
 	}
+	b.len16(len(a.Links))
+	for i := range a.Links {
+		l := &a.Links[i]
+		b.var16(l.Text)
+		b.raw(l.IdentityKey[:])
+		b.raw(l.RecoveryKey[:])
+		b.fixed(l.Signature, shyake.DSASignatureSize)
+		b.var16(l.OpenPGPSignature)
+	}
 	return x.record(KindAccount, b)
 }
 
@@ -250,7 +260,15 @@ type enc struct {
 func (e *enc) fail()          { e.err = errors.New("export: a field is out of range") }
 func (e *enc) raw(b []byte)   { e.b = append(e.b, b...) }
 func (e *enc) u64(v uint64)   { e.b = binary.BigEndian.AppendUint64(e.b, v) }
+func (e *enc) var16(b []byte) { e.len16(len(b)); e.raw(b) }
 func (e *enc) var32(b []byte) { e.len32(len(b)); e.raw(b) }
+
+func (e *enc) fixed(b []byte, n int) {
+	if len(b) != n {
+		e.fail()
+	}
+	e.raw(b)
+}
 
 func (e *enc) ascii8(s string) {
 	if n := len(s); n < 0 || n > math.MaxUint8 {

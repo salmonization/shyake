@@ -17,9 +17,20 @@ type Account struct {
 	NotBefore    uint64   `json:"not_before,omitempty"`
 	Replacements [][]byte `json:"replacements,omitempty"`
 	ReplacedKeys [][]byte `json:"replaced_keys,omitempty"`
+	Links        []Link   `json:"links,omitempty"`
 	InboxBytes   int64    `json:"inbox_bytes,omitempty"`
 	Seq          uint64   `json:"seq,omitempty"`
 	Destroyed    bool     `json:"destroyed,omitempty"`
+}
+
+// Link is a stored link to an OpenPGP key that passed the checks of SPEC.md
+// §9.5.12.
+type Link struct {
+	Text             []byte `json:"text"`
+	IdentityKey      []byte `json:"identity_key"`
+	RecoveryKey      []byte `json:"recovery_key"`
+	Signature        []byte `json:"signature"`
+	OpenPGPSignature []byte `json:"openpgp_signature"`
 }
 
 // Keys are the two public keys of an account at the time a request was
@@ -182,6 +193,21 @@ func (s *Store) PutEndorsement(addr string, k Keys, endorsement []byte, notBefor
 	})
 }
 
+// PutLinks replaces the account's links (SPEC.md §9.5.12). k are the keys
+// against whose fingerprint and statements the links were checked. Keys
+// change with every replacement, so links checked against keys that are no
+// longer current are refused, as is an account destroyed meanwhile.
+func (s *Store) PutLinks(addr string, k Keys, links []Link) error {
+	return s.db.Update(func(tx *bolt.Tx) error {
+		a, err := authorized(tx, addr, k)
+		if err != nil {
+			return err
+		}
+		a.Links = links
+		return putAccount(tx, addr, a)
+	})
+}
+
 // Replacement is a verified identity replacement (SPEC.md §7.5, §9.5.5).
 type Replacement struct {
 	Statement      []byte
@@ -193,7 +219,7 @@ type Replacement struct {
 
 // Replace applies an identity replacement made against keys k. It refuses a
 // 65th statement and a new identity key that the account used before
-// (SPEC.md §8.4, §9.5.5).
+// (SPEC.md §8.4, §9.5.5). It keeps the account's links (SPEC.md §9.5.12).
 func (s *Store) Replace(addr string, k Keys, r Replacement) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		a, err := authorized(tx, addr, k)
@@ -217,8 +243,8 @@ func (s *Store) Replace(addr string, k Keys, r Replacement) error {
 	})
 }
 
-// Destroy deletes an account's keys, endorsement, statements, blocks, and
-// mailbox entries, and keeps its address reserved (SPEC.md §7.6).
+// Destroy deletes an account's keys, endorsement, statements, links, blocks,
+// and mailbox entries, and keeps its address reserved (SPEC.md §7.6).
 func (s *Store) Destroy(addr string, k Keys) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := authorized(tx, addr, k); err != nil {

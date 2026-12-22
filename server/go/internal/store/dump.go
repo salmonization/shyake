@@ -75,6 +75,13 @@ func exportAccounts(tx *bolt.Tx, x *export.Writer) error {
 			copy(key[:], old)
 			rec.ReplacedKeys = append(rec.ReplacedKeys, key)
 		}
+		for _, l := range a.Links {
+			el := shyake.Link{Text: l.Text, Signature: l.Signature}
+			el.OpenPGPSignature = l.OpenPGPSignature
+			copy(el.IdentityKey[:], l.IdentityKey)
+			copy(el.RecoveryKey[:], l.RecoveryKey)
+			rec.Links = append(rec.Links, el)
+		}
 		return x.Account(rec)
 	})
 	if err != nil {
@@ -186,6 +193,7 @@ func importRecord(tx *bolt.Tx, rec any) error {
 			NotBefore:    r.NotBefore,
 			Replacements: r.Statements,
 			ReplacedKeys: keyBytes(r.ReplacedKeys),
+			Links:        storedLinks(r.Links),
 		})
 	case string:
 		return importAccount(tx, r, &Account{Destroyed: true})
@@ -222,6 +230,21 @@ func keyBytes(keys []shyake.DSAPublicKey) [][]byte {
 	out := make([][]byte, len(keys))
 	for i := range keys {
 		out[i] = keys[i][:]
+	}
+	return out
+}
+
+func storedLinks(links []shyake.Link) []Link {
+	var out []Link
+	for i := range links {
+		l := &links[i]
+		out = append(out, Link{
+			Text:             l.Text,
+			IdentityKey:      l.IdentityKey[:],
+			RecoveryKey:      l.RecoveryKey[:],
+			Signature:        l.Signature,
+			OpenPGPSignature: l.OpenPGPSignature,
+		})
 	}
 	return out
 }

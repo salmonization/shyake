@@ -181,25 +181,63 @@ func (s *Server) identityChanged(addr string) {
 // websocket.Accept would refuse fails it, so none gets Accept's own answer.
 func isUpgrade(r *http.Request) bool {
 	if r.ProtoMajor != 1 || r.ProtoMinor < 1 ||
-		!headerToken(r.Header, "Connection", "upgrade") ||
-		!headerToken(r.Header, "Upgrade", "websocket") ||
-		r.Header.Get("Sec-WebSocket-Version") != "13" {
+		!headerToken(r.Header, "Connection", "upgrade") {
+		return false
+	}
+	up := r.Header.Values("Upgrade")
+	if len(up) != 1 || !asciiFold(strings.Trim(up[0], " \t"), "websocket") {
+		return false
+	}
+	ver := r.Header.Values("Sec-WebSocket-Version")
+	if len(ver) != 1 || ver[0] != "13" {
 		return false
 	}
 	keys := r.Header.Values("Sec-WebSocket-Key")
 	if len(keys) != 1 {
 		return false
 	}
-	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(keys[0]))
+	k, err := base64.StdEncoding.DecodeString(strings.Trim(keys[0], " \t"))
 	return err == nil && len(k) == 16
 }
 
 func headerToken(h http.Header, name, token string) bool {
 	for _, v := range h.Values(name) {
 		for t := range strings.SplitSeq(v, ",") {
-			if strings.EqualFold(strings.TrimSpace(t), token) {
+			if asciiFold(strings.Trim(t, " \t"), token) {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// asciiFold compares without regard to ASCII case only, as SPEC.md §9.6
+// asks. strings.EqualFold also folds U+212A to k and U+017F to s.
+func asciiFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCII(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + 'a' - 'A'
+	}
+	return c
+}
+
+// otherVersion reports a Sec-WebSocket-Version other than 13, which gets
+// the version header with its 400 (SPEC.md §9.6, RFC 6455 §4.4).
+func otherVersion(h http.Header) bool {
+	for _, v := range h.Values("Sec-WebSocket-Version") {
+		if v != "13" {
+			return true
 		}
 	}
 	return false
@@ -209,7 +247,7 @@ func headerToken(h http.Header, name, token string) bool {
 // log once the channel ends.
 func (s *Server) openChannel(w http.ResponseWriter, r *http.Request) int {
 	if !isUpgrade(r) {
-		if v, sent := r.Header["Sec-Websocket-Version"]; sent && v[0] != "13" {
+		if otherVersion(r.Header) {
 			w.Header().Set("Sec-WebSocket-Version", "13")
 		}
 		return s.writeError(w, badRequest("The request is not a WebSocket upgrade."))

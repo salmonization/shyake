@@ -16,8 +16,18 @@ type identityAnswer struct {
 	RecoveryKey  string     `json:"recovery_key"`
 	Endorsement  string     `json:"endorsement"`
 	Replacements []string   `json:"replacements"`
-	Links        []struct{} `json:"links"`
+	Links        []linkJSON `json:"links"`
 	Instance     descriptor `json:"instance"`
+}
+
+// linkJSON is a link to an OpenPGP key as GET accounts carries it (SPEC.md
+// §8.7).
+type linkJSON struct {
+	Text             string `json:"text"`
+	IdentityKey      string `json:"identity_key"`
+	RecoveryKey      string `json:"recovery_key"`
+	Signature        string `json:"signature"`
+	OpenPGPSignature string `json:"openpgp_signature"`
 }
 
 func (s *Server) getInstance(*request) (*reply, error) { return ok(s.desc) }
@@ -89,11 +99,20 @@ func (s *Server) getAccount(q *request) (*reply, error) {
 		RecoveryKey:  shyake.EncodeBase64(a.RecoveryKey),
 		Endorsement:  shyake.EncodeBase64(a.Endorsement),
 		Replacements: make([]string, 0, len(a.Replacements)),
-		Links:        []struct{}{},
+		Links:        make([]linkJSON, 0, len(a.Links)),
 		Instance:     s.desc,
 	}
 	for _, st := range a.Replacements {
 		ans.Replacements = append(ans.Replacements, shyake.EncodeBase64(st))
+	}
+	for _, l := range a.Links {
+		ans.Links = append(ans.Links, linkJSON{
+			Text:             string(l.Text),
+			IdentityKey:      shyake.EncodeBase64(l.IdentityKey),
+			RecoveryKey:      shyake.EncodeBase64(l.RecoveryKey),
+			Signature:        shyake.EncodeBase64(l.Signature),
+			OpenPGPSignature: shyake.EncodeBase64(l.OpenPGPSignature),
+		})
 	}
 	return ok(ans)
 }
@@ -317,5 +336,52 @@ func (s *Server) destroy(q *request) (*reply, error) {
 		return nil, storeError(err)
 	}
 	s.identityChanged(addr.String())
+	return ok(empty{})
+}
+
+// putLinks is PUT accounts/<address>/links. It checks the body, then the
+// request authentication, then every link (SPEC.md §9.1, §9.5.12). The store
+// writes the links only if the account still has the keys they were checked
+// against.
+func (s *Server) putLinks(q *request) (*reply, error) {
+	addr, err := pathAddress(q.segs[1])
+	if err != nil {
+		return nil, err
+	}
+	links, err := shyake.ParseLinksRequest(q.body)
+	if errors.Is(err, shyake.ErrMalformed) {
+		return nil, malformed("The request has more than 4 links.")
+	}
+	if err != nil {
+		return nil, badRequest("The body is not a valid links request.")
+	}
+	p, err := s.authenticate(q, shyake.KeyIdentity, &addr)
+	if err != nil {
+		return nil, err
+	}
+	statements := make([]*shyake.ReplacementStatement, len(p.replacements))
+	for i, raw := range p.replacements {
+		if statements[i], err = shyake.ParseReplacementStatement(raw); err != nil {
+			return nil, err
+		}
+	}
+	current := shyake.FingerprintOf(p.identity, p.recovery)
+	stored := make([]store.Link, len(links))
+	for i := range links {
+		l := &links[i]
+		if shyake.CheckLinkToStore(addr, l, current, statements) != nil {
+			return nil, malformed("A link fails the checks of SPEC.md §9.5.12.")
+		}
+		stored[i] = store.Link{
+			Text:             l.Text,
+			IdentityKey:      l.IdentityKey[:],
+			RecoveryKey:      l.RecoveryKey[:],
+			Signature:        l.Signature,
+			OpenPGPSignature: l.OpenPGPSignature,
+		}
+	}
+	if err := s.st.PutLinks(addr.String(), p.keys, stored); err != nil {
+		return nil, storeError(err)
+	}
 	return ok(empty{})
 }

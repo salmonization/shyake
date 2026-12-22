@@ -24,6 +24,49 @@ func seedExport(t testing.TB, write func(*Writer) error) []byte {
 	return buf.Bytes()
 }
 
+// linkedAccount is an account record of addr with one link to an OpenPGP
+// key (SPEC.md §16.3, §9.5.12).
+func linkedAccount(t testing.TB, addr shyake.Address) *Account {
+	t.Helper()
+	id, err := shyake.NewSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := shyake.NewSigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kem, err := shyake.NewKEMKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, err := shyake.SignEndorsement(id, kem.PublicKey(), 1764300000, 1764400000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Account{
+		Address: addr, IdentityKey: id.PublicKey(), RecoveryKey: rec.PublicKey(),
+		Endorsement: end.Marshal(),
+	}
+	lt := shyake.LinkText{
+		Address: addr, Fingerprint: shyake.FingerprintOf(a.IdentityKey, a.RecoveryKey),
+		OpenPGP: bytes.Repeat([]byte{0xab}, 20),
+	}
+	text, err := lt.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := shyake.SignLink(id, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Links = []shyake.Link{{
+		Text: text, IdentityKey: a.IdentityKey, RecoveryKey: a.RecoveryKey,
+		Signature: sig[:], OpenPGPSignature: []byte{0xc3, 0x01},
+	}}
+	return a
+}
+
 // decodeAll decodes a whole export and, when it is valid, writes its records
 // again.
 func decodeAll(b []byte) ([]byte, error) {
@@ -85,6 +128,8 @@ func FuzzDecode(f *testing.F) {
 		return x.Burn(&Burn{MailID: shyake.MailID{1}, Sender: actor, Recipient: other})
 	}))
 	f.Add(seedExport(f, func(x *Writer) error { return x.Envelope([]byte("SHYE\x01")) }))
+	linked := linkedAccount(f, actor)
+	f.Add(seedExport(f, func(x *Writer) error { return x.Account(linked) }))
 	f.Add([]byte("SHYI\x01"))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		again, err := decodeAll(b)
@@ -107,5 +152,14 @@ func TestDecodeSeeds(t *testing.T) {
 	_, err := NewDecoder(bytes.NewReader(raw), "shyake-latte.workers.dev")
 	if CheckOf(err) != 1 {
 		t.Fatalf("another host: %v", err)
+	}
+	addr, err := shyake.ParseAddress("salmon@" + fuzzHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := linkedAccount(t, addr)
+	raw = seedExport(t, func(x *Writer) error { return x.Account(linked) })
+	if again, err := decodeAll(raw); err != nil || !bytes.Equal(again, raw) {
+		t.Fatalf("account with a link: %v", err)
 	}
 }

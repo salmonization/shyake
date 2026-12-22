@@ -18,10 +18,11 @@ type signed struct {
 // principal is the account that signed a request, with the keys it had when
 // the signature was checked.
 type principal struct {
-	addr     shyake.Address
-	keys     store.Keys
-	identity shyake.DSAPublicKey
-	recovery shyake.DSAPublicKey
+	addr         shyake.Address
+	keys         store.Keys
+	identity     shyake.DSAPublicKey
+	recovery     shyake.DSAPublicKey
+	replacements [][]byte
 }
 
 // signedHeaders reads the headers of a signed request and runs check 1 of
@@ -102,7 +103,7 @@ func (s *Server) authenticate(
 	if h.key != want {
 		return nil, authFailed()
 	}
-	p := &principal{addr: h.addr, keys: a.Keys()}
+	p := &principal{addr: h.addr, keys: a.Keys(), replacements: a.Replacements}
 	copy(p.identity[:], a.IdentityKey)
 	copy(p.recovery[:], a.RecoveryKey)
 	pub := p.identity
