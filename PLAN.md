@@ -61,7 +61,8 @@ In progress:
 
 Then, in this order:
 
-1. **lib/c.** Choose its ML-KEM and ML-DSA implementation first.
+1. **lib/c.** ML-KEM-1024 and ML-DSA-87 from mlkem-native and mldsa-native, vendored at v2.1.0.
+   The rest from libsodium, and random bytes from the operating system (D51).
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
    - Two changes to SPEC.md, to decide once it runs:

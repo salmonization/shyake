@@ -633,3 +633,50 @@ so that they are not proposed again without a new reason.
 - **Rejected alternatives:** no bound in SPEC.md, with each implementation choosing its own (two
   servers then answer the same peer differently). A bound on the answer alone, without one on
   `implementation` (a valid answer could exceed it).
+
+### D51. lib/c takes ML-KEM and ML-DSA from the PQ Code Package, and the rest from libsodium
+
+- **Decision:** lib/c takes ML-KEM-1024 from mlkem-native and ML-DSA-87 from mldsa-native, the
+  C libraries of the PQ Code Package. It vendors both at a release tag, unmodified, built for one
+  parameter set each. It takes ChaCha20-Poly1305, SHA-256, HMAC-SHA-256, and scrypt from libsodium,
+  uses only functions that libsodium 1.0.18 has, and builds HKDF-SHA-256 on its HMAC. Packages of a
+  distribution link libsodium dynamically. Binaries that the project publishes link it statically.
+  lib/c reads random bytes from the operating system itself (`getrandom`, `getentropy`,
+  `arc4random_buf`, or `BCryptGenRandom`), and returns an error when that fails.
+- **Why:** SPEC.md asks more of ML-KEM and ML-DSA than key generation, encapsulation, and
+  signatures (§3.5, §5.8, §14.3, §19). mlkem-native and mldsa-native have each of these in their
+  public API:
+  - Key generation from a seed (`keypair_derand`, `keypair_internal`), for the recovery phrase and
+    the vectors.
+  - Deterministic encapsulation and signing (`enc_derand`, `signature_internal`), for the vectors.
+  - ML-DSA context strings (`signature`, `verify`).
+  - The FIPS 203 hash check (`check_sk`), and the public key of an expanded ML-DSA secret key with
+    its checks (`pk_from_sk`), for import.
+  - A `randombytes` hook that can fail, so lib/c never aborts.
+
+  CBMC proves their portable C code memory-safe and type-safe. HOL Light proves their AArch64 and
+  x86_64 assembly correct and constant-time. Both are under Apache-2.0, ISC, or MIT, and both test
+  MSVC and MinGW on Windows. liboqs 0.16 uses the same code. libsodium has every symmetric
+  primitive that SPEC.md needs, including scrypt with any `N`, `r`, and `p`. It is audited, under
+  ISC, and packaged for every platform of PLAN.md.
+- **Why HKDF on HMAC:** libsodium has HKDF only since 1.0.19, and Debian 12 and Ubuntu 24.04 ship
+  1.0.18. HKDF is two HMAC steps (RFC 5869), and its test vectors check it.
+- **Why two ways to link:** linked dynamically, libsodium gets the security updates of the
+  distribution, with no new release of Shyake. A published binary runs on systems with other
+  versions of libsodium, whose shared library changed from `libsodium.so.23` in 1.0.18 to
+  `libsodium.so.26`, and macOS and Windows have none. ChaCha20-Poly1305, SHA-256, and scrypt give
+  the same bytes in every version, so the two builds agree.
+- **Gives up:** mldsa-native has been stable only since v2.0.0, in August 2026. Its scope is timing
+  side channels. Power, electromagnetic, and fault attacks are out of it. Vendored code needs
+  updates by hand. The portable C backend has no constant-time proof, only the assembly does.
+- **Rejected alternatives:**
+  - OpenSSL 3.5 or later. It has every primitive in one library, but its ML-KEM and ML-DSA have no
+    formal proofs, and its API is large. Debian 12 and Ubuntu 24.04 ship 3.0, and macOS and
+    Windows ship none, so most clients would bundle it.
+  - liboqs. Its ML-KEM and ML-DSA are mlkem-native and mldsa-native, under a larger library with
+    dozens of other algorithms.
+  - libsodium alone. It has ML-KEM-768 and ML-DSA-44, not ML-KEM-1024 and ML-DSA-87.
+  - AWS-LC. It has everything and a FIPS validation, but it is a full TLS library, far larger than
+    lib/c needs.
+  - Monocypher for ChaCha20-Poly1305, with the scrypt reference code for SHA-256 and scrypt. It
+    has no dependency, but joins three sources, and lib/c would track each one.
