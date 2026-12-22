@@ -424,7 +424,7 @@ func populateAndExport(
 	}
 
 	if bytes.Contains(rawExport, destroyedLink.Text) ||
-		bytes.Contains(rawExport, destroyedLink.OpenPGPSignature) {
+		bytes.Contains(rawExport, destroyedLink.Signature) {
 		t.Fatal("export contains link bytes of destroyed account")
 	}
 	foundAcctALinks := false
