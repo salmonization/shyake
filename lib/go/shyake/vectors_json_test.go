@@ -239,6 +239,25 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 			"The limit counts UTF-8 bytes.",
 		b, d,
 	)
+	escaped := func(raw, v string) (string, descriptorFields) {
+		d := baseFields
+		d.Implementation = strp(v)
+		return r(`"shyake-server-go v1.0.0"`, `"`+raw+`"`), d
+	}
+	b, d = escaped(strings.Repeat(`\u20ac`, 42)+"v1", euro128)
+	dv(
+		"implementation_escaped_128",
+		"implementation of 42 € written as \\u20ac, and v1: 254 bytes in the body, "+
+			"128 bytes once the escapes are decoded. The limit counts the decoded value.",
+		b, d,
+	)
+	b, d = escaped(strings.Repeat(`\ud83d\ude00`, 32), strings.Repeat("😀", 32))
+	dv(
+		"implementation_escaped_surrogates_128",
+		"implementation of 32 U+1F600 written as the surrogate pair \\ud83d\\ude00: "+
+			"384 bytes in the body, 4 bytes each once decoded, 128 bytes.",
+		b, d,
+	)
 	nest := func(depth int, inner string) string {
 		x := strings.Repeat("[", depth-1) + inner + strings.Repeat("]", depth-1)
 		return r(`"protocol": 1,`, `"protocol": 1, "x": `+x+`,`)
@@ -432,6 +451,13 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 		"implementation_multibyte_129",
 		"implementation of 43 €: 43 characters, 129 bytes in UTF-8. "+
 			"The limit counts bytes.",
+		b, ReasonDescriptorValue,
+	)
+	b, _ = escaped(strings.Repeat(`\u20ac`, 43), strings.Repeat("€", 43))
+	di(
+		"implementation_escaped_129",
+		"implementation of 43 € written as \\u20ac: 258 bytes in the body, 129 bytes "+
+			"once the escapes are decoded.",
 		b, ReasonDescriptorValue,
 	)
 	di(
