@@ -18,7 +18,27 @@ Template:
 
 ## Open
 
-None yet.
+### Whether an ML-DSA secret key with a wrong `t0` belongs to its public key
+
+- Section: SPEC.md §14.3 step 2
+- Found by: lib/c, round 1
+- Question: step 2 asks that `identity_secret` belongs to `identity_key`, and says that a secret key
+  belongs to its public key only in its canonical encoding, the one that decoding and encoding
+  again gives. FIPS 204 decodes every value of `t0`, `tr`, and `K`, and encodes it again to the
+  same bytes, so this rule alone finds an error only in `s1` and `s2`. It does not say whether a
+  key whose `t0` is not the one that `rho`, `s1`, and `s2` give belongs to its public key. The two
+  libraries differ: with one bit of `t0` flipped in an otherwise valid key, lib/go
+  (`ParseSigningKey`) accepts the key, and lib/c refuses it. lib/go derives the public key and
+  compares `tr`, but not `t0`. lib/c uses `pk_from_sk` of mldsa-native, which recomputes both. No
+  vector of `export.json` covers this. A signer uses `t0` to make the hint, so a key with a badly
+  damaged `t0` can make signatures that do not verify.
+- Options: (a) say that every part of the secret key that follows from the others is checked: `tr`
+  and `t0` of an ML-DSA key, the embedded `ek` and `H(ek)` of an ML-KEM key. lib/go then compares
+  `t0`, and `export.json` gets an `invalid_import` vector with a changed `t0`. (b) Keep the wording,
+  and accept such a key. lib/c then needs a check of its own, because `pk_from_sk` always refuses.
+  In both, `K` of ML-DSA and `z` of ML-KEM stay unchecked. They are random values that nothing else
+  in the key fixes.
+- Blocks: nothing in lib/c. It follows (a), as its task asks.
 
 ## Resolved
 
