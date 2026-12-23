@@ -215,6 +215,36 @@
       }
     },
     {
+      "name": "implementation_escaped_128",
+      "description": "implementation of 42 € written as \\u20ac, and v1: 254 bytes in the body, 128 bytes once the escapes are decoded. The limit counts the decoded value.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20acv1\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "notify": false,
+        "implementation": "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€v1"
+      }
+    },
+    {
+      "name": "implementation_escaped_surrogates_128",
+      "description": "implementation of 32 U+1F600 written as the surrogate pair \\ud83d\\ude00: 384 bytes in the body, 4 bytes each once decoded, 128 bytes.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\\ud83d\\ude00\"}",
+      "descriptor": {
+        "protocol": 1,
+        "host": "eee.coffee",
+        "registration": "invite",
+        "federation": "open",
+        "max_envelope_size": 262144,
+        "pow_bits": 22,
+        "notify": false,
+        "implementation": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      }
+    },
+    {
       "name": "depth_64_value",
       "description": "The body's object is depth 1, and each array or object inside another adds 1 (§9.1). The unknown member x holds 63 nested arrays, so the innermost is at depth 64. It holds the number 1.",
       "body": "{\"protocol\": 1, \"x\": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]], \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"shyake-server-go v1.0.0\"}",
@@ -517,6 +547,12 @@
       "name": "implementation_multibyte_129",
       "description": "implementation of 43 €: 43 characters, 129 bytes in UTF-8. The limit counts bytes.",
       "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€\"}",
+      "reason": "descriptor_value"
+    },
+    {
+      "name": "implementation_escaped_129",
+      "description": "implementation of 43 € written as \\u20ac: 258 bytes in the body, 129 bytes once the escapes are decoded.",
+      "body": "{\"protocol\": 1, \"host\": \"eee.coffee\", \"registration\": \"invite\", \"federation\": \"open\", \"max_envelope_size\": 262144, \"pow_bits\": 22, \"implementation\": \"\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\\u20ac\"}",
       "reason": "descriptor_value"
     },
     {

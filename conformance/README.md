@@ -143,7 +143,9 @@ vector has one of the two.
 `implementation` has at most 128 bytes, counted in UTF-8 after the JSON escapes are decoded. The
 `implementation_*` vectors of `descriptor_valid` hold 128 bytes, in ASCII and with the 3-byte
 character `€`. Those of `descriptor_invalid` hold 129 bytes, and so does
-`instance_implementation_129_bytes` in an identity answer. They fail with `descriptor_value`.
+`instance_implementation_129_bytes` in an identity answer. They fail with `descriptor_value`. The
+`implementation_escaped_*` vectors write the value with `\u` escapes, surrogate pairs included:
+`implementation_escaped_128` takes 254 bytes in the body and 128 once decoded.
 
 | List | Meaning |
 |---|---|
