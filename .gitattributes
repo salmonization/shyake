@@ -1,1 +1,2 @@
 client/src/lib/vendor/** linguist-vendored
+lib/c/third_party/*/** linguist-vendored -whitespace
