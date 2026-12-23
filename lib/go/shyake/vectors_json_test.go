@@ -248,7 +248,8 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	dv(
 		"implementation_escaped_128",
 		"implementation of 42 € written as \\u20ac, and v1: 254 bytes in the body, "+
-			"128 bytes once the escapes are decoded. The limit counts the decoded value.",
+			"128 bytes once the escapes are decoded. "+
+			"The limit counts the decoded value.",
 		b, d,
 	)
 	b, d = escaped(strings.Repeat(`\ud83d\ude00`, 32), strings.Repeat("😀", 32))
