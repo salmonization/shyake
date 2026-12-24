@@ -62,7 +62,17 @@ In progress:
 Then, in this order:
 
 1. **lib/c.** ML-KEM-1024 and ML-DSA-87 from mlkem-native and mldsa-native, vendored at v2.1.0.
-   The rest from libsodium, and random bytes from the operating system (D51).
+   The rest from libsodium, and random bytes from the operating system (D51). It grows in steps,
+   each one checked by a set of vector files:
+   - The cryptographic layer.
+   - The public API, and the objects of an identity: `address`, `text_form`, `endorsement`, `burn`,
+     `replacement`, `fingerprint`, `recovery_phrase`, `randomart`.
+   - Mail: `key_slot`, `content_encryption`, `padme`, `sealed_content`, `envelope`,
+     `mail_verification`, `file_parts`, `reply_all`.
+   - `export`, `identity_change`, `request`, `notify`, `link`, `pow`.
+   - The JSON answers and the HTTP requests, as client/posix needs them.
+   - The public API reports a failure with the reason code of conformance/README.md. It has an
+     explicit initialization, and a shared library exports only its functions.
 2. **client/posix.** Its interface is open: a mailx-style interactive mode with numbered lists,
    next to commands for scripts. It checks links to OpenPGP keys with the user's GnuPG.
    - Two changes to SPEC.md, to decide once it runs:
