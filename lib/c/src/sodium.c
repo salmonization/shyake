@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include <pthread.h>
 #include <sodium.h>
 #include <string.h>
@@ -28,6 +29,7 @@ static enum shy_err init_once(void)
 	 * the system has none (randombytes_sysrandom_init). So ask first.
 	 */
 	err = shy_random(probe, sizeof(probe));
+	sodium_memzero(probe, sizeof(probe));
 	if (err)
 		return err;
 	result = sodium_init() < 0 ? SHY_ERR_INTERNAL : SHY_OK;

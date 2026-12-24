@@ -61,6 +61,8 @@ static void operations(const u8 *kem_pk, const u8 *kem_sk, const u8 *dsa_sk)
 	fake_random_set(bytes, 32);
 	CHECK_OK(shy_mlkem_check_pair(kem_sk, kem_pk));
 	/* Another ek is refused before the trial encapsulation. */
+	memcpy(kpk, kem_pk, sizeof(kpk));
+	kpk[sizeof(kpk) - 1] ^= 1;
 	fake_random_set(NULL, 0);
 	CHECK_ERR(shy_mlkem_check_pair(kem_sk, kpk), SHY_ERR_KEY_PAIR);
 

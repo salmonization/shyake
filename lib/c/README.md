@@ -17,7 +17,8 @@ where a buffer is required: that belongs to the public API, where a caller's arg
 ## Dependencies
 
 - A C11 compiler, a POSIX.1-2008 system, and `make`. Linux, Android, macOS, and the BSDs have a
-  random source. Windows has none yet. CI builds on Linux only.
+  random source. Windows has none yet. CI builds and tests on Linux and
+  macOS. Nobody has built it on a BSD: `src/random.c` follows the manual pages and headers there.
 - libsodium 1.0.18 or later, found with `pkg-config`. ChaCha20-Poly1305, SHA-256, HMAC-SHA-256,
   scrypt, constant-time comparison, and zeroization come from it, and only functions that 1.0.18
   has. HKDF-SHA-256 is built on its HMAC.
@@ -67,16 +68,23 @@ weaker source takes over, and nothing aborts. libsodium 1.0.18 aborts in `sodium
 system has no random bytes, so the library asks for one byte before it calls `sodium_init`. The
 first function that needs libsodium starts it.
 
+So the first use of any symmetric function needs a random byte, SHA-256 included, also when the
+program called `sodium_init` itself. A program that enters a sandbox without `getrandom`, such as a
+seccomp filter, calls one of these functions before that. Otherwise it gets `SHY_ERR_RANDOM`.
+
 ## Deterministic Functions
 
 SPEC.md §19.1 keeps deterministic key generation, encapsulation, and signing out of production
-code.
-The library has none, in any build. `src/mlkem.c` and `src/mldsa.c` include the vendored sources
-with every upstream function `static`, so no other file can call the upstream ones.
+code. The library has none, in any build. `src/mlkem.c` and `src/mldsa.c` include the vendored
+sources with every upstream function `static`, so no other file can call the upstream ones.
 
 The vectors run the production functions. A test program links `test/fake_random.o`, which defines
 `shy_random` with bytes that the test chose, before `libshyake.a`. The linker then leaves
 `src/random.c` out. `test/deterministic.c` wraps this for the vectors.
+
+This depends on how a linker takes members from a static archive. A shared library binds
+`shy_random` inside itself, and link-time optimization may inline it. A build that adds either one
+keeps a plain static archive for the tests, or replaces the random source in another way.
 
 `shy_mldsa_keypair_from_seed` is a production function: the recovery key needs it (§5.8).
 

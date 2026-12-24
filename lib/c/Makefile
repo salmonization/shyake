@@ -17,11 +17,16 @@ VECTORS = ../../conformance/vectors
 
 WARNINGS = -Wall -Wextra -Wshadow -Wconversion -Wsign-conversion \
 	-Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes $(WERROR)
+# An assignment has the exit status of its command, so a pkg-config that fails
+# stops the build.
+SODIUM_CFLAGS = cflags=`$(PKG_CONFIG) --cflags libsodium`
+SODIUM_LIBS = libs=`$(PKG_CONFIG) --libs libsodium`
 SHY_CFLAGS = -std=c11 -pedantic $(WARNINGS) -fPIC -fvisibility=hidden \
-	-Isrc -Itest `$(PKG_CONFIG) --cflags libsodium`
-SHY_LIBS = `$(PKG_CONFIG) --libs libsodium` -lpthread
-COMPILE = $(CC) $(SHY_CFLAGS) $(CFLAGS) -c -o $@
-LINK = $(CC) $(CFLAGS) $(LDFLAGS) -o $@
+	-pthread -Isrc $$cflags
+COMPILE = $(SODIUM_CFLAGS) && $(CC) $(SHY_CFLAGS) $(CFLAGS) -c -o $@
+TEST_COMPILE = $(COMPILE) -Itest
+LINK = $(SODIUM_LIBS) && $(CC) $(CFLAGS) $(LDFLAGS) -pthread -o $@
+FUZZ_LINK = $(SODIUM_CFLAGS) && $(LINK) $(SHY_CFLAGS) -Itest
 
 SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-fno-omit-frame-pointer
@@ -62,60 +67,60 @@ $(B)/sodium.o: src/sodium.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/sodium.c
 
 $(B)/check.o: test/check.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/check.c
+	$(TEST_COMPILE) test/check.c
 $(B)/deterministic.o: test/deterministic.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/deterministic.c
+	$(TEST_COMPILE) test/deterministic.c
 $(B)/fake_random.o: test/fake_random.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/fake_random.c
+	$(TEST_COMPILE) test/fake_random.c
 $(B)/hex.o: test/hex.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/hex.c
+	$(TEST_COMPILE) test/hex.c
 $(B)/json.o: test/json.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/json.c
+	$(TEST_COMPILE) test/json.c
 $(B)/test_keys.o: test/test_keys.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_keys.c
+	$(TEST_COMPILE) test/test_keys.c
 $(B)/test_no_random.o: test/test_no_random.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_no_random.c
+	$(TEST_COMPILE) test/test_no_random.c
 $(B)/test_random_failure.o: test/test_random_failure.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_random_failure.c
+	$(TEST_COMPILE) test/test_random_failure.c
 $(B)/test_random_source.o: test/test_random_source.c src/random.c \
 		$(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_random_source.c
+	$(TEST_COMPILE) test/test_random_source.c
 $(B)/test_scrypt_slow.o: test/test_scrypt_slow.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_scrypt_slow.c
+	$(TEST_COMPILE) test/test_scrypt_slow.c
 $(B)/test_symmetric.o: test/test_symmetric.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_symmetric.c
+	$(TEST_COMPILE) test/test_symmetric.c
 $(B)/test_threads.o: test/test_threads.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_threads.c
+	$(TEST_COMPILE) test/test_threads.c
 $(B)/test_vectors.o: test/test_vectors.c $(TEST_HDRS) $(B)/stamp
-	$(COMPILE) test/test_vectors.c
+	$(TEST_COMPILE) test/test_vectors.c
 
 # fake_random.o comes before the library, so random.o stays out of the program.
 KEYS = $(B)/test_keys.o $(B)/check.o $(B)/json.o $(LIB)
 $(B)/test_keys: $(KEYS)
-	$(LINK) $(KEYS) $(SHY_LIBS)
+	$(LINK) $(KEYS) $$libs
 NO_RANDOM = $(B)/test_no_random.o $(B)/check.o $(LIB)
 $(B)/test_no_random: $(NO_RANDOM)
-	$(LINK) $(NO_RANDOM) $(SHY_LIBS)
+	$(LINK) $(NO_RANDOM) $$libs
 RANDOM_FAILURE = $(B)/test_random_failure.o $(B)/check.o $(B)/fake_random.o \
 	$(B)/json.o $(LIB)
 $(B)/test_random_failure: $(RANDOM_FAILURE)
-	$(LINK) $(RANDOM_FAILURE) $(SHY_LIBS)
+	$(LINK) $(RANDOM_FAILURE) $$libs
 RANDOM_SOURCE = $(B)/test_random_source.o $(B)/check.o
 $(B)/test_random_source: $(RANDOM_SOURCE)
-	$(LINK) $(RANDOM_SOURCE) $(SHY_LIBS)
+	$(LINK) $(RANDOM_SOURCE) $$libs
 SCRYPT_SLOW = $(B)/test_scrypt_slow.o $(B)/check.o $(B)/hex.o $(LIB)
 $(B)/test_scrypt_slow: $(SCRYPT_SLOW)
-	$(LINK) $(SCRYPT_SLOW) $(SHY_LIBS)
+	$(LINK) $(SCRYPT_SLOW) $$libs
 SYMMETRIC = $(B)/test_symmetric.o $(B)/check.o $(B)/hex.o $(LIB)
 $(B)/test_symmetric: $(SYMMETRIC)
-	$(LINK) $(SYMMETRIC) $(SHY_LIBS)
+	$(LINK) $(SYMMETRIC) $$libs
 THREADS = $(B)/test_threads.o $(B)/check.o $(LIB)
 $(B)/test_threads: $(THREADS)
-	$(LINK) $(THREADS) $(SHY_LIBS)
+	$(LINK) $(THREADS) $$libs
 VECTOR_OBJS = $(B)/test_vectors.o $(B)/check.o $(B)/deterministic.o \
 	$(B)/fake_random.o $(B)/json.o $(LIB)
 $(B)/test_vectors: $(VECTOR_OBJS)
-	$(LINK) $(VECTOR_OBJS) $(SHY_LIBS)
+	$(LINK) $(VECTOR_OBJS) $$libs
 
 test: $(TESTS)
 	$(B)/test_random_source
@@ -139,18 +144,18 @@ test-tsan:
 	build/tsan/test_threads
 
 $(B)/fuzz_mldsa_key: fuzz/fuzz_mldsa_key.c fuzz/fuzz.h $(LIB)
-	$(LINK) $(SHY_CFLAGS) $(FUZZ) fuzz/fuzz_mldsa_key.c $(LIB) $(SHY_LIBS)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mldsa_key.c $(LIB) $$libs
 $(B)/fuzz_mldsa_verify: fuzz/fuzz_mldsa_verify.c fuzz/fuzz.h $(LIB)
-	$(LINK) $(SHY_CFLAGS) $(FUZZ) fuzz/fuzz_mldsa_verify.c $(LIB) \
-		$(SHY_LIBS)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mldsa_verify.c $(LIB) \
+		$$libs
 DECAPS = $(B)/deterministic.o $(B)/fake_random.o $(LIB)
 $(B)/fuzz_mlkem_decaps: fuzz/fuzz_mlkem_decaps.c fuzz/fuzz.h $(DECAPS)
-	$(LINK) $(SHY_CFLAGS) $(FUZZ) fuzz/fuzz_mlkem_decaps.c $(DECAPS) \
-		$(SHY_LIBS)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mlkem_decaps.c $(DECAPS) \
+		$$libs
 $(B)/fuzz_mlkem_key: fuzz/fuzz_mlkem_key.c fuzz/fuzz.h $(LIB)
-	$(LINK) $(SHY_CFLAGS) $(FUZZ) fuzz/fuzz_mlkem_key.c $(LIB) $(SHY_LIBS)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mlkem_key.c $(LIB) $$libs
 $(B)/seeds: fuzz/seeds.c fuzz/fuzz.h $(LIB)
-	$(LINK) $(SHY_CFLAGS) fuzz/seeds.c $(LIB) $(SHY_LIBS)
+	$(FUZZ_LINK) fuzz/seeds.c $(LIB) $$libs
 
 $(B)/corpus/stamp: $(B)/seeds
 	mkdir -p $(B)/corpus/mldsa_key $(B)/corpus/mldsa_verify \
@@ -175,8 +180,8 @@ fuzz:
 # The library defines exactly the functions of crypto.h and random.h, so none
 # of the deterministic ones that SPEC.md §19.1 keeps out of production.
 check-symbols: $(LIB)
-	$(NM) -g $(LIB) | sed -n 's/^[0-9a-f]* [A-TV-Z] _\{0,1\}//p' | sort | \
-		diff test/symbols.txt -
+	$(NM) -P -g $(LIB) | sed -n 's/^_\{0,1\}\([^ ]*\) [A-TV-Z] .*/\1/p' | \
+		LC_ALL=C sort | diff test/symbols.txt -
 
 check-vendor:
 	third_party/vendor.sh check

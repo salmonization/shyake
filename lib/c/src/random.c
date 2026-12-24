@@ -7,6 +7,17 @@
 #include <sys/random.h>
 #elif defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || \
 	defined(__DragonFly__)
+/*
+ * <unistd.h> declares getentropy() for __BSD_VISIBLE on FreeBSD, DragonFly,
+ * and OpenBSD, where _BSD_SOURCE sets it, and for _NETBSD_SOURCE on NetBSD.
+ */
+#if defined(__NetBSD__)
+#define _NETBSD_SOURCE 1
+#elif defined(__OpenBSD__)
+#define _BSD_SOURCE 1
+#else
+#define __BSD_VISIBLE 1
+#endif
 #include <unistd.h>
 #else
 #error "No random source for this platform."

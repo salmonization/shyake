@@ -8,6 +8,11 @@
 /* The longest padded plaintext of an envelope (SPEC.md §12.4). */
 #define PLAINTEXT_MAX 770048
 
+#if SIZE_MAX > UINT32_MAX
+/* P_MAX of RFC 8439, Section 2.8. */
+#define TEXT_MAX 274877906880
+#endif
+
 #define LEN(array) (sizeof(array) / sizeof((array)[0]))
 
 static const u8 *bytes(const char *s)
@@ -139,6 +144,7 @@ static void hkdf(void)
 	};
 	u8    ikm[80], salt[80], info[80], want[82], got[82];
 	u8    prk[SHY_SHA256_LEN], longest[SHY_HKDF_MAX + 1];
+	u8    block[SHY_SHA256_LEN + 1], *t;
 	usize ikm_len, salt_len, info_len, len, i;
 
 	for (i = 0; i < LEN(cases); i++) {
@@ -163,6 +169,17 @@ static void hkdf(void)
 	check_case("hkdf length");
 	CHECK_OK(shy_hkdf_expand(longest, SHY_HKDF_MAX, prk, NULL, 0));
 	CHECK_MEM(longest, want, len);
+	/* RFC 5869, Section 2.3: T(i) = HMAC(PRK, T(i-1) | info | i). */
+	for (i = 2; i <= 255; i++) {
+		t = longest + (i - 1) * SHY_SHA256_LEN;
+		memcpy(block, t - SHY_SHA256_LEN, SHY_SHA256_LEN);
+		block[SHY_SHA256_LEN] = (u8)i;
+		CHECK_OK(shy_hmac_sha256(got, prk, sizeof(prk), block,
+					 sizeof(block)));
+		CHECK_MEM(t, got, SHY_SHA256_LEN);
+	}
+	CHECK_OK(shy_hkdf_expand(NULL, 0, prk, NULL, 0));
+	CHECK_OK(shy_hkdf(NULL, 0, NULL, 0, prk, sizeof(prk), NULL, 0));
 	CHECK_ERR(shy_hkdf_expand(longest, SHY_HKDF_MAX + 1, prk, NULL, 0),
 		  SHY_ERR_ARGUMENT);
 	CHECK_ERR(shy_hkdf(longest, SHY_HKDF_MAX + 1, NULL, 0, prk, sizeof(prk),
@@ -235,6 +252,11 @@ static void scrypt(void)
 			  SHY_ERR_ARGUMENT);
 	CHECK_ERR(shy_scrypt(got, 0, NULL, 0, NULL, 0, 16, 1, 1),
 		  SHY_ERR_ARGUMENT);
+#if SIZE_MAX > UINT32_MAX
+	CHECK_ERR(shy_scrypt(got, (usize)UINT32_MAX * 32 + 1, NULL, 0, NULL, 0,
+			     16, 1, 1),
+		  SHY_ERR_ARGUMENT);
+#endif
 	CHECK_MEM(got, want, sizeof(got));
 
 	check_case("scrypt without memory");
@@ -301,6 +323,12 @@ static void aead(void)
 		  SHY_ERR_DECRYPT);
 	nonce[0] ^= 1;
 
+	check_case("aead in place, one byte changed");
+	ct[0] ^= 1;
+	CHECK_ERR(shy_aead_open(ct, key, nonce, aad, sizeof(aad), ct, ct_len),
+		  SHY_ERR_DECRYPT);
+	CHECK_MEM(ct, zero, len);
+
 	check_case("aead lengths");
 	for (i = 0; i < SHY_AEAD_TAG_LEN; i++)
 		CHECK_ERR(shy_aead_open(pt, key, nonce, NULL, 0, ct, i),
@@ -308,6 +336,17 @@ static void aead(void)
 	CHECK_OK(shy_aead_seal(ct, key, nonce, NULL, 0, NULL, 0));
 	CHECK_OK(
 		shy_aead_open(NULL, key, nonce, NULL, 0, ct, SHY_AEAD_TAG_LEN));
+	ct[0] ^= 1;
+	CHECK_ERR(shy_aead_open(NULL, key, nonce, NULL, 0, ct,
+				SHY_AEAD_TAG_LEN),
+		  SHY_ERR_DECRYPT);
+#if SIZE_MAX > UINT32_MAX
+	CHECK_ERR(shy_aead_seal(ct, key, nonce, NULL, 0, pt, TEXT_MAX + 1),
+		  SHY_ERR_ARGUMENT);
+	CHECK_ERR(shy_aead_open(pt, key, nonce, NULL, 0, ct,
+				TEXT_MAX + 1 + SHY_AEAD_TAG_LEN),
+		  SHY_ERR_ARGUMENT);
+#endif
 	CHECK_ERR(shy_aead_seal(ct, key, nonce, NULL, 0, pt, SIZE_MAX),
 		  SHY_ERR_ARGUMENT);
 	CHECK_ERR(shy_aead_open(pt, key, nonce, NULL, 0, ct, SIZE_MAX),
