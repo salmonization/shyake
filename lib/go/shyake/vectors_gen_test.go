@@ -1981,6 +1981,63 @@ func (g *gen) genExport() exportFile {
 			p.IdentitySecret[200] ^= 1
 		},
 	)
+	onlyStep2 := func(edit func(*ExportPayload)) func(*ExportPayload) {
+		return func(p *ExportPayload) {
+			edit(p)
+			_, err := p.KEMKeys[0].Endorsement.Verify(p.IdentityKey)
+			if err == nil {
+				ik, rk := p.IdentityKey, p.RecoveryKey
+				err = CheckStatements(p.Address, p.Statements, ik, rk)
+			}
+			if err != nil {
+				panic("export vector: a step other than 2 fails")
+			}
+			_, err = ParseSigningKey(p.IdentitySecret[:], p.IdentityKey)
+			if err == nil {
+				panic("export vector: step 2 passes")
+			}
+		}
+	}
+	ii(
+		"identity_secret_t0",
+		"One bit of the t0 part of identity_secret flipped. rho, s1, and s2 give "+
+			"another t0 (FIPS 204, Algorithm 6).",
+		"key_mismatch", minimal,
+		onlyStep2(func(p *ExportPayload) { p.IdentitySecret[dsaT0At] ^= 1 }),
+	)
+	ii(
+		"identity_secret_tr",
+		"One bit of the tr part of identity_secret flipped: tr is not H(identity_key).",
+		"key_mismatch", minimal,
+		onlyStep2(func(p *ExportPayload) { p.IdentitySecret[64] ^= 1 }),
+	)
+	outOfRange := func(at int) func(*ExportPayload) {
+		pub, sk := withField(g.dsa["salmon_identity"].SecretBytes(), at, 2*dsaEta+1)
+		k := &SigningKey{pub: pub}
+		k.priv.Unpack((*[DSASecretKeySize]byte)(sk))
+		return onlyStep2(func(p *ExportPayload) {
+			e := p.KEMKeys[0].Endorsement
+			p.IdentityKey = pub
+			copy(p.IdentitySecret[:], sk)
+			p.KEMKeys[0].Endorsement = must(signEndorsement(
+				detSigner{k}, e.KEMKey, e.NotBefore, e.NotAfter,
+			))
+		})
+	}
+	ii(
+		"identity_secret_s1_range",
+		"The first coefficient of s1 is -3, written as the 3-bit field 5. "+
+			"identity_key, tr, and t0 are recomputed from it, and the endorsement "+
+			"is signed with it: only the range check of step 2 fails.",
+		"key_mismatch", minimal, outOfRange(dsaS1At),
+	)
+	ii(
+		"identity_secret_s2_range",
+		"The first coefficient of s2 is -3, written as the 3-bit field 5. "+
+			"identity_key, tr, and t0 are recomputed from it, and the endorsement "+
+			"is signed with it: only the range check of step 2 fails.",
+		"key_mismatch", minimal, outOfRange(dsaS2At),
+	)
 	ii(
 		"kem_secret_other",
 		"kem_secret belongs to salmon_kem_2, its endorsement to salmon_kem_1.",
