@@ -15,8 +15,8 @@ B = build/default
 FUZZ_TIME = 60
 VECTORS = ../../conformance/vectors
 
-WARNINGS = -Wall -Wextra -Wshadow -Wconversion -Wstrict-prototypes \
-	-Wmissing-prototypes $(WERROR)
+WARNINGS = -Wall -Wextra -Wshadow -Wconversion -Wsign-conversion \
+	-Wpointer-arith -Wstrict-prototypes -Wmissing-prototypes $(WERROR)
 SHY_CFLAGS = -std=c11 -pedantic $(WARNINGS) -fPIC -fvisibility=hidden \
 	-Isrc -Itest `$(PKG_CONFIG) --cflags libsodium`
 SHY_LIBS = `$(PKG_CONFIG) --libs libsodium` -lpthread

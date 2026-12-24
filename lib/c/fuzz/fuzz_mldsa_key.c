@@ -20,7 +20,7 @@ static bool in_range(const u8 *s, usize len)
 /* Input: sk || pk. */
 int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 {
-	static const u8 msg[] = "fuzz";
+	static const u8 msg[] = "fuzz", ctx[] = "shyake/v1/envelope";
 	const u8       *sk = data;
 	const u8       *pk = data + SHY_MLDSA_SK_LEN;
 	u8		sig[SHY_MLDSA_SIG_LEN];
@@ -34,7 +34,9 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 		REQUIRE(in_range(sk + S_OFFSET, S_LEN));
 	if (err)
 		return 0;
-	REQUIRE(shy_mldsa_sign(sig, sk, NULL, 0, msg, sizeof(msg)) == SHY_OK);
-	REQUIRE(shy_mldsa_verify(sig, pk, NULL, 0, msg, sizeof(msg)) == SHY_OK);
+	REQUIRE(shy_mldsa_sign(sig, sk, ctx, sizeof(ctx) - 1, msg,
+			       sizeof(msg)) == SHY_OK);
+	REQUIRE(shy_mldsa_verify(sig, pk, ctx, sizeof(ctx) - 1, msg,
+				 sizeof(msg)) == SHY_OK);
 	return 0;
 }

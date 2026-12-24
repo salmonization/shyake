@@ -43,7 +43,7 @@ static int deny_random(void)
 
 int main(void)
 {
-	static const u8 seed[SHY_MLDSA_SEED_LEN];
+	static const u8 seed[SHY_MLDSA_SEED_LEN], ctx[] = "shyake/v1/request";
 	static u8	kem_pk[SHY_MLKEM_PK_LEN], kem_sk[SHY_MLKEM_SK_LEN];
 	static u8	dsa_pk[SHY_MLDSA_PK_LEN], dsa_sk[SHY_MLDSA_SK_LEN];
 	static u8	ct[SHY_MLKEM_CT_LEN], sig[SHY_MLDSA_SIG_LEN];
@@ -59,7 +59,7 @@ int main(void)
 	CHECK_ERR(shy_mlkem_encaps(ct, buf, kem_pk), SHY_ERR_RANDOM);
 	CHECK_ERR(shy_mlkem_check_pair(kem_sk, kem_pk), SHY_ERR_RANDOM);
 	CHECK_ERR(shy_mlkem_keypair(kem_pk, kem_sk), SHY_ERR_RANDOM);
-	CHECK_ERR(shy_mldsa_sign(sig, dsa_sk, NULL, 0, NULL, 0),
+	CHECK_ERR(shy_mldsa_sign(sig, dsa_sk, ctx, sizeof(ctx) - 1, NULL, 0),
 		  SHY_ERR_RANDOM);
 	CHECK_ERR(shy_mldsa_keypair(dsa_pk, dsa_sk), SHY_ERR_RANDOM);
 	CHECK_ERR(shy_sha256(buf, NULL, 0), SHY_ERR_RANDOM);

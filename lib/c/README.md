@@ -7,6 +7,13 @@ cryptographic layer: the algorithms of [SPEC.md](../../SPEC.md) §3.5 behind one
 The library does no I/O and never prints. Every function that can fail returns an `enum shy_err`
 ([src/error.h](src/error.h)), and none sets `errno` to report an error.
 
+After `SHY_ERR_ARGUMENT` the outputs are as they were, because the lengths may be wrong. After any
+other error they are zero. Each function wipes them itself and does not rely on mlkem-native,
+mldsa-native, or libsodium for it. The AEAD works in place, so there a failure also wipes the input.
+
+The layer checks lengths and values that change what an algorithm does. It does not check for `NULL`
+where a buffer is required: that belongs to the public API, where a caller's arguments come in.
+
 ## Dependencies
 
 - A C11 compiler, a POSIX.1-2008 system, and `make`. Linux, Android, macOS, and the BSDs have a
@@ -89,7 +96,8 @@ musl, 128 KiB, is too close.
 
 Each holds `LICENSE` and the source directory (`mlkem/` or `mldsa/`) unmodified, without the
 assembly: `src/native`, `src/fips202/native`, and `*_asm.S`. Our settings are in
-`src/mlkem_config.h` and `src/mldsa_config.h`.
+`src/mlkem_config.h` and `src/mldsa_config.h`: the random bytes come from `shy_random`, and
+`shy_wipe` does the zeroization.
 
 To update:
 

@@ -69,12 +69,13 @@ enum shy_err shy_aead_seal(u8 *ct, const u8 key[SHY_AEAD_KEY_LEN],
 	if (pt_len > crypto_aead_chacha20poly1305_ietf_MESSAGEBYTES_MAX)
 		return SHY_ERR_ARGUMENT;
 	err = init();
-	if (err)
-		return err;
-	if (crypto_aead_chacha20poly1305_ietf_encrypt(
+	if (!err &&
+	    crypto_aead_chacha20poly1305_ietf_encrypt(
 		    ct, NULL, pt, pt_len, aad, aad_len, NULL, nonce, key) != 0)
-		return SHY_ERR_INTERNAL;
-	return SHY_OK;
+		err = SHY_ERR_INTERNAL;
+	if (err)
+		sodium_memzero(ct, pt_len + SHY_AEAD_TAG_LEN);
+	return err;
 }
 
 enum shy_err shy_aead_open(u8 *pt, const u8 key[SHY_AEAD_KEY_LEN],
@@ -82,30 +83,33 @@ enum shy_err shy_aead_open(u8 *pt, const u8 key[SHY_AEAD_KEY_LEN],
 			   usize aad_len, const u8 *ct, usize ct_len)
 {
 	enum shy_err err;
+	usize	     pt_len;
 
-	/* No ciphertext is shorter, and libsodium aborts on a longer one. */
-	if (ct_len < SHY_AEAD_TAG_LEN ||
-	    ct_len - SHY_AEAD_TAG_LEN >
-		    crypto_aead_chacha20poly1305_ietf_MESSAGEBYTES_MAX)
+	if (ct_len < SHY_AEAD_TAG_LEN)
 		return SHY_ERR_DECRYPT;
+	pt_len = ct_len - SHY_AEAD_TAG_LEN;
+	/* libsodium aborts on a longer message. */
+	if (pt_len > crypto_aead_chacha20poly1305_ietf_MESSAGEBYTES_MAX)
+		return SHY_ERR_ARGUMENT;
 	err = init();
-	if (err)
-		return err;
-	if (crypto_aead_chacha20poly1305_ietf_decrypt(
+	if (!err &&
+	    crypto_aead_chacha20poly1305_ietf_decrypt(
 		    pt, NULL, NULL, ct, ct_len, aad, aad_len, nonce, key) != 0)
-		return SHY_ERR_DECRYPT;
-	return SHY_OK;
+		err = SHY_ERR_DECRYPT;
+	if (err)
+		sodium_memzero(pt, pt_len);
+	return err;
 }
 
 enum shy_err shy_sha256(u8 hash[SHY_SHA256_LEN], const u8 *data, usize len)
 {
 	enum shy_err err = init();
 
+	if (!err && crypto_hash_sha256(hash, data, len) != 0)
+		err = SHY_ERR_INTERNAL;
 	if (err)
-		return err;
-	if (crypto_hash_sha256(hash, data, len) != 0)
-		return SHY_ERR_INTERNAL;
-	return SHY_OK;
+		sodium_memzero(hash, SHY_SHA256_LEN);
+	return err;
 }
 
 enum shy_err shy_hmac_sha256(u8 mac[SHY_SHA256_LEN], const u8 *key,
@@ -114,13 +118,14 @@ enum shy_err shy_hmac_sha256(u8 mac[SHY_SHA256_LEN], const u8 *key,
 	crypto_auth_hmacsha256_state state;
 	enum shy_err		     err = init();
 
-	if (err)
-		return err;
-	if (crypto_auth_hmacsha256_init(&state, not_null(key), key_len) != 0 ||
-	    crypto_auth_hmacsha256_update(&state, data, len) != 0 ||
-	    crypto_auth_hmacsha256_final(&state, mac) != 0)
+	if (!err &&
+	    (crypto_auth_hmacsha256_init(&state, not_null(key), key_len) != 0 ||
+	     crypto_auth_hmacsha256_update(&state, data, len) != 0 ||
+	     crypto_auth_hmacsha256_final(&state, mac) != 0))
 		err = SHY_ERR_INTERNAL;
 	sodium_memzero(&state, sizeof(state));
+	if (err)
+		sodium_memzero(mac, SHY_SHA256_LEN);
 	return err;
 }
 
@@ -145,16 +150,13 @@ enum shy_err shy_hkdf_expand(u8 *okm, usize okm_len,
 	if (okm_len > SHY_HKDF_MAX)
 		return SHY_ERR_ARGUMENT;
 	err = init();
-	if (err)
-		return err;
-	while (done < okm_len) {
+	while (!err && done < okm_len) {
 		i++;
 		if (crypto_auth_hmacsha256_init(&state, prk, SHY_SHA256_LEN) ||
 		    crypto_auth_hmacsha256_update(&state, t, t_len) ||
 		    crypto_auth_hmacsha256_update(&state, info, info_len) ||
 		    crypto_auth_hmacsha256_update(&state, &i, 1) ||
 		    crypto_auth_hmacsha256_final(&state, t)) {
-			sodium_memzero(okm, okm_len);
 			err = SHY_ERR_INTERNAL;
 			break;
 		}
@@ -165,6 +167,8 @@ enum shy_err shy_hkdf_expand(u8 *okm, usize okm_len,
 	}
 	sodium_memzero(&state, sizeof(state));
 	sodium_memzero(t, sizeof(t));
+	if (err)
+		sodium_memzero(okm, okm_len);
 	return err;
 }
 
@@ -175,10 +179,14 @@ enum shy_err shy_hkdf(u8 *okm, usize okm_len, const u8 *salt, usize salt_len,
 	u8	     prk[SHY_SHA256_LEN];
 	enum shy_err err;
 
+	if (okm_len > SHY_HKDF_MAX)
+		return SHY_ERR_ARGUMENT;
 	err = shy_hkdf_extract(prk, salt, salt_len, ikm, ikm_len);
 	if (!err)
 		err = shy_hkdf_expand(okm, okm_len, prk, info, info_len);
 	sodium_memzero(prk, sizeof(prk));
+	if (err)
+		sodium_memzero(okm, okm_len);
 	return err;
 }
 
@@ -193,14 +201,14 @@ enum shy_err shy_scrypt(u8 *out, usize out_len, const u8 *pass, usize pass_len,
 	    out_len == 0 || (u64)out_len > (u64)UINT32_MAX * 32)
 		return SHY_ERR_ARGUMENT;
 	err = init();
-	if (err)
-		return err;
 	/* With valid parameters it fails only when it gets no memory. */
-	if (crypto_pwhash_scryptsalsa208sha256_ll(not_null(pass), pass_len,
-						  not_null(salt), salt_len, n,
-						  r, p, out, out_len) != 0)
-		return SHY_ERR_MEMORY;
-	return SHY_OK;
+	if (!err && crypto_pwhash_scryptsalsa208sha256_ll(
+			    not_null(pass), pass_len, not_null(salt), salt_len,
+			    n, r, p, out, out_len) != 0)
+		err = SHY_ERR_MEMORY;
+	if (err)
+		sodium_memzero(out, out_len);
+	return err;
 }
 
 bool shy_equal(const u8 *a, const u8 *b, usize len)

@@ -165,6 +165,10 @@ static void hkdf(void)
 	CHECK_MEM(longest, want, len);
 	CHECK_ERR(shy_hkdf_expand(longest, SHY_HKDF_MAX + 1, prk, NULL, 0),
 		  SHY_ERR_ARGUMENT);
+	CHECK_ERR(shy_hkdf(longest, SHY_HKDF_MAX + 1, NULL, 0, prk, sizeof(prk),
+			   NULL, 0),
+		  SHY_ERR_ARGUMENT);
+	CHECK_MEM(longest, want, len);
 }
 
 static void scrypt(void)
@@ -207,7 +211,7 @@ static void scrypt(void)
 		{ 16, 1 << 15, 1 << 15 },
 		{ (u64)1 << 32, 8, 1 },
 	};
-	u8    want[64], got[64];
+	u8    want[64], got[64], zero[64] = { 0 };
 	usize i;
 
 	check_case("scrypt, RFC 7914 section 12");
@@ -231,11 +235,13 @@ static void scrypt(void)
 			  SHY_ERR_ARGUMENT);
 	CHECK_ERR(shy_scrypt(got, 0, NULL, 0, NULL, 0, 16, 1, 1),
 		  SHY_ERR_ARGUMENT);
+	CHECK_MEM(got, want, sizeof(got));
 
 	check_case("scrypt without memory");
 	CHECK_ERR(shy_scrypt(got, sizeof(got), NULL, 0, NULL, 0, (u64)1 << 31,
 			     1 << 29, 1),
 		  SHY_ERR_MEMORY);
+	CHECK_MEM(got, zero, sizeof(got));
 }
 
 static void aead(void)
@@ -305,7 +311,7 @@ static void aead(void)
 	CHECK_ERR(shy_aead_seal(ct, key, nonce, NULL, 0, pt, SIZE_MAX),
 		  SHY_ERR_ARGUMENT);
 	CHECK_ERR(shy_aead_open(pt, key, nonce, NULL, 0, ct, SIZE_MAX),
-		  SHY_ERR_DECRYPT);
+		  SHY_ERR_ARGUMENT);
 }
 
 static void aead_largest(void)

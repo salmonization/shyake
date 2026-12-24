@@ -17,6 +17,9 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 		return 0;
 	err = shy_mldsa_verify(sig, pk, ctx, ctx_len, ctx + ctx_len,
 			       len - fixed - ctx_len);
-	REQUIRE(err == SHY_OK || err == SHY_ERR_SIGNATURE);
+	if (ctx_len == 0)
+		REQUIRE(err == SHY_ERR_ARGUMENT);
+	else
+		REQUIRE(err == SHY_OK || err == SHY_ERR_SIGNATURE);
 	return 0;
 }

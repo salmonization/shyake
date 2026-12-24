@@ -31,20 +31,36 @@ static enum shy_err map(int ret)
 
 enum shy_err shy_mlkem_keypair(u8 pk[SHY_MLKEM_PK_LEN], u8 sk[SHY_MLKEM_SK_LEN])
 {
-	return map(shy_mlkem1024_keypair(pk, sk));
+	enum shy_err err = map(shy_mlkem1024_keypair(pk, sk));
+
+	if (err) {
+		shy_wipe(pk, SHY_MLKEM_PK_LEN);
+		shy_wipe(sk, SHY_MLKEM_SK_LEN);
+	}
+	return err;
 }
 
 enum shy_err shy_mlkem_encaps(u8 ct[SHY_MLKEM_CT_LEN], u8 ss[SHY_MLKEM_SS_LEN],
 			      const u8 pk[SHY_MLKEM_PK_LEN])
 {
-	return map(shy_mlkem1024_enc(ct, ss, pk));
+	enum shy_err err = map(shy_mlkem1024_enc(ct, ss, pk));
+
+	if (err) {
+		shy_wipe(ct, SHY_MLKEM_CT_LEN);
+		shy_wipe(ss, SHY_MLKEM_SS_LEN);
+	}
+	return err;
 }
 
 enum shy_err shy_mlkem_decaps(u8       ss[SHY_MLKEM_SS_LEN],
 			      const u8 ct[SHY_MLKEM_CT_LEN],
 			      const u8 sk[SHY_MLKEM_SK_LEN])
 {
-	return map(shy_mlkem1024_dec(ss, ct, sk));
+	enum shy_err err = map(shy_mlkem1024_dec(ss, ct, sk));
+
+	if (err)
+		shy_wipe(ss, SHY_MLKEM_SS_LEN);
+	return err;
 }
 
 enum shy_err shy_mlkem_check_pk(const u8 pk[SHY_MLKEM_PK_LEN])

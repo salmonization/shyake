@@ -14,11 +14,14 @@ static bool below_q(const u8 *v)
 	return true;
 }
 
-/* Input: sk || pk. */
+/* Input: sk || pk. The bytes of pk are a ciphertext too, of the same length. */
+_Static_assert(SHY_MLKEM_PK_LEN == SHY_MLKEM_CT_LEN, "ct");
+
 int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 {
 	const u8    *sk = data;
 	const u8    *pk = data + SHY_MLKEM_SK_LEN;
+	u8	     ss[SHY_MLKEM_SS_LEN];
 	bool	     canonical;
 	enum shy_err err;
 
@@ -26,6 +29,9 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 		return 0;
 	err = shy_mlkem_check_pk(pk);
 	REQUIRE(err == (below_q(pk) ? SHY_OK : SHY_ERR_KEY));
+
+	err = shy_mlkem_decaps(ss, pk, sk);
+	REQUIRE(err == SHY_OK || err == SHY_ERR_KEY);
 
 	canonical = below_q(sk) && below_q(sk + VECTOR_LEN);
 	err = shy_mlkem_check_sk(sk);

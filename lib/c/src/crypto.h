@@ -10,8 +10,8 @@
  * The algorithms of SPEC.md §3.5. A buffer without a length parameter has
  * the size that the constant in its type names. Buffers of one call do not
  * overlap, except pt and ct of the AEAD, which may be the same. A pointer may
- * be NULL when its length is 0. After an error an output is either unchanged
- * or zero.
+ * be NULL when its length is 0. SHY_ERR_ARGUMENT leaves the outputs as they
+ * were, because the lengths may be wrong. After any other error they are zero.
  */
 
 #define SHY_MLKEM_PK_LEN 1568
@@ -70,12 +70,15 @@ enum shy_err shy_mldsa_keypair_from_seed(u8	  pk[SHY_MLDSA_PK_LEN],
 					 u8	  sk[SHY_MLDSA_SK_LEN],
 					 const u8 seed[SHY_MLDSA_SEED_LEN]);
 
-/* Hedged ML-DSA-87.Sign in pure mode with a context (SPEC.md §5.2, §5.6). */
+/*
+ * Hedged ML-DSA-87.Sign in pure mode (SPEC.md §5.2, §5.6). The context has 1
+ * to SHY_MLDSA_CTX_MAX bytes: §5.3 forbids an empty one.
+ */
 enum shy_err shy_mldsa_sign(u8	     sig[SHY_MLDSA_SIG_LEN],
 			    const u8 sk[SHY_MLDSA_SK_LEN], const u8 *ctx,
 			    usize ctx_len, const u8 *msg, usize msg_len);
 
-/* ML-DSA-87.Verify in pure mode with a context (SPEC.md §5.6). */
+/* ML-DSA-87.Verify in pure mode, with a context as for signing (§5.6). */
 enum shy_err shy_mldsa_verify(const u8 sig[SHY_MLDSA_SIG_LEN],
 			      const u8 pk[SHY_MLDSA_PK_LEN], const u8 *ctx,
 			      usize ctx_len, const u8 *msg, usize msg_len);
@@ -92,7 +95,10 @@ enum shy_err shy_aead_seal(u8 *ct, const u8 key[SHY_AEAD_KEY_LEN],
 			   const u8 nonce[SHY_AEAD_NONCE_LEN], const u8 *aad,
 			   usize aad_len, const u8 *pt, usize pt_len);
 
-/* The inverse of shy_aead_seal. pt has ct_len - SHY_AEAD_TAG_LEN bytes. */
+/*
+ * The inverse of shy_aead_seal. pt has ct_len - SHY_AEAD_TAG_LEN bytes, and a
+ * ct shorter than the tag gives SHY_ERR_DECRYPT.
+ */
 enum shy_err shy_aead_open(u8 *pt, const u8 key[SHY_AEAD_KEY_LEN],
 			   const u8 nonce[SHY_AEAD_NONCE_LEN], const u8 *aad,
 			   usize aad_len, const u8 *ct, usize ct_len);

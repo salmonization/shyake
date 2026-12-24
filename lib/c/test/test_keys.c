@@ -110,6 +110,7 @@ static void mlkem_secret_keys(const struct json *keys)
 		0x63, 0x24, 0x55, 0xfa, 0xf9, 0x1e, 0xfc, 0xd3,
 		0xf3, 0xa3, 0x66, 0x7c, 0x07, 0x0b, 0xae, 0xbc,
 	};
+	static const u8	   zero[SHY_MLKEM_SS_LEN];
 	const struct json *v = named(keys, "ml_kem_1024", "salmon_kem_1");
 	const struct json *w = named(keys, "ml_kem_1024", "salmon_kem_2");
 	u8		   pk[SHY_MLKEM_PK_LEN], pk2[SHY_MLKEM_PK_LEN];
@@ -159,7 +160,9 @@ static void mlkem_secret_keys(const struct json *keys)
 	bad[KEM_H] ^= 1;
 	CHECK_ERR(shy_mlkem_check_sk(bad), SHY_ERR_KEY);
 	CHECK_ERR(shy_mlkem_check_pair(bad, pk), SHY_ERR_KEY);
+	memset(ss2, 0xff, sizeof(ss2));
 	CHECK_ERR(shy_mlkem_decaps(ss2, ct, bad), SHY_ERR_KEY);
+	CHECK_MEM(ss2, zero, sizeof(ss2));
 }
 
 static void mlkem_round_trip(void)
@@ -215,11 +218,11 @@ static void mldsa_round_trip(void)
 		  SHY_ERR_SIGNATURE);
 	CHECK_ERR(shy_mldsa_verify(sig, pk, msg, ctx_len, msg, msg_len),
 		  SHY_ERR_SIGNATURE);
-	CHECK_ERR(shy_mldsa_verify(sig, pk, NULL, 0, msg, msg_len),
-		  SHY_ERR_SIGNATURE);
+	memcpy(sig2, sig, sizeof(sig));
 	CHECK_ERR(shy_mldsa_sign(sig2, sk, long_ctx, sizeof(long_ctx), msg,
 				 msg_len),
 		  SHY_ERR_ARGUMENT);
+	CHECK_MEM(sig2, sig, sizeof(sig));
 	CHECK_ERR(shy_mldsa_verify(sig, pk, long_ctx, sizeof(long_ctx), msg,
 				   msg_len),
 		  SHY_ERR_ARGUMENT);
@@ -228,9 +231,23 @@ static void mldsa_round_trip(void)
 	CHECK_OK(shy_mldsa_verify(sig2, pk, long_ctx, SHY_MLDSA_CTX_MAX, msg,
 				  msg_len));
 
-	check_case("ml-dsa empty message and context");
-	CHECK_OK(shy_mldsa_sign(sig2, sk, NULL, 0, NULL, 0));
-	CHECK_OK(shy_mldsa_verify(sig2, pk, NULL, 0, NULL, 0));
+	check_case("ml-dsa empty context");
+	memcpy(sig2, sig, sizeof(sig));
+	CHECK_ERR(shy_mldsa_sign(sig2, sk, ctx, 0, msg, msg_len),
+		  SHY_ERR_ARGUMENT);
+	CHECK_ERR(shy_mldsa_sign(sig2, sk, NULL, 0, msg, msg_len),
+		  SHY_ERR_ARGUMENT);
+	CHECK_MEM(sig2, sig, sizeof(sig));
+	CHECK_ERR(shy_mldsa_verify(sig, pk, ctx, 0, msg, msg_len),
+		  SHY_ERR_ARGUMENT);
+	CHECK_ERR(shy_mldsa_verify(sig, pk, NULL, 0, msg, msg_len),
+		  SHY_ERR_ARGUMENT);
+	CHECK_OK(shy_mldsa_sign(sig2, sk, ctx, 1, msg, msg_len));
+	CHECK_OK(shy_mldsa_verify(sig2, pk, ctx, 1, msg, msg_len));
+
+	check_case("ml-dsa empty message");
+	CHECK_OK(shy_mldsa_sign(sig2, sk, ctx, ctx_len, NULL, 0));
+	CHECK_OK(shy_mldsa_verify(sig2, pk, ctx, ctx_len, NULL, 0));
 
 	check_case("ml-dsa changed input");
 	memcpy(bad_msg, msg, sizeof(msg));

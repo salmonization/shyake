@@ -29,29 +29,55 @@ static enum shy_err map(int ret)
 	}
 }
 
+static enum shy_err key_pair(enum shy_err err, u8 pk[SHY_MLDSA_PK_LEN],
+			     u8 sk[SHY_MLDSA_SK_LEN])
+{
+	if (err) {
+		shy_wipe(pk, SHY_MLDSA_PK_LEN);
+		shy_wipe(sk, SHY_MLDSA_SK_LEN);
+	}
+	return err;
+}
+
+/* SPEC.md §5.3 forbids an empty context, which FIPS 204 allows. */
+static bool ctx_ok(usize ctx_len)
+{
+	return ctx_len >= 1 && ctx_len <= SHY_MLDSA_CTX_MAX;
+}
+
 enum shy_err shy_mldsa_keypair(u8 pk[SHY_MLDSA_PK_LEN], u8 sk[SHY_MLDSA_SK_LEN])
 {
-	return map(shy_mldsa87_keypair(pk, sk));
+	return key_pair(map(shy_mldsa87_keypair(pk, sk)), pk, sk);
 }
 
 enum shy_err shy_mldsa_keypair_from_seed(u8	  pk[SHY_MLDSA_PK_LEN],
 					 u8	  sk[SHY_MLDSA_SK_LEN],
 					 const u8 seed[SHY_MLDSA_SEED_LEN])
 {
-	return map(shy_mldsa87_keypair_internal(pk, sk, seed));
+	return key_pair(map(shy_mldsa87_keypair_internal(pk, sk, seed)), pk,
+			sk);
 }
 
 enum shy_err shy_mldsa_sign(u8	     sig[SHY_MLDSA_SIG_LEN],
 			    const u8 sk[SHY_MLDSA_SK_LEN], const u8 *ctx,
 			    usize ctx_len, const u8 *msg, usize msg_len)
 {
-	return map(shy_mldsa87_signature(sig, msg, msg_len, ctx, ctx_len, sk));
+	enum shy_err err;
+
+	if (!ctx_ok(ctx_len))
+		return SHY_ERR_ARGUMENT;
+	err = map(shy_mldsa87_signature(sig, msg, msg_len, ctx, ctx_len, sk));
+	if (err)
+		shy_wipe(sig, SHY_MLDSA_SIG_LEN);
+	return err;
 }
 
 enum shy_err shy_mldsa_verify(const u8 sig[SHY_MLDSA_SIG_LEN],
 			      const u8 pk[SHY_MLDSA_PK_LEN], const u8 *ctx,
 			      usize ctx_len, const u8 *msg, usize msg_len)
 {
+	if (!ctx_ok(ctx_len))
+		return SHY_ERR_ARGUMENT;
 	return map(shy_mldsa87_verify(sig, msg, msg_len, ctx, ctx_len, pk));
 }
 
