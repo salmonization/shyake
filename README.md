@@ -18,7 +18,7 @@ Libraries:
 
 - [x] libshyake-go ([lib/go](./lib/go))
 - [ ] libshyake, in C
-  - [ ] The cryptographic layer (in review)
+  - [x] The cryptographic layer ([lib/c](./lib/c))
   - [ ] The public API, and the objects of an identity
   - [ ] Mail
   - [ ] Account export, identity changes, signed requests, notifications, links, proof of work

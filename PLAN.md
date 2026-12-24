@@ -75,7 +75,7 @@ Then, in this order:
 1. **lib/c.** ML-KEM-1024 and ML-DSA-87 from mlkem-native and mldsa-native, vendored at v2.1.0.
    The rest from libsodium, and random bytes from the operating system (D51). It grows in steps,
    each one checked by a set of vector files:
-   - The cryptographic layer.
+   - The cryptographic layer. Done.
    - The public API, and the objects of an identity: `address`, `text_form`, `endorsement`, `burn`,
      `replacement`, `fingerprint`, `recovery_phrase`, `randomart`.
    - Mail: `key_slot`, `content_encryption`, `padme`, `sealed_content`, `envelope`,

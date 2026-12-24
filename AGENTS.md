@@ -71,7 +71,8 @@ shyake/
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
 `server/go`, then `server/worker`, `lib/c`, and `client/posix`. `lib/rust` and `client/gpui` come
-last, if at all. `conformance/`, `lib/go`, `server/go`, `server/worker`, and `tools/` exist now.
+last, if at all. `conformance/`, `lib/go`, `lib/c`, `server/go`, `server/worker`, and `tools/` exist
+now.
 
 ## Architecture Rules
 

@@ -17,8 +17,8 @@ where a buffer is required: that belongs to the public API, where a caller's arg
 ## Dependencies
 
 - A C11 compiler, a POSIX.1-2008 system, and `make`. Linux, Android, macOS, and the BSDs have a
-  random source. Windows has none yet. CI builds and tests on Linux and
-  macOS. Nobody has built it on a BSD: `src/random.c` follows the manual pages and headers there.
+  random source. Windows has none yet. CI builds and tests on Linux and macOS. Nobody has built it
+  on a BSD: `src/random.c` follows the manual pages and headers there.
 - libsodium 1.0.18 or later, found with `pkg-config`. ChaCha20-Poly1305, SHA-256, HMAC-SHA-256,
   scrypt, constant-time comparison, and zeroization come from it, and only functions that 1.0.18
   has. HKDF-SHA-256 is built on its HMAC.
