@@ -32,7 +32,7 @@ libsodium, so lib/c needs a port first.
 
 **Programs**:
 
-- shoal (Go), which runs a mailing list (D45)
+- shoal (`shyake-shoal`), in Go, which runs a mailing list (D45)
 
 **Codebase Structure**:
 
