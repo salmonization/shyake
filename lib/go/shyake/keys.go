@@ -106,9 +106,11 @@ func ParseSigningKey(secret []byte, pub DSAPublicKey) (*SigningKey, error) {
 	again := k.SecretBytes()
 	defer wipe(again)
 
+	inRange := dsaSecretInRange(secret)
+	t0 := dsaT0Matches(secret)
 	if subtle.ConstantTimeCompare(got[:], pub[:]) != 1 ||
 		subtle.ConstantTimeCompare(tr[:], secret[64:128]) != 1 ||
-		subtle.ConstantTimeCompare(again, secret) != 1 {
+		subtle.ConstantTimeCompare(again, secret) != 1 || !inRange || !t0 {
 		k.Wipe()
 		return nil, ErrKeyMismatch
 	}
