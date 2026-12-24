@@ -2,6 +2,7 @@ package suite
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -1183,6 +1184,117 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 				t.Fatalf("GET remote >1 MiB: %v", err)
 			}
 			resp.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		// SPEC.md §10.5, docs/DECISIONS.md D50: the 1048576-byte answer limit
+		// is counted after any content coding (such as gzip) is removed.
+		gzipBytes := func(t *testing.T, raw []byte) []byte {
+			t.Helper()
+			var buf bytes.Buffer
+			gw := gzip.NewWriter(&buf)
+			if _, err := gw.Write(raw); err != nil {
+				t.Fatalf("gzip write: %v", err)
+			}
+			if err := gw.Close(); err != nil {
+				t.Fatalf("gzip close: %v", err)
+			}
+			return buf.Bytes()
+		}
+
+		t.Run("gzip_exact_1mib", func(t *testing.T) {
+			remoteGzipExact := mustNewAccount(t, env.mockPeer.Host, "")
+			decoded := makePaddedIdentity(t, remoteGzipExact, maxPeerAnswerBytes)
+			compressed := gzipBytes(t, decoded)
+			env.mockPeer.SetAccountHandler(
+				remoteGzipExact.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Encoding", "gzip")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(compressed)
+				},
+			)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remoteGzipExact.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote gzip 1 MiB: %v", err)
+			}
+			resp.AssertStatus(t, http.StatusOK)
+			if !bytes.Equal(resp.Body, decoded) {
+				t.Fatalf(
+					"proxied gzip 1 MiB body differs (got %d bytes, want %d)",
+					len(resp.Body), len(decoded),
+				)
+			}
+			if _, err := shyake.ParseIdentity(
+				resp.Body, remoteGzipExact.Address,
+			); err != nil {
+				t.Fatalf("ParseIdentity (gzip 1 MiB): %v", err)
+			}
+		})
+
+		t.Run("gzip_over_1mib", func(t *testing.T) {
+			remoteGzipOver := mustNewAccount(t, env.mockPeer.Host, "")
+			decoded := makePaddedIdentity(t, remoteGzipOver, maxPeerAnswerBytes+1)
+			compressed := gzipBytes(t, decoded)
+			env.mockPeer.SetAccountHandler(
+				remoteGzipOver.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Encoding", "gzip")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(compressed)
+				},
+			)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remoteGzipOver.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote gzip >1 MiB: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		t.Run("gzip_bomb", func(t *testing.T) {
+			remoteBomb := mustNewAccount(t, env.mockPeer.Host, "")
+			bombCompressed := gzipBytes(t, bytes.Repeat([]byte{' '}, 16<<20))
+			if len(bombCompressed) >= 65536 {
+				t.Fatalf("unexpected gzip bomb wire size: %d", len(bombCompressed))
+			}
+			env.mockPeer.SetAccountHandler(
+				remoteBomb.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header().Set("Content-Encoding", "gzip")
+					w.WriteHeader(http.StatusOK)
+					_, _ = w.Write(bombCompressed)
+				},
+			)
+			resp, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remoteBomb.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote gzip bomb: %v", err)
+			}
+			resp.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+
+			respAfter, err := c.DoRaw(
+				context.Background(), http.MethodGet, "instance", c.Host, nil, nil,
+			)
+			if err != nil {
+				t.Fatalf("GET instance after gzip bomb: %v", err)
+			}
+			respAfter.AssertStatus(t, http.StatusOK)
+			if _, err := shyake.ParseInstanceDescriptor(respAfter.Body); err != nil {
+				t.Fatalf("ParseInstanceDescriptor after gzip bomb: %v", err)
+			}
 		})
 	})
 

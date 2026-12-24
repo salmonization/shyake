@@ -18,29 +18,30 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### Whether an ML-DSA secret key with a wrong `t0` belongs to its public key
 
 - Section: SPEC.md §14.3 step 2
 - Found by: lib/c, round 1
-- Question: step 2 asks that `identity_secret` belongs to `identity_key`, and says that a secret key
-  belongs to its public key only in its canonical encoding, the one that decoding and encoding
-  again gives. FIPS 204 decodes every value of `t0`, `tr`, and `K`, and encodes it again to the
-  same bytes, so this rule alone finds an error only in `s1` and `s2`. It does not say whether a
-  key whose `t0` is not the one that `rho`, `s1`, and `s2` give belongs to its public key. The two
-  libraries differ: with one bit of `t0` flipped in an otherwise valid key, lib/go
-  (`ParseSigningKey`) accepts the key, and lib/c refuses it. lib/go derives the public key and
-  compares `tr`, but not `t0`. lib/c uses `pk_from_sk` of mldsa-native, which recomputes both. No
-  vector of `export.json` covers this. A signer uses `t0` to make the hint, so a key with a badly
-  damaged `t0` can make signatures that do not verify.
-- Options: (a) say that every part of the secret key that follows from the others is checked: `tr`
-  and `t0` of an ML-DSA key, the embedded `ek` and `H(ek)` of an ML-KEM key. lib/go then compares
-  `t0`, and `export.json` gets an `invalid_import` vector with a changed `t0`. (b) Keep the wording,
-  and accept such a key. lib/c then needs a check of its own, because `pk_from_sk` always refuses.
-  In both, `K` of ML-DSA and `z` of ML-KEM stay unchecked. They are random values that nothing else
-  in the key fixes.
-- Blocks: nothing in lib/c. It follows (a), as its task asks.
+- Resolution: (a). Step 2 now says that every coefficient of `s1` and `s2` is in [−2, 2], and that
+  `rho`, `s1`, and `s2` give the public key, `tr`, and `t0`. For ML-KEM-1024 it names the checks
+  that all implementations already made: `ek` is the public key, `H(ek)` is right, and the key
+  decapsulates. lib/go accepted a key with one bit of `t0` flipped, and a key with a coefficient of
+  `s1` or `s2` written as 5, 6, or 7 with the public key, `tr`, and `t0` recomputed: circl decodes
+  and encodes such a field to the same bytes. lib/c refused both. lib/go adds the two checks, and
+  `export.json` gets `invalid_import` vectors for them.
 
-## Resolved
+### Content coding and "returned unchanged" on `GET accounts/<address>`
+
+- Section: SPEC.md §9.5.2, §10.5
+- Found by: conformance suite, follow-up 17
+- Resolution: (a). "Unchanged" means the same status, and the same body once any content coding
+  is removed. Go's HTTP client and workerd's `fetch` decode gzip before the instance sees the body,
+  and a `Content-Encoding` that the client did not ask for would break content negotiation. Both
+  servers and the conformance suite already did this.
 
 ### The address rule of check 2 and `PUT accounts/<address>/links`
 

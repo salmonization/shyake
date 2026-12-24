@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-22
+- Updated: 2026-12-24
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -1543,8 +1543,9 @@ Answers the identity of the address:
   instance then fetches the answer from that host and returns it unchanged, if its federation
   policy allows that host and Section 10.5 allows the connection. It MAY cache the answer for up to
   300 seconds.
-- A `2xx` answer, or a `4xx` answer other than `408` and `429`, is returned unchanged. On any other
-  outcome (no connection, a timeout, a redirect, `408`, `429`, or `5xx`), the instance answers
+- A `2xx` answer, or a `4xx` answer other than `408` and `429`, is returned unchanged: the same
+  status, and the same body once any content coding is removed (Section 10.5). On any other outcome
+  (no connection, a timeout, a redirect, `408`, `429`, or `5xx`), the instance answers
   `502 identity_unavailable`.
 - A client MAY also ask the other host directly.
 - The answer is not trusted. A client verifies it as Section 8 says.
@@ -2212,7 +2213,12 @@ A client that imports an export MUST:
 1. Decrypt it and decode the payload strictly (Section 6.1).
 2. Check that `identity_secret` belongs to `identity_key`, and that each `kem_secret` belongs to the
    key in its endorsement. A secret key belongs to its public key only in its canonical encoding:
-   decoding it and encoding it again by FIPS 203 or FIPS 204 gives the same bytes.
+   decoding it and encoding it again by FIPS 203 or FIPS 204 gives the same bytes. An ML-DSA-87
+   secret key also belongs only when every coefficient of its `s1` and `s2` is in [−2, 2], and its
+   `rho`, `s1`, and `s2` give its public key, its `tr`, and its `t0` (FIPS 204, Algorithm 6). An
+   ML-KEM-1024 secret key also belongs only when its `ek` is the public key, its `H(ek)` is right,
+   and it decapsulates what that public key encapsulates. Nothing checks `K` of ML-DSA-87 or `z` of
+   ML-KEM-1024: they are random.
 3. Verify the endorsement of the first entry of `kem_keys`, the current key, with
    `identity_key`. The other entries are retired keys, kept only to read mail. An identity that was
    replaced since may have signed their endorsements (Section 7.5), so an importer does not verify
