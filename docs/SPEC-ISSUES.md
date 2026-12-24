@@ -18,24 +18,30 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
+### Whether an ML-DSA secret key with a wrong `t0` belongs to its public key
+
+- Section: SPEC.md §14.3 step 2
+- Found by: lib/c, round 1
+- Resolution: (a). Step 2 now says that every coefficient of `s1` and `s2` is in [−2, 2], and that
+  `rho`, `s1`, and `s2` give the public key, `tr`, and `t0`. For ML-KEM-1024 it names the checks
+  that all implementations already made: `ek` is the public key, `H(ek)` is right, and the key
+  decapsulates. lib/go accepted a key with one bit of `t0` flipped, and a key with a coefficient of
+  `s1` or `s2` written as 5, 6, or 7 with the public key, `tr`, and `t0` recomputed: circl decodes
+  and encodes such a field to the same bytes. lib/c refused both. lib/go adds the two checks, and
+  `export.json` gets `invalid_import` vectors for them.
+
 ### Content coding and "returned unchanged" on `GET accounts/<address>`
 
 - Section: SPEC.md §9.5.2, §10.5
 - Found by: conformance suite, follow-up 17
-- Question: §9.5.2 says a proxied `GET accounts/<address>` answer is "returned unchanged". §10.5
-  counts the 1048576-byte limit after content coding is removed. When the remote host sends a
-  `Content-Encoding: gzip` answer, does "returned unchanged" mean the decoded body bytes (without
-  parsing or re-encoding the JSON), or forwarding the compressed bytes and `Content-Encoding`
-  header?
-- Options: (a) Clarify in §9.5.2 that "unchanged" means the decoded body bytes after removing
-  content coding, without parsing or re-encoding them. Both Go's HTTP client and workerd's `fetch`
-  already decode gzip before the instance sees the body, and forwarding `Content-Encoding: gzip`
-  to a client that did not ask for it breaks HTTP content negotiation. (b) Require forwarding the
-  wire bytes and `Content-Encoding` header unchanged, which requires disabling automatic
-  decompression and separate gunzip accounting.
-- Blocks: nothing. Both servers and follow-up 17 of the conformance suite use (a).
-
-## Resolved
+- Resolution: (a). "Unchanged" means the same status, and the same body once any content coding
+  is removed. Go's HTTP client and workerd's `fetch` decode gzip before the instance sees the body,
+  and a `Content-Encoding` that the client did not ask for would break content negotiation. Both
+  servers and the conformance suite already did this.
 
 ### The address rule of check 2 and `PUT accounts/<address>/links`
 
