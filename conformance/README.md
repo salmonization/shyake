@@ -131,7 +131,7 @@ Other failures:
 | `content_malformed` | The content does not decrypt or does not decode (§17.1) |
 | `decrypt_failed` | An export does not decrypt: wrong passphrase or changed container |
 | `empty_passphrase` | An export passphrase that is empty |
-| `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding (§14.3 step 2) |
+| `key_mismatch` | Import: a secret key does not belong to its public key, or is not in its canonical FIPS encoding. For ML-DSA-87 this includes a `tr` or `t0` that `rho`, `s1`, and `s2` do not give, and a coefficient of `s1` or `s2` outside [−2, 2] (§14.3 step 2) |
 | `chain_invalid` | Import: a statement for another address, a statement that does not name the fingerprint the one before it introduced, a repeated fingerprint or `new_identity_key`, or a last statement that does not introduce `identity_key` and `recovery_key` (§14.3 step 4, §8.4) |
 
 ### JSON bodies
@@ -282,7 +282,11 @@ and 65 statements, cannot be smaller: every entry has to decode, and a statement
 Every vector is reproducible:
 
 - Keys come from seeds: `ML-DSA-87.KeyGen_internal(seed)` with a 32-byte seed, and
-  `ML-KEM-1024.KeyGen_internal(d, z)` with `seed = d ‖ z`, 64 bytes.
+  `ML-KEM-1024.KeyGen_internal(d, z)` with `seed = d ‖ z`, 64 bytes. Two keys of `export.json` do
+  not: `identity_secret_s1_range` and `identity_secret_s2_range` take `salmon_identity` and write
+  the first coefficient of `s1` or of `s2` as the 3-bit field 5, which is −3. The public key, `tr`,
+  and `t0` are recomputed from `rho`, `s1`, and `s2` (FIPS 204, Algorithm 6), and the endorsement
+  is signed with that key, so only the range check of §14.3 step 2 fails.
 - Encapsulation uses `ML-KEM-1024.Encaps_internal(ek, m)`. The vectors give `m`
   (`encaps_m`, `recipient_encaps_m`, `sender_encaps_m`).
 - Signatures are deterministic ML-DSA-87: the hedged variant with `rnd` set to 32 zero bytes

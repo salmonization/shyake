@@ -199,11 +199,11 @@ jobs:
   cf:
     needs: modules
     if: needs.modules.outputs.code == 'true'
-    name: server/cf
+    name: server/worker
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: server/cf
+        working-directory: server/worker
     steps:
       - uses: actions/checkout@v4
 
@@ -211,7 +211,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: server/cf/package-lock.json
+          cache-dependency-path: server/worker/package-lock.json
 
       - name: Install
         run: npm ci
@@ -222,13 +222,13 @@ jobs:
       - name: Tests in workerd
         run: npm test
 
-  suite-server-cf:
+  suite-server-worker:
     needs: modules
     if: needs.modules.outputs.code == 'true'
-    name: suite (server/cf)
+    name: suite (server/worker)
     runs-on: ubuntu-24.04
     env:
-      CF_SERVER: ${{ github.workspace }}/server/cf/scripts/suite-server
+      WORKER_SERVER: ${{ github.workspace }}/server/worker/scripts/suite-server
     steps:
       - uses: actions/checkout@v4
 
@@ -243,10 +243,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: server/cf/package-lock.json
+          cache-dependency-path: server/worker/package-lock.json
 
-      - name: Install server/cf
-        working-directory: server/cf
+      - name: Install server/worker
+        working-directory: server/worker
         run: npm ci
 
       - name: Build server/go with the race detector, the federation peer
@@ -256,34 +256,34 @@ jobs:
       - name: Run the instance and federation suites
         working-directory: conformance/suite
         env:
-          SHYAKE_SUITE_SERVER: ${{ env.CF_SERVER }}
+          SHYAKE_SUITE_SERVER: ${{ env.WORKER_SERVER }}
         run: go test -count=1 -timeout 20m -v ./...
 
-      - name: Federation from server/cf to server/go
+      - name: Federation from server/worker to server/go
         working-directory: conformance/suite
         env:
-          SHYAKE_SUITE_SERVER: ${{ env.CF_SERVER }}
+          SHYAKE_SUITE_SERVER: ${{ env.WORKER_SERVER }}
           SHYAKE_SUITE_PEER: ${{ runner.temp }}/shyake-server-go
           GORACE: log_path=${{ runner.temp }}/race/server
         run: |
           mkdir -p "$RUNNER_TEMP/race"
           go test -count=1 -timeout 20m -v -run TestFederation ./...
 
-      - name: Federation from server/go to server/cf
+      - name: Federation from server/go to server/worker
         working-directory: conformance/suite
         env:
           SHYAKE_SUITE_SERVER: ${{ runner.temp }}/shyake-server-go
-          SHYAKE_SUITE_PEER: ${{ env.CF_SERVER }}
+          SHYAKE_SUITE_PEER: ${{ env.WORKER_SERVER }}
           GORACE: log_path=${{ runner.temp }}/race/server
         run: |
           mkdir -p "$RUNNER_TEMP/race"
           go test -count=1 -timeout 20m -v -run TestFederation ./...
 
-      - name: Instance data export between server/go and server/cf
+      - name: Instance data export between server/go and server/worker
         working-directory: conformance/suite
         env:
           SHYAKE_SUITE_SERVER: ${{ runner.temp }}/shyake-server-go
-          SHYAKE_SUITE_PEER: ${{ env.CF_SERVER }}
+          SHYAKE_SUITE_PEER: ${{ env.WORKER_SERVER }}
           GORACE: log_path=${{ runner.temp }}/race/server
         run: |
           mkdir -p "$RUNNER_TEMP/race"

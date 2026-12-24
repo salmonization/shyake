@@ -4,8 +4,8 @@ Black-box conformance test suites for [SPEC.md](../../SPEC.md) §19.3 (`Instance
 §19.4 (`Federation Conformance`).
 
 The suites treat every server as a black box behind its HTTP API. They test only what SPEC.md
-requires, with no test-only endpoints and no clock control (see [docs/DECISIONS.md](../../docs/DECISIONS.md)
-D29).
+requires, with no test-only endpoints and no clock control (see
+[docs/DECISIONS.md](../../docs/DECISIONS.md) D29).
 
 ## Running
 
@@ -139,6 +139,6 @@ Field definitions:
   after the window answers `401 time_out_of_window`.
 - **Notification channel limit (§9.6):** SPEC.md §9.6 says an instance MAY limit open channels per
   account and SHOULD allow at least 8. The suite assumes the default per-account limit of 8 used by
-  both `server/go` and `server/cf`: when the descriptor sets `"notify": true`, it opens 8 logged-in
-  channels and checks that a 9th closes with `4003`.
+  both `server/go` and `server/worker`: when the descriptor sets `"notify": true`, it opens 8
+  logged-in channels and checks that a 9th closes with `4003`.
 - **No test-only endpoints:** The suite uses only the endpoints of SPEC.md §9.5 and §9.6.

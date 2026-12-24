@@ -24,7 +24,7 @@ indent_size = 8
 tab_width = 8
 
 # Google TypeScript Style (see .prettierrc)
-[server/cf/**.ts]
+[server/worker/**.ts]
 indent_size = 2
 
 [*.md]

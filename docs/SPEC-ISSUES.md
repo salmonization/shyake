@@ -62,18 +62,18 @@ None yet.
 ### The size of an answer from another instance
 
 - Section: SPEC.md §4.1.10, §10.5
-- Found by: server/cf, follow-up 5
-- Resolution: an instance reads at most 1048576 bytes of an answer, counted after any content
-  coding is removed, and treats a longer answer as none (D50). `implementation` has at most 128
-  bytes, so every answer without whitespace or unknown members is shorter. The largest such
-  `GET accounts` answer, with 64 statements, 4 links of 8192 bytes, and a 255-byte address, is
-  977189 bytes. server/cf found that whitespace and unknown members can make a valid answer longer,
-  and server/go asked how gzip counts, after the first wording.
+- Found by: server/worker, follow-up 5
+- Resolution: an instance reads at most 1048576 bytes of an answer, counted after any content coding
+  is removed, and treats a longer answer as none (D50). `implementation` has at most 128 bytes, so
+  every answer without whitespace or unknown members is shorter. The largest such `GET accounts`
+  answer, with 64 statements, 4 links of 8192 bytes, a 255-byte address, and a 22-byte
+  `implementation`, is 977189 bytes. server/worker found that whitespace and unknown members can
+  make a valid answer longer, and server/go asked how gzip counts, after the first wording.
 
 ### Which handshake headers reach a Cloudflare Worker
 
 - Section: SPEC.md §9.6, Opening
-- Found by: server/cf, follow-up 4
+- Found by: server/worker, follow-up 4
 - Resolution: (b), as D38 does for rewritten targets (D49). An instance whose platform replaces
   handshake headers, or answers some handshakes itself, checks the headers as it sees them and
   documents what the platform does. workerd alone passes the headers as the client sent them.
@@ -97,8 +97,8 @@ None yet.
 - Question: a body of `PUT accounts/<address>/links` with 5 links, one of them of the wrong type,
   breaks both §9.1 (`bad_request`) and the count (`malformed_object`). Which answer does it get?
 - Resolution: the count comes first, before the members of each link, so it answers
-  `malformed_object`. lib/go's `ParseLinksRequest` and the `checkLinks` of server/cf already check
-  in this order, and the instance need not decode the keys of a list it refuses.
+  `malformed_object`. lib/go's `ParseLinksRequest` and the `checkLinks` of server/worker already
+  check in this order, and the instance need not decode the keys of a list it refuses.
 
 ### Answering every recipient when the sender is in `cc`
 
@@ -151,7 +151,7 @@ None yet.
 - Found by: server/go, small fix 2
 - Resolution: the rule for the body extends to the target. An instance checks the target, its
   parameters, and the form of each value in the path and the query before the proof of work and
-  §9.3, as server/cf does: the `GET mail` parameters, including the form of a cursor, a Mail ID,
+  §9.3, as server/worker does: the `GET mail` parameters, including the form of a cursor, a Mail ID,
   and a block target. Checks that read stored data come after §9.3, such as whether a cursor is
   one the instance issued. Checks that need only the request cost less, and their answers say
   nothing that SPEC.md does not.
@@ -159,7 +159,7 @@ None yet.
 ### The body checks of §9.1 and request authentication
 
 - Section: SPEC.md §9.1, §9.3
-- Found by: server/cf, follow-up 1
+- Found by: server/worker, follow-up 1
 - Resolution: the body first. An instance checks the body after an address in the path and before
   the proof of work, §9.3, and the checks of the endpoint, on every endpoint. This is the order
   that §9.5.3 and §10.1 already give. Parsing the body costs less than verifying a signature.
@@ -175,26 +175,26 @@ None yet.
 ### How long an instance waits for an identity
 
 - Section: SPEC.md §9.5.2, §10.4 step 8, §11.2 step 4
-- Found by: server/cf, outbound requests
+- Found by: server/worker, outbound requests
 - Resolution: §10.5 limits every outbound request to 15 seconds, and a later answer counts as none.
 
 ### An identity answer that does not parse
 
 - Section: SPEC.md §10.4 step 8, §11.2 step 4, §9.5.2
-- Found by: server/cf, inbound relay
+- Found by: server/worker, inbound relay
 - Resolution: a `2xx` answer that a client would reject is `502 identity_unavailable`, as no answer
   is. The proxy of §9.5.2 still returns a `2xx` answer unchanged.
 
 ### Times above 2^53 − 1 in an instance export
 
 - Section: SPEC.md §16.3, §9.1
-- Found by: server/cf, instance data import
+- Found by: server/worker, instance data import
 - Resolution: import check 1 rejects an export with a time above 2^53 − 1.
 
 ### The code for a malformed request authentication header
 
 - Section: SPEC.md §9.3, §9.2
-- Found by: server/cf, request authentication
+- Found by: server/worker, request authentication
 - Resolution: §9.3 checks that every header is present and has its form before check 1, and a
   failure is `auth_failed`. `Shyake-Time` is decimal digits without a leading zero, at most
   2^53 − 1 as every integer of §9.1. The `Shyake-Address` of a registration keeps `address_invalid`
@@ -203,14 +203,14 @@ None yet.
 ### A repeated `POST burn` after a relay that worked
 
 - Section: SPEC.md §11.1, §11.3
-- Found by: server/cf (neon session), burn handling
+- Found by: server/worker (second implementation), burn handling
 - Resolution: the instance sends `POST relay/burn` on every `POST burn`, also when the record is
   marked as relayed. The mark is only for the export.
 
 ### A missing or undecodable `pow` in `POST relay`
 
 - Section: SPEC.md §9.5.11, §10.4, §9.1
-- Found by: server/cf (neon session), inbound relay
+- Found by: server/worker (second implementation), inbound relay
 - Resolution: both members of `POST relay` are REQUIRED. A missing or undecodable one is
   `400 bad_request` by §9.1, which now says that the body is checked before the checks of the
   endpoint, so before §10.4 step 1. A nonce that is not 16 bytes fails step 2 (`403 pow_invalid`).
@@ -218,17 +218,17 @@ None yet.
 ### The `not_after` of an uploaded endorsement
 
 - Section: SPEC.md §9.5.4, §7.2
-- Found by: server/cf (neon session), endorsement upload
+- Found by: server/worker (second implementation), endorsement upload
 - Resolution: §7.2 allows 300 seconds of clock difference, so the upload rejects an endorsement
   whose `not_after` is more than 300 seconds in the past.
 
 ### How deep a JSON body nests
 
 - Section: SPEC.md §9.1
-- Found by: review of server/cf
+- Found by: review of server/worker
 - Resolution: a body that nests arrays and objects more than 64 deep is rejected, with the body's
-  object at depth 1. lib/go and server/go already did this. Both server/cf implementations accepted
-  an empty array at depth 65.
+  object at depth 1. lib/go and server/go already did this. Both server/worker implementations
+  accepted an empty array at depth 65.
 
 ### One `received_at` per mail, one per entry in an export
 

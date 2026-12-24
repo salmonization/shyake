@@ -320,9 +320,9 @@ so that they are not proposed again without a new reason.
 - **Rejected alternatives:** a SHOULD with an exception for what rate limits need (each
   implementation reads the exception differently, and no suite can check it).
 
-### D34. shyake-server-cf keeps its state in one Durable Object
+### D34. shyake-server-worker keeps its state in one Durable Object
 
-- **Decision:** shyake-server-cf keeps all state of an instance in one SQLite-backed Durable
+- **Decision:** shyake-server-worker keeps all state of an instance in one SQLite-backed Durable
   Object. Each request that changes state is one transaction in it, and the checks a write depends
   on run inside it. The same object holds the requests that wait for new mail (`wait`, SPEC.md
   §9.5.8) and wakes them. Signatures and proofs of work are checked in the Worker before it calls
@@ -340,10 +340,10 @@ so that they are not proposed again without a new reason.
   needs a Durable Object anyway). One object for each account (every client that waits keeps its
   own object billed, and two such clients exceed the Free plan).
 
-### D35. shyake-server-cf verifies ML-DSA with the Web Crypto of Workers
+### D35. shyake-server-worker verifies ML-DSA with the Web Crypto of Workers
 
-- **Decision:** shyake-server-cf verifies ML-DSA-87 signatures, with the context strings of SPEC.md
-  §3.5, through the Web Crypto API of the Workers runtime (the `webcrypto_modern_algorithms`
+- **Decision:** shyake-server-worker verifies ML-DSA-87 signatures, with the context strings of
+  SPEC.md §3.5, through the Web Crypto API of the Workers runtime (the `webcrypto_modern_algorithms`
   compatibility flag). One module wraps it. If the API changes or goes away, a WebAssembly build
   takes its place behind the same module.
 - **Why:** the runtime implements ML-DSA natively, with BoringSSL. In local workerd a verification
@@ -355,10 +355,10 @@ so that they are not proposed again without a new reason.
   their own figures, close to the Free plan's limit for one request). WebAssembly as the first
   choice (slower than native and part of the bundle). It stays the fallback.
 
-### D36. shyake-server-cf leaves the address checks of Section 10.5 to its platform
+### D36. shyake-server-worker leaves the address checks of Section 10.5 to its platform
 
-- **Decision:** on Cloudflare, shyake-server-cf relies on its platform for the first two rules of
-  SPEC.md §10.5, as that section allows, and its README says so. For self-hosted workerd it ships
+- **Decision:** on Cloudflare, shyake-server-worker relies on its platform for the first two rules
+  of SPEC.md §10.5, as that section allows, and its README says so. For self-hosted workerd it ships
   a network configuration that allows public addresses only and denies every block of the §10.5
   table. It checks a host that is an IPv4 address itself (D37).
 - **Why:** `fetch` resolves names inside the runtime. A Worker never sees the address it connects
@@ -378,7 +378,7 @@ so that they are not proposed again without a new reason.
   §4.1.1). IPv6 literals are not valid.
 - **Why:** an instance on the Internet always has a name, if only the one its platform gives it,
   such as a `workers.dev` subdomain. Workers cannot connect to a bare IP address, so
-  shyake-server-cf could not reach a public IPv4 host. Section 10.5 reserves every private and
+  shyake-server-worker could not reach a public IPv4 host. Section 10.5 reserves every private and
   loopback address anyway, so allowing them for tests reaches nothing new.
 - **Gives up:** an instance without a domain name.
 - **Rejected alternatives:** any IPv4 address (what SPEC.md allowed before). No IPv4 address at
@@ -391,19 +391,18 @@ so that they are not proposed again without a new reason.
   the conformance suite accepts `400 bad_request` or that answer.
 - **Why:** workerd resolves `.` and `..` segments and turns `\` into `/` before a Worker runs.
   Cloudflare merges adjacent slashes even with URL normalization off, and by default also decodes
-  percent-encoded letters, digits, `-`, `.`, `_`, and `~`. So shyake-server-cf cannot see the raw
-  target. A client never sends
-  such a target. A signed request covers the target the client sent, so a rewritten one fails its
-  signature check, and an unsigned one reads only public data.
+  percent-encoded letters, digits, `-`, `.`, `_`, and `~`. So shyake-server-worker cannot see the
+  raw target. A client never sends such a target. A signed request covers the target the client
+  sent, so a rewritten one fails its signature check, and an unsigned one reads only public data.
 - **Gives up:** two servers answer a malformed request differently. The suite no longer catches an
   instance that starts to normalize targets itself. For server/go the lint rule against
   `ServeMux` still does.
 - **Rejected alternatives:** a suite setting that skips these cases for an implementation that
   declares such a platform (more machinery for requests no client sends).
 
-### D39. shyake-server-cf exports through an admin entry that is off by default
+### D39. shyake-server-worker exports through an admin entry that is off by default
 
-- **Decision:** shyake-server-cf serves the instance data export and import of SPEC.md §16.3 at
+- **Decision:** shyake-server-worker serves the instance data export and import of SPEC.md §16.3 at
   `/_shyake-admin/export` and `/_shyake-admin/import`, outside the API's base URL. The entry is off
   unless the operator sets the Worker secret `SHYAKE_ADMIN_SECRET` to at least 32 characters. A
   request then carries the secret as a bearer token, compared in constant time over SHA-256
@@ -416,13 +415,13 @@ so that they are not proposed again without a new reason.
 - **Gives up:** while the secret is set, an entry that reads every stored byte is on the Internet.
   The README tells the operator to set it only for a migration. Writes answer `internal_error`
   while an export runs.
-- **Rejected alternatives:** the whole export in one RPC call (the neon implementation did this,
+- **Rejected alternatives:** the whole export in one RPC call (the second implementation did this,
   and it fails above 32 MiB). A separate Worker or a Cloudflare Access policy (more setup for each
   operator than one secret).
 
-### D40. shyake-server-cf checks the envelope signature in its Durable Object
+### D40. shyake-server-worker checks the envelope signature in its Durable Object
 
-- **Decision:** shyake-server-cf checks the envelope signature of SPEC.md §10.1 step 7 and §10.4
+- **Decision:** shyake-server-worker checks the envelope signature of SPEC.md §10.1 step 7 and §10.4
   step 8 in its Durable Object. Every other signature and every proof of work is checked in the
   Worker before it calls the object, as D34 says. The order of the checks is the one SPEC.md gives.
 - **Why:** ML-DSA hashes the whole message, so the signature of a 768 KiB envelope takes about
@@ -434,9 +433,9 @@ so that they are not proposed again without a new reason.
   milliseconds of the limit). Every check in the object (the object works for every request of
   the instance).
 
-### D41. shyake-server-cf fetches through the public Internet only
+### D41. shyake-server-worker fetches through the public Internet only
 
-- **Decision:** shyake-server-cf turns on the `global_fetch_strictly_public` compatibility flag.
+- **Decision:** shyake-server-worker turns on the `global_fetch_strictly_public` compatibility flag.
 - **Why:** without it, a Worker's `fetch` to a host of its own Cloudflare zone goes straight to the
   zone's origin server. An address on the operator's own domain could then reach an origin that is
   not public. With the flag, the request goes through Cloudflare's public front, like any other
@@ -570,8 +569,8 @@ so that they are not proposed again without a new reason.
   channel (SPEC.md §9.6).
 - **Why:** both servers must answer the same request the same way. A review found that server/go
   answered every incomplete handshake with `400 bad_request`, while the Workers runtime under
-  server/cf opened a channel without `Connection` or with a short key, and answered a wrong version
-  with a plain text `426`. Neither of those is an error of §9.2.
+  server/worker opened a channel without `Connection` or with a short key, and answered a wrong
+  version with a plain text `426`. Neither of those is an error of §9.2.
 - **Gives up:** the `426` that RFC 6455 gives as its example. RFC 6455 asks only for an
   appropriate error code with the version header, and `400` with that header is one.
 - **Rejected alternatives:** `426` for a wrong version and `400` for the rest (two error forms on
@@ -596,7 +595,7 @@ so that they are not proposed again without a new reason.
     client's headers only after the Worker answers `101`.
   - Cloudflare does not document what its edge passes to a Worker.
 
-  So server/cf cannot pass a strict suite case for these headers, whatever it checks. A client
+  So server/worker cannot pass a strict suite case for these headers, whatever it checks. A client
   never sends such a handshake, and the login authenticates every channel, so an extra channel
   gains nothing.
 - **Why one token:** workerd refuses to return a WebSocket for `Upgrade: h2c, websocket`. With a
@@ -606,7 +605,7 @@ so that they are not proposed again without a new reason.
   place of `k`.
 - **Gives up:** part of D48. Two servers may answer a malformed handshake differently. The suite
   no longer catches an instance that skips these checks. The unit tests of server/go still do.
-- **Rejected alternatives:** checking all four headers in server/cf after a test on a deployed
+- **Rejected alternatives:** checking all four headers in server/worker after a test on a deployed
   Worker (the suites run under `wrangler dev`, where the Worker never sees the client's headers).
   Dropping from §9.6 the headers that a platform may replace (server/go's WebSocket library then
   refuses such requests with answers of its own, which are not errors of §9.2). A suite setting
@@ -618,16 +617,17 @@ so that they are not proposed again without a new reason.
 - **Decision:** an instance reads at most 1048576 bytes of an answer from another instance, and
   treats a longer answer as none (SPEC.md §10.5). `implementation` in the Instance Descriptor has
   at most 128 bytes (§4.1.10).
-- **Why:** server/go read up to 4 MiB of an answer, and server/cf up to 1 MiB. One returned an
+- **Why:** server/go read up to 4 MiB of an answer, and server/worker up to 1 MiB. One returned an
   answer between the two unchanged, and the other answered `502 identity_unavailable`. Without
-  whitespace or unknown members, the largest answer is a `GET accounts` answer with 64 statements,
-  4 links with OpenPGP signatures of 8192 bytes, and an address of 255 bytes. server/cf measured it
-  at 977189 bytes. Only `implementation` had no bound, so with one, every such answer fits.
+  whitespace or unknown members, the largest answer is a `GET accounts` answer with 64 statements, 4
+  links with OpenPGP signatures of 8192 bytes, and an address of 255 bytes. server/worker measured
+  it at 977189 bytes, with an `implementation` of 22 bytes. Only `implementation` had no bound, so
+  with one, every such answer fits.
 - **Why decoded bytes:** Go's HTTP client and the `fetch` of workerd both remove gzip by
   themselves, so both servers already counted the decoded bytes. A small compressed answer that
   decodes to much more is then cut at the same point.
-- **Why 1 MiB:** it is the smallest power of two above that answer, and server/cf already used it.
-  A larger bound admits only answers that no valid identity needs.
+- **Why 1 MiB:** it is the smallest power of two above that answer, and server/worker already used
+  it. A larger bound admits only answers that no valid identity needs.
 - **Gives up:** about 70 KB of headroom. A new member of the identity answer must fit in it, or the
   bound changes with it.
 - **Rejected alternatives:** no bound in SPEC.md, with each implementation choosing its own (two

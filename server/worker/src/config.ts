@@ -29,7 +29,7 @@ export interface Config {
 
 export type ConfigEnv = Partial<Record<string, unknown>>;
 
-export const IMPLEMENTATION = 'shyake-server-cf 0.1.0';
+export const IMPLEMENTATION = 'shyake-server-worker 0.1.0';
 
 export class ConfigError extends Error {}
 
