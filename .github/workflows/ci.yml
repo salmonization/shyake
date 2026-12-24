@@ -188,7 +188,10 @@ jobs:
         run: make -j4 B=build/clang CC=clang WERROR=-Werror all test check-symbols
 
       - name: Test with AddressSanitizer and UndefinedBehaviorSanitizer
-        run: make -j4 WERROR=-Werror test-asan
+        run: |
+          make -j4 CC=gcc WERROR=-Werror test-asan
+          make clean
+          make -j4 CC=clang WERROR=-Werror test-asan
 
       - name: Fuzz smoke test
         run: make -j4 WERROR=-Werror FUZZ_TIME=10 fuzz
