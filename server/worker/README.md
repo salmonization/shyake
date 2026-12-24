@@ -1,4 +1,4 @@
-# shyake-server-cf
+# shyake-server-worker
 
 A Shyake instance on Cloudflare Workers ([SPEC.md](../../SPEC.md) §16). It runs on the Workers Free
 plan, and on self-hosted [workerd](https://github.com/cloudflare/workerd). Its design is
@@ -21,7 +21,7 @@ There are no runtime dependencies, and no `nodejs_compat`.
 Node.js 22 or later. The versions of every tool are fixed in `package-lock.json`.
 
 ```bash
-cd server/cf
+cd server/worker
 npm ci
 ```
 
@@ -44,15 +44,15 @@ federation runs, as [tools/review/suite.sh](../../tools/review/suite.sh) does:
 ```
 
 ```bash
-SHYAKE_SUITE_SERVER=$PWD/server/cf/scripts/suite-server tools/review/suite.sh . /tmp/suite-cf
+SHYAKE_SUITE_SERVER=$PWD/server/worker/scripts/suite-server tools/review/suite.sh . /tmp/suite-cf
 ```
 
 ```bash
-SHYAKE_SUITE_SERVER=$PWD/server/cf/scripts/suite-server SHYAKE_SUITE_PEER=/tmp/shyake-go tools/review/suite.sh . /tmp/suite-cf-go
+SHYAKE_SUITE_SERVER=$PWD/server/worker/scripts/suite-server SHYAKE_SUITE_PEER=/tmp/shyake-go tools/review/suite.sh . /tmp/suite-cf-go
 ```
 
 ```bash
-SHYAKE_SUITE_SERVER=/tmp/shyake-go SHYAKE_SUITE_PEER=$PWD/server/cf/scripts/suite-server tools/review/suite.sh . /tmp/suite-go-cf
+SHYAKE_SUITE_SERVER=/tmp/shyake-go SHYAKE_SUITE_PEER=$PWD/server/worker/scripts/suite-server tools/review/suite.sh . /tmp/suite-go-cf
 ```
 
 The first run covers Instance Conformance and Federation Conformance with this server on both
@@ -185,7 +185,7 @@ seconds of CPU time for each request, and an import runs entirely inside the obj
 - The largest `GET accounts/<address>` answer, written without white space, has 64 statements, 4
   links of 8192-byte OpenPGP signatures, an address of 255 bytes, and an `implementation` of 128
   ASCII bytes, the most §4.1.10 allows. It is 977295 bytes (`test/cpu.test.ts`), 71281 below the
-  bound of the next item. With the 22 bytes of `shyake-server-cf 0.1.0` it is 977189 bytes.
+  bound of the next item. With the 26 bytes of `shyake-server-worker 0.1.0` it is 977193 bytes.
 - An answer from another instance is read up to 1048576 bytes (§10.5, D50). One byte more counts
   as no answer, and an identity lookup answers `502 identity_unavailable` (`test/answers.test.ts`).
 - 45 such envelopes give an export of 36 MB, above the 32 MiB limit of one RPC message. It streams
@@ -251,7 +251,7 @@ statement. A destruction deletes them.
 
 The export carries the links in each account record (§16.3). An import checks them as §9.5.12
 does, at most 4 per account, and rejects the whole export when one fails. It writes them
-in the transaction that writes the account. An export from a server/cf before links has no
+in the transaction that writes the account. An export from a server/worker before links has no
 `links` field in its account records, and does not import.
 
 ## Notification Channel (§9.6, D42)
@@ -495,7 +495,7 @@ does with them:
 
 Under `wrangler dev` a check of the three headers would never fire, since the Worker sees only what
 miniflare made. What the edge passes is to be measured on a deployed Worker (PLAN.md). Until then
-server/cf leaves the three headers to the platform, and decides after the measurement whether to
+server/worker leaves the three headers to the platform, and decides after the measurement whether to
 check them. A client always sends a valid handshake (§9.6), so only a malformed one gets a
 different answer from server/go, and the login authenticates every channel.
 

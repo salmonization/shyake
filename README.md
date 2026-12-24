@@ -28,7 +28,7 @@ Libraries:
 Servers:
 
 - [x] shyake-server-go, for self-hosting ([server/go](./server/go))
-- [x] shyake-server-cf, on Cloudflare Workers ([server/cf](./server/cf))
+- [x] shyake-server-worker, on Cloudflare Workers or workerd ([server/worker](./server/worker))
 - [ ] The share of an inbox per sender (SPEC.md §12.4), in both servers
 - [ ] Measurements on an instance deployed to Cloudflare
 

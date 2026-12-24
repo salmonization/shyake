@@ -62,16 +62,16 @@ shyake/
 │   ├── webui/          # Shyake WebUI
 │   └── gpui/           # GPShyake (deferred)
 ├── server/
-│   ├── cf/             # shyake-server-cf (Cloudflare Workers)
-│   └── go/             # shyake-server-go
+│   ├── go/             # shyake-server-go
+│   └── worker/         # shyake-server-worker (Cloudflare Workers, workerd)
 └── tools/
     ├── golayout/       # Go line break check (Coding Conventions, Go)
     └── review/         # checks before a merge (docs/WORKFLOW.md)
 ```
 
 Directories appear as work reaches them. The current order is: `conformance/` and `lib/go`, then
-`server/go`, then `server/cf`, `lib/c`, and `client/posix`. `lib/rust` and `client/gpui` come last,
-if at all. `conformance/`, `lib/go`, `server/go`, `server/cf`, and `tools/` exist now.
+`server/go`, then `server/worker`, `lib/c`, and `client/posix`. `lib/rust` and `client/gpui` come
+last, if at all. `conformance/`, `lib/go`, `server/go`, `server/worker`, and `tools/` exist now.
 
 ## Architecture Rules
 
@@ -93,8 +93,8 @@ if at all. `conformance/`, `lib/go`, `server/go`, `server/cf`, and `tools/` exis
 
 - Take every random value from the operating system's CSPRNG. Fail when it fails.
 - Use FIPS 203 and FIPS 204 implementations that support ML-DSA context strings and seeded key
-  generation (SPEC.md §3.5). For Go: `github.com/cloudflare/circl`. For shyake-server-cf: the Web
-  Crypto API of Workers (D35).
+  generation (SPEC.md §3.5). For Go: `github.com/cloudflare/circl`. For shyake-server-worker: the
+  Web Crypto API of Workers (D35).
 - Overwrite secret key material once it is no longer needed. Never log secrets, plaintext, request
   bodies, addresses, or client network addresses.
 - Every decoder of untrusted bytes is strict (SPEC.md §6.1) and SHOULD have a fuzz test.

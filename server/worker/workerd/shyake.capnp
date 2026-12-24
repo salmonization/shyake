@@ -1,4 +1,4 @@
-# shyake-server-cf on self-hosted workerd. README.md explains each setting.
+# shyake-server-worker on self-hosted workerd. README.md explains each setting.
 # Build the bundle first: npm run bundle (writes dist/index.js).
 using Workerd = import "/workerd/workerd.capnp";
 
