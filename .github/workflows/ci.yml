@@ -216,7 +216,7 @@ jobs:
       - name: Build and test with the system's clang
         run: make -j3 WERROR=-Werror all test check-symbols
 
-  cf:
+  worker:
     needs: modules
     if: needs.modules.outputs.code == 'true'
     name: server/worker
