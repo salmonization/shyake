@@ -159,6 +159,63 @@ jobs:
             exit 1
           fi
 
+  c:
+    needs: modules
+    if: needs.modules.outputs.code == 'true'
+    name: lib/c
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: lib/c
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libsodium and the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang clang-format libclang-rt-18-dev libsodium-dev pkg-config
+
+      - name: Vendored sources are the upstream ones
+        run: make check-vendor
+
+      - name: clang-format
+        run: make check-format
+
+      - name: Build and test with gcc
+        run: make -j4 B=build/gcc CC=gcc WERROR=-Werror all test test-slow check-symbols
+
+      - name: Build and test with clang
+        run: make -j4 B=build/clang CC=clang WERROR=-Werror all test check-symbols
+
+      - name: Test with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          make -j4 CC=gcc WERROR=-Werror test-asan
+          make clean
+          make -j4 CC=clang WERROR=-Werror test-asan
+
+      - name: Test with ThreadSanitizer
+        run: make -j4 WERROR=-Werror test-tsan
+
+      - name: Fuzz smoke test
+        run: make -j4 WERROR=-Werror FUZZ_TIME=10 fuzz
+
+  c-macos:
+    needs: modules
+    if: needs.modules.outputs.code == 'true'
+    name: lib/c (macOS)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: lib/c
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install libsodium
+        run: brew install libsodium pkg-config
+
+      - name: Build and test with the system's clang
+        run: make -j3 WERROR=-Werror all test check-symbols
+
   cf:
     needs: modules
     if: needs.modules.outputs.code == 'true'
