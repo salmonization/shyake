@@ -16,8 +16,12 @@
 | Shyake GTK (`shyake-gtk`) | C | GTK3 | Linux, BSD |
 | Shyake WebUI (`shyake-webui`) | Go, TypeScript | HTML5, CSS3 | multi |
 | GPShyake | Rust | GPUI | multi |
+| 9shyake | C | to decide | 9front |
 
 GPShyake comes last, and may be dropped. libshyake-rs waits for the same decision.
+
+9shyake is under consideration. 9front has its own C compilers and mk, no POSIX threads, and no
+libsodium, so lib/c needs a port first.
 
 **Servers**:
 
@@ -43,6 +47,7 @@ shyake/
 │   ├── win32       # NTShyake
 │   ├── gtk         # Shyake GTK
 │   ├── webui       # Shyake WebUI
+│   ├── 9front      # 9shyake (under consideration)
 │   └── gpui        # GPShyake (deferred)
 ├── server/
 │   ├── cf          # shyake-server-cf

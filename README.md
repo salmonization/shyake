@@ -34,10 +34,18 @@ Servers:
 
 Clients:
 
-- [ ] Shyake, the command line client
-- [ ] Mailing lists: the program that runs a list, and a guide for users
-- [ ] CocoaShyake (macOS), NTShyake (Windows), Shyake GTK (Linux, BSD), Shyake WebUI
+- [ ] Shyake, the command line client for POSIX systems
+- [ ] CocoaShyake, for macOS
+- [ ] NTShyake, for Windows
+- [ ] Shyake GTK, for Linux and BSD
+- [ ] Shyake WebUI
+- [ ] 9shyake, for 9front (under consideration)
 - [ ] GPShyake (deferred)
+
+Mailing lists:
+
+- [ ] The program that runs a list
+- [ ] A guide for users
 
 Before the first release:
 
