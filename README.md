@@ -44,7 +44,7 @@ Clients:
 
 Mailing lists:
 
-- [ ] The program that runs a list
+- [ ] shoal, the program that runs a list
 - [ ] A guide for users
 
 Before the first release:

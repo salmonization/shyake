@@ -30,6 +30,10 @@ libsodium, so lib/c needs a port first.
 | shyake-server-cf | TypeScript | Runs on Cloudflare Workers. State in one Durable Object (D34) |
 | shyake-server-go | Go | For self-hosting. State in one bbolt file (D31) |
 
+**Programs**:
+
+- shoal (Go), which runs a mailing list (D45)
+
 **Codebase Structure**:
 
 ```
@@ -95,22 +99,22 @@ Then, in this order:
      - Rejected for introductions: a public web of signatures, as OpenPGP has. It publishes who
        trusts whom, which §4.1.9 keeps even from instances. A keyserver that holds such signatures
        can be flooded with them, as the SKS keyservers were in 2019.
-3. **Mailing lists.** A list is an account that a program runs, for announcement lists and
-   discussion lists (D45).
-   - The program is a separate Go program on lib/go, and the list's owner runs it, not the
+3. **Mailing lists.** A list is an account that a program, shoal, runs, for announcement lists
+   and discussion lists (D45). A shoal is a group of fish that swim together.
+   - shoal is a separate Go program on lib/go, and the list's owner runs it, not the
      instance. It holds the list's secret keys and reads its posts, which an instance never does.
      It cannot run as a Worker, because it makes a proof of work for every member. Its account
      starts from a recovery public key (D25), so the phrase never reaches its machine.
    - A post to the list address goes to every member, and so does a reply to the list address. A
-     reply to the author goes to the author only. The program keeps each post's `message_id` and
+     reply to the author goes to the author only. shoal keeps each post's `message_id` and
      `in_reply_to`, so threads match for every member. Members join and leave by mail to the list.
    - By default it forwards a post under the list's own signature and deletes the original, so a
      leak proves only what the list sent. An author MAY ask it to forward the original envelope
      with its content key, so that members can verify the author.
-   - Members are never named in `to` or `cc`, so no member learns who else is subscribed. The
-     program keeps the roster to itself by default, and its owner decides whether it tells the
+   - Members are never named in `to` or `cc`, so no member learns who else is subscribed. shoal
+     keeps the roster to itself by default, and its owner decides whether it tells the
      number of members. The instances still see which addresses get mail from the list.
-   - Members can be on any instance. The program makes one envelope and one proof of work for
+   - Members can be on any instance. shoal makes one envelope and one proof of work for
      each member, and both instances' federation policies, rate limits, shares per sender, and
      envelope limits apply to each.
    - The protocol still needs two things: a field that names the author of a forwarded post, and
