@@ -16,12 +16,14 @@
 | Shyake GTK (`shyake-gtk`) | C | GTK3 | Linux, BSD |
 | Shyake WebUI (`shyake-webui`) | Go, TypeScript | HTML5, CSS3 | multi |
 | GPShyake | Rust | GPUI | multi |
-| 9shyake | C | to decide | 9front |
+| 9shyake | C | to decide | Plan 9, tested on 9front |
 
 GPShyake comes last, and may be dropped. libshyake-rs waits for the same decision.
 
-9shyake is under consideration. 9front has its own C compilers and mk, no POSIX threads, and no
-libsodium, so lib/c needs a port first.
+9shyake is under consideration. It is tested on 9front, the Plan 9 system that is still developed,
+and keeps to what all Plan 9 systems share where that costs little. Other Plan 9 systems are not
+promised: their TLS may not reach an instance. 9front has its own C compilers and mk, no POSIX
+threads, and no libsodium, so lib/c needs a port first.
 
 **Servers**:
 
@@ -51,7 +53,7 @@ shyake/
 │   ├── win32       # NTShyake
 │   ├── gtk         # Shyake GTK
 │   ├── webui       # Shyake WebUI
-│   ├── 9front      # 9shyake (under consideration)
+│   ├── plan9       # 9shyake (under consideration)
 │   └── gpui        # GPShyake (deferred)
 ├── server/
 │   ├── cf          # shyake-server-cf

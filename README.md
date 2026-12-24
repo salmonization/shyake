@@ -39,7 +39,7 @@ Clients:
 - [ ] NTShyake, for Windows
 - [ ] Shyake GTK, for Linux and BSD
 - [ ] Shyake WebUI
-- [ ] 9shyake, for 9front (under consideration)
+- [ ] 9shyake, for Plan 9, tested on 9front (under consideration)
 - [ ] GPShyake (deferred)
 
 Mailing lists:
