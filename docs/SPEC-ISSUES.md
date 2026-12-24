@@ -203,14 +203,14 @@ None yet.
 ### A repeated `POST burn` after a relay that worked
 
 - Section: SPEC.md §11.1, §11.3
-- Found by: server/worker (neon session), burn handling
+- Found by: server/worker (second implementation), burn handling
 - Resolution: the instance sends `POST relay/burn` on every `POST burn`, also when the record is
   marked as relayed. The mark is only for the export.
 
 ### A missing or undecodable `pow` in `POST relay`
 
 - Section: SPEC.md §9.5.11, §10.4, §9.1
-- Found by: server/worker (neon session), inbound relay
+- Found by: server/worker (second implementation), inbound relay
 - Resolution: both members of `POST relay` are REQUIRED. A missing or undecodable one is
   `400 bad_request` by §9.1, which now says that the body is checked before the checks of the
   endpoint, so before §10.4 step 1. A nonce that is not 16 bytes fails step 2 (`403 pow_invalid`).
@@ -218,7 +218,7 @@ None yet.
 ### The `not_after` of an uploaded endorsement
 
 - Section: SPEC.md §9.5.4, §7.2
-- Found by: server/worker (neon session), endorsement upload
+- Found by: server/worker (second implementation), endorsement upload
 - Resolution: §7.2 allows 300 seconds of clock difference, so the upload rejects an endorsement
   whose `not_after` is more than 300 seconds in the past.
 

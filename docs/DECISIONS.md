@@ -415,7 +415,7 @@ so that they are not proposed again without a new reason.
 - **Gives up:** while the secret is set, an entry that reads every stored byte is on the Internet.
   The README tells the operator to set it only for a migration. Writes answer `internal_error`
   while an export runs.
-- **Rejected alternatives:** the whole export in one RPC call (the neon implementation did this,
+- **Rejected alternatives:** the whole export in one RPC call (the second implementation did this,
   and it fails above 32 MiB). A separate Worker or a Cloudflare Access policy (more setup for each
   operator than one secret).
 
