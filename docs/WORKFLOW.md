@@ -20,7 +20,7 @@ component code only for small fixes that a review finds, and names them in the m
 | `conformance/suite` | `refactor-conformance-suite` |
 | `server/go` | `shyake-server-go-opus` |
 | `server/worker` | `shyake-server-cf-opus` |
-| `lib/c` | `refactor-c-lib-1`, and `refactor-c-lib-2` for the second implementation and its review |
+| `lib/c` | `refactor-c-lib-1`, and `refactor-c-lib-2` for its review |
 
 A session for a new component gets a new branch. Implementation sessions do not edit SPEC.md or
 DECISIONS.md. A question about SPEC.md goes into SPEC-ISSUES.md, and the session continues with the
@@ -94,6 +94,11 @@ A vector changes only when SPEC.md changes.
 
 A component with an objective judge and real design choices can be built twice, by sessions on
 two models, to compare them. server/go was built this way. The judge is the suite.
+
+lib/c was built twice for its first two steps, judged by the vectors, and the first version was
+merged both times. From the mail step on, one session builds it and another reviews it. The public
+API is set, and lib/go is the second implementation that the vectors and the differential tests
+compare it with.
 
 - Both sessions get the same prompt. Only the branch name differs.
 - Both branch from the same commit, and neither sees the other's branch.

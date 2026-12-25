@@ -680,3 +680,27 @@ so that they are not proposed again without a new reason.
     lib/c needs.
   - Monocypher for ChaCha20-Poly1305, with the scrypt reference code for SHA-256 and scrypt. It
     has no dependency, but joins three sources, and lib/c would track each one.
+
+### D52. Each sender address gets a quarter of an inbox, and each sender host a half
+
+- **Decision:** an instance limits the share of an inbox (SPEC.md §12.4) by default. The mail of one
+  sender address fills at most 25% of the inbox quota, and the mail of one sender host at most 50%.
+  A share counts the envelopes in the inbox, as the quota does. An operator can set either share up
+  to 100%, which turns it off. Mail to oneself counts toward neither share, and the instance's own
+  host has no host share.
+- **Why:** D44 keeps the proof of work the same for every envelope size, so a share is what stops
+  one sender from filling an inbox. A part of the quota fits every quota: server/go and
+  server/worker have different defaults, and operators change them. The host share is larger than
+  the address share, so the users of a large host together get more room than one of them. All
+  users of the instance are on its own host, so a host share there would give all of them together
+  half of each inbox. Each of them still has an address share. The sender is authenticated where
+  the share is checked: at §10.2 step 3 the sender has signed in, and §10.4 checks the space after
+  step 8. So no sender can fill the share of another.
+- **Gives up:** a contact who sends a large file in parts can fill their share, and the recipient
+  then burns mail before more arrives. An attacker with many hosts gets a share on each (PLAN.md,
+  client/posix).
+- **Rejected alternatives:**
+  - A share in bytes. One size is too large for a small quota and too small for a large one.
+  - A share in mails. The quota counts bytes, and a few large mails fill an inbox.
+  - A host share for the instance's own host (above).
+  - No share by default. Then the limit of D44 protects only the inboxes of operators who set it.

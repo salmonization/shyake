@@ -68,7 +68,7 @@ shyake/
 
 In progress:
 
-- The share of an inbox per sender (SPEC.md §12.4, D44). Neither server limits it yet.
+- The share of an inbox per sender (SPEC.md §12.4, D44, D52). Neither server limits it yet.
 
 Then, in this order:
 
