@@ -167,18 +167,15 @@ func (s *Store) PutEndorsement(k KeysAtAuth, e *shyake.VerifiedEndorsement) erro
 	})
 }
 
-// PutLinks replaces the account's links (SPEC.md §9.5.12). k are the keys
-// against whose fingerprint and statements the links were checked. Keys
-// change with every replacement, so links checked against keys that are no
-// longer current are refused, as is an account destroyed meanwhile.
-func (s *Store) PutLinks(k KeysAtAuth, links []Link) error {
+// SPEC.md §9.5.12.
+func (s *Store) PutLinks(l CheckedLinks) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
-		a, err := authorized(tx, k)
+		a, err := authorized(tx, l.keys)
 		if err != nil {
 			return err
 		}
-		a.Links = links
-		return putAccount(tx, k.addr, a)
+		a.Links = l.links
+		return putAccount(tx, l.keys.addr, a)
 	})
 }
 

@@ -8,11 +8,11 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-func stored(l shyake.Link) Link {
-	return Link{
-		Text: l.Text, IdentityKey: l.IdentityKey[:], RecoveryKey: l.RecoveryKey[:],
-		Signature: l.Signature, OpenPGPSignature: l.OpenPGPSignature,
-	}
+func checkedLinks(t testing.TB, k KeysAtAuth, links ...shyake.Link) CheckedLinks {
+	t.Helper()
+	l, err := k.CheckLinks(links)
+	must(t, err)
+	return l
 }
 
 // SPEC.md §9.5.12.
@@ -20,8 +20,9 @@ func TestPutLinksFollowsTheAccount(t *testing.T) {
 	s := openStore(t)
 	p := newParty(t, "salmon@"+dumpHost)
 	keys := registered(t, s, p)
-	link := stored(makeLink(t, p.addr, p, 1))
-	must(t, s.PutLinks(keys, []Link{link, link}))
+	link := makeLink(t, p.addr, p, 1)
+	links := checkedLinks(t, keys, link, link)
+	must(t, s.PutLinks(links))
 
 	statement, _ := p.replace(t)
 	st, err := keys.VerifyStatement(statement)
@@ -33,23 +34,50 @@ func TestPutLinksFollowsTheAccount(t *testing.T) {
 	if err != nil || len(a.Links) != 2 {
 		t.Fatalf("links after replacement: %d %v", len(a.Links), err)
 	}
-	err = s.PutLinks(keys, []Link{link})
+	err = s.PutLinks(links)
 	if !errors.Is(err, ErrKeyChanged) {
 		t.Fatalf("links checked against replaced keys: %v", err)
 	}
 
 	current := p.keysAtAuth(t, s, shyake.KeyRecovery)
+	links = checkedLinks(t, current, link)
+	must(t, s.PutLinks(links))
 	must(t, s.Destroy(current))
 	a, err = s.Account(p.addr.String())
 	if err != nil || !a.Destroyed || a.Links != nil {
 		t.Fatalf("account after destruction: %+v %v", a, err)
 	}
-	err = s.PutLinks(current, []Link{link})
+	err = s.PutLinks(links)
 	if !errors.Is(err, ErrAccountDestroyed) {
 		t.Fatalf("links for a destroyed account: %v", err)
 	}
 	if a, _ := s.Account(p.addr.String()); a.Links != nil {
 		t.Fatal("a destroyed account has links")
+	}
+}
+
+// SPEC.md §9.5.12.
+func TestCheckLinksNeedsTheAccountsLinks(t *testing.T) {
+	s := openStore(t)
+	salmon, flat := newParty(t, "salmon@"+dumpHost), newParty(t, "flat_white@"+dumpHost)
+	keys := registered(t, s, salmon)
+	good := makeLink(t, salmon.addr, salmon, 1)
+	forged := good
+	forged.Signature = bytes.Clone(good.Signature)
+	forged.Signature[0] ^= 1
+	for _, tc := range []struct {
+		name string
+		bad  shyake.Link
+	}{
+		{"another account", makeLink(t, flat.addr, flat, 1)},
+		{"another identity", makeLink(t, salmon.addr, flat, 1)},
+		{"forged", forged},
+		{"no OpenPGP signature", makeLink(t, salmon.addr, salmon, 0)},
+	} {
+		l, err := keys.CheckLinks([]shyake.Link{good, tc.bad})
+		if !errors.Is(err, shyake.ErrLink) || l.links != nil {
+			t.Errorf("%s: %d links, %v", tc.name, len(l.links), err)
+		}
 	}
 }
 
@@ -62,11 +90,11 @@ func largestLinksStore(b *testing.B) *Store {
 	b.Cleanup(func() { _ = s.Close() })
 	p := newParty(b, "salmon@"+dumpHost)
 	keys := registered(b, s, p)
-	links := make([]Link, shyake.MaxLinks)
+	links := make([]shyake.Link, shyake.MaxLinks)
 	for i := range links {
-		links[i] = stored(makeLink(b, p.addr, p, shyake.MaxOpenPGPSignatureLen))
+		links[i] = makeLink(b, p.addr, p, shyake.MaxOpenPGPSignatureLen)
 	}
-	must(b, s.PutLinks(keys, links))
+	must(b, s.PutLinks(checkedLinks(b, keys, links...)))
 	return s
 }
 

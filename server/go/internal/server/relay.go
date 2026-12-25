@@ -147,7 +147,7 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	added, err := s.st.DeliverInbound(e, s.cfg.MaxMailboxBytes, q.now)
+	added, err := s.st.DeliverInbound(e, s.quota, q.now)
 	if err != nil {
 		return nil, storeError(err)
 	}

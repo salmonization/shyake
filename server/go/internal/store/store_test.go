@@ -21,7 +21,7 @@ func TestStateSurvivesReopen(t *testing.T) {
 	keys := registered(t, s, p)
 	e := verifiedMail(t, p, p, dumpNow)
 	id := shyake.MailIDOf(e.Raw())
-	_, err = s.DeliverLocal(e, keys, 0, dumpNow)
+	_, err = s.DeliverLocal(e, keys, Quota{}, dumpNow)
 	must(t, err)
 	must(t, s.Close())
 
@@ -46,7 +46,7 @@ func TestBurnRecordsArePruned(t *testing.T) {
 	keys := registered(t, s, salmon)
 	local := verifiedMail(t, salmon, salmon, dumpNow)
 	remote := verifiedMail(t, salmon, newParty(t, "flat_white@"+remoteHost), dumpNow)
-	_, err := s.DeliverLocal(local, keys, 0, dumpNow)
+	_, err := s.DeliverLocal(local, keys, Quota{}, dumpNow)
 	must(t, err)
 	_, err = s.StoreSent(remote, keys, dumpNow)
 	must(t, err)
@@ -87,13 +87,13 @@ func TestAddedNamesTheNewEntries(t *testing.T) {
 		want  []Added
 	}{
 		{"local", func() ([]Added, error) {
-			return s.DeliverLocal(local, keys, 0, dumpNow)
+			return s.DeliverLocal(local, keys, Quota{}, dumpNow)
 		}, []Added{sent, inbox}},
 		{"outbound", func() ([]Added, error) {
 			return s.StoreSent(out, keys, dumpNow)
 		}, []Added{sent}},
 		{"inbound", func() ([]Added, error) {
-			return s.DeliverInbound(in, 0, dumpNow)
+			return s.DeliverInbound(in, Quota{}, dumpNow)
 		}, []Added{inbox}},
 	} {
 		if got, err := tc.write(); err != nil || !slices.Equal(got, tc.want) {
@@ -135,7 +135,7 @@ func TestFailedCommitAddsNothing(t *testing.T) {
 		t.Fatalf("failed commit: ran %v, added %v, error %v", ran, added, err)
 	}
 	if _, err := failing.DeliverLocal(
-		verifiedMail(t, p, p, dumpNow), keys, 0, dumpNow,
+		verifiedMail(t, p, p, dumpNow), keys, Quota{}, dumpNow,
 	); err == nil {
 		t.Fatal("a delivery succeeded on a closed file")
 	}

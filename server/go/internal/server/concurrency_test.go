@@ -166,7 +166,9 @@ func TestConcurrentDeliveryAndBurn(t *testing.T) {
 }
 
 func TestConcurrentDeliveriesRespectQuota(t *testing.T) {
-	in := newInstance(t, func(c *config.Config) { c.MaxMailboxBytes = 3 * 9500 })
+	in := newInstance(t, func(c *config.Config) {
+		c.MaxMailboxBytes, c.SenderSharePercent = 3*9500, 100
+	})
 	latte := newAccount(t, in.host, "")
 	in.mustRegister(t, latte)
 	senders := make([]*account, racers)
@@ -195,6 +197,29 @@ func TestConcurrentDeliveriesRespectQuota(t *testing.T) {
 	}
 	if len(list.Entries) != stored {
 		t.Fatalf("inbox has %d entries, %d were accepted", len(list.Entries), stored)
+	}
+}
+
+// SPEC.md §12.4.
+func TestConcurrentDeliveriesRespectShares(t *testing.T) {
+	in := newInstance(t, func(c *config.Config) {
+		c.MaxMailboxBytes, c.SenderSharePercent = 100000, 20
+	})
+	salmon, latte := newAccount(t, in.host, ""), newAccount(t, in.host, "")
+	in.mustRegister(t, salmon)
+	in.mustRegister(t, latte)
+	raws := make([][]byte, racers)
+	for i := range raws {
+		raws[i], _ = seal(t, salmon, latte, "share")
+	}
+	answers := make([]*answer, racers)
+	parallel(racers, func(i int) { answers[i] = in.submit(t, salmon, raws[i]) })
+	stored := countStatus(answers, http.StatusCreated)
+	if want := 20000 / len(raws[0]); stored != want {
+		t.Fatalf("%d mails stored, want %d", stored, want)
+	}
+	if stored+countStatus(answers, http.StatusInsufficientStorage) != racers {
+		t.Fatal("an answer was neither 201 nor 507")
 	}
 }
 

@@ -77,6 +77,8 @@ federation `open`. All members:
 | `pow_bits` | `22` | 16 to 28 (SPEC.md §13.1) |
 | `max_envelope_size` | `262144` | 65536 to 786432 bytes (SPEC.md §12.4) |
 | `max_mailbox_bytes` | `268435456` | Inbox quota per account, in bytes |
+| `sender_share_percent` | `25` | 1 to 100. The part of an inbox that the mail of one sender address can fill (SPEC.md §12.4). `100` is no limit |
+| `host_share_percent` | `50` | 1 to 100. The part of an inbox that the mail of one other sender host can fill (SPEC.md §12.4). `100` is no limit |
 | `rate_limit` | `600` | Requests per minute per client network address, and per account once its signature verifies. `-1` turns it off |
 | `client_ip_header` | none | Header that a reverse proxy sets to the client's address, for example `X-Real-IP` |
 | `notify` | `on` | `on` or `off`: serve the notification channel `GET notify` (SPEC.md §9.6) |
@@ -169,20 +171,21 @@ in the order they were stored, and an empty list for an account without links.
   §9.1, since the count comes first.
 - The request must be signed by the account in the path. One signed by another account, or with
   the recovery key, answers `401 auth_failed` (docs/SPEC-ISSUES.md).
-- Each link is checked with `CheckLinkToStore` of lib/go, against the fingerprint and the
-  statements of the account as authentication read them. One that fails answers
-  `400 malformed_object`, and nothing is stored. The instance does not verify OpenPGP signatures.
+- Each link is checked with `CheckLinkToStore` of lib/go (`KeysAtAuth.CheckLinks`), against the
+  fingerprint and the statements of the account as authentication read them. One that fails
+  answers `400 malformed_object`, and nothing is stored. The instance does not verify OpenPGP
+  signatures.
 - Success answers `200 {}`. The new list replaces the old one. An empty list removes every link.
 - A replacement keeps the links. Destruction deletes them with the rest of the account.
 
 Storage: the links are a member of the account record, so they are written, replaced, and deleted
-in the same transaction as the rest of the account. The write takes the keys that authentication
-read and runs only while the account is not destroyed and still has those keys. A replacement
-always changes the identity key and is the only change to the statements, so the same keys mean
-the same fingerprint and statements that the links were checked against. A `PUT` that races a
-replacement answers `401 auth_failed`, and one that races a destruction answers
-`410 account_destroyed`. Neither stores a link. bbolt runs write transactions one at a time, so a
-destruction that commits after the links deletes them.
+in the same transaction as the rest of the account. The write takes only links that passed the
+check, together with the keys that authentication read, and runs only while the account is not
+destroyed and still has those keys. A replacement always changes the identity key and is the only
+change to the statements, so the same keys mean the same fingerprint and statements that the links
+were checked against. A `PUT` that races a replacement answers `401 auth_failed`, and one that
+races a destruction answers `410 account_destroyed`. Neither stores a link. bbolt runs write
+transactions one at a time, so a destruction that commits after the links deletes them.
 
 Measured with `go test -bench 'PutLinksLargest' ./internal/server` and
 `go test -bench 'LargestLinks' ./internal/store` on a 4-core 2.1 GHz Xeon: the largest request, 4
@@ -318,8 +321,8 @@ Then start the server as usual. The import:
   not check the times inside endorsements and statements (docs/SPEC-ISSUES.md).
 - Refuses, by check 3, an account with more than 4 links, or with a link that fails the checks of
   SPEC.md §9.5.12 against the account's own identity and statements.
-- Stores every envelope and entry, even above `max_envelope_size` or `max_mailbox_bytes`. Those
-  limits apply to new mail.
+- Stores every envelope and entry, even above `max_envelope_size`, `max_mailbox_bytes`, or a share
+  of an inbox. Those limits apply to new mail.
 - Keeps destroyed addresses reserved, and keeps burn records as SPEC.md §11.3 says, counted from
   their `burned_at`.
 - Picks a new random value for cursors, so that `GET mail` answers `400 bad_request` to a cursor
@@ -355,6 +358,26 @@ Both commands exit with 0 on success and with 1 when they fail. Under the suite 
 - **Mailbox quota:** `max_mailbox_bytes` per account, counted over the envelopes in the inbox. A
   mail to oneself counts once. Sent entries do not count, because only the account itself creates
   them, with a proof of work each. A delivery that does not fit answers `507 mailbox_full`.
+- **Share of an inbox (SPEC.md §12.4, D52):** the mail of one sender address fills at most
+  `sender_share_percent` of `max_mailbox_bytes`, and the mail of one sender host at most
+  `host_share_percent`. A share is `floor(max_mailbox_bytes × percent / 100)` bytes. It counts the
+  envelopes in the inbox, as the quota does, so a burn frees it. A delivery over a share answers
+  `507 mailbox_full`. The rules:
+  - The host is the canonical host of the sender's address, with its port when it has one.
+  - Mail to oneself has no share. The instance's own host has no host share, but each of its
+    accounts has an address share.
+  - Only a mail that adds an inbox entry is checked. A relay of a mail that the instance already
+    holds still answers `201`.
+  - `import` does not check the shares, but the mail it stores counts for new deliveries.
+  - A share smaller than an envelope refuses every such mail. The smallest envelope is about 9 KB,
+    so keep `max_mailbox_bytes` well above `max_envelope_size` × 100 / `sender_share_percent`.
+
+  The state file keeps the bytes per recipient and sender address, and per recipient and sender
+  host. The transaction that adds or removes an inbox entry updates them, and the check runs in
+  the transaction that adds the entry. The first start with a state file from before the shares
+  counts its entries once. Do not run an older version on the file after that, because it does not
+  update the counts. On a 4-core 2.1 GHz Xeon, with 28000 envelopes in the inbox (260 MB), the
+  check takes about 3 µs. A sum over the entries would take about 170 ms.
 - **Retention:** mail stays until it is burned or the account is destroyed. There is no expiry.
   A burn record is kept until the mail's `created_at` is 360 seconds in the past. A record whose
   relay to the other party's host has not succeeded is kept for 7 days (SPEC.md §11.3). Expired

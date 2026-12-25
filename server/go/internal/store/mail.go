@@ -92,14 +92,15 @@ func putMail(tx *bolt.Tx, e *envelope) error {
 	if err := tx.Bucket(bucketEnvelopes).Put(e.id[:], e.raw); err != nil {
 		return err
 	}
-	h := &e.header
-	return putJSON(
-		tx.Bucket(bucketMail), e.id[:],
-		&mail{h.Sender.String(), h.Recipient.String(), h.CreatedAt, int64(len(e.raw))},
-	)
+	return putJSON(tx.Bucket(bucketMail), e.id[:], e.mail())
 }
 
-func addEntry(tx *bolt.Tx, to Added, id []byte, size int64, now uint64) error {
+func (e *envelope) mail() *mail {
+	h := &e.header
+	return &mail{h.Sender.String(), h.Recipient.String(), h.CreatedAt, int64(len(e.raw))}
+}
+
+func addEntry(tx *bolt.Tx, to Added, id []byte, m *mail, now uint64) error {
 	addr, folder := to.addr, to.folder
 	a, err := activeAccount(tx, addr)
 	if err != nil {
@@ -113,7 +114,10 @@ func addEntry(tx *bolt.Tx, to Added, id []byte, size int64, now uint64) error {
 	}
 	if folder == FolderInbox {
 		h.Inbox = a.Seq
-		a.InboxBytes += size
+		a.InboxBytes += m.Size
+		if err := addSenderBytes(tx, addr, m.Sender, m.Size); err != nil {
+			return err
+		}
 	} else {
 		h.Sent = a.Seq
 	}
@@ -156,6 +160,9 @@ func dropEntries(tx *bolt.Tx, addr string, id []byte) error {
 		}
 		if m != nil {
 			a.InboxBytes -= m.Size
+			if err := addSenderBytes(tx, addr, m.Sender, -m.Size); err != nil {
+				return err
+			}
 		}
 		if err := putAccount(tx, addr, a); err != nil {
 			return err
@@ -183,16 +190,12 @@ func dropMail(tx *bolt.Tx, id []byte) error {
 	return tx.Bucket(bucketMail).Delete(id)
 }
 
-func full(a *Account, size int, quota int64) bool {
-	return quota > 0 && a.InboxBytes+int64(size) > quota
-}
-
 func deliver(tx *bolt.Tx, e *envelope, now uint64, entries ...Added) ([]Added, error) {
 	if err := putMail(tx, e); err != nil {
 		return nil, err
 	}
 	for _, to := range entries {
-		if err := addEntry(tx, to, e.id[:], int64(len(e.raw)), now); err != nil {
+		if err := addEntry(tx, to, e.id[:], e.mail(), now); err != nil {
 			return nil, err
 		}
 	}
@@ -214,7 +217,7 @@ func authorizedSender(tx *bolt.Tx, e *envelope, k KeysAtAuth) error {
 // DeliverLocal stores a mail between two accounts of the instance (SPEC.md
 // §10.1 step 8, §10.2). It adds no entry when the instance holds the mail.
 func (s *Store) DeliverLocal(
-	v Envelope, k KeysAtAuth, quota int64, now uint64,
+	v Envelope, k KeysAtAuth, q Quota, now uint64,
 ) ([]Added, error) {
 	e := &v.e
 	return s.addEntries(func(tx *bolt.Tx) ([]Added, error) {
@@ -234,8 +237,8 @@ func (s *Store) DeliverLocal(
 		if isBlocked(tx, &e.header) {
 			return nil, ErrBlocked
 		}
-		if full(r, len(e.raw), quota) {
-			return nil, ErrMailboxFull
+		if err := s.checkSpace(tx, r, e, q); err != nil {
+			return nil, err
 		}
 		return deliver(tx, e, now, e.sent(), e.inbox())
 	})
@@ -290,7 +293,7 @@ func (s *Store) CheckInbound(id shyake.MailID, h shyake.Header) error {
 }
 
 // SPEC.md §10.4.
-func (s *Store) DeliverInbound(v Envelope, quota int64, now uint64) ([]Added, error) {
+func (s *Store) DeliverInbound(v Envelope, q Quota, now uint64) ([]Added, error) {
 	e := &v.e
 	return s.addEntries(func(tx *bolt.Tx) ([]Added, error) {
 		if err := checkInbound(tx, e.id, &e.header); err != nil {
@@ -303,8 +306,8 @@ func (s *Store) DeliverInbound(v Envelope, quota int64, now uint64) ([]Added, er
 		if err != nil {
 			return nil, err
 		}
-		if full(r, len(e.raw), quota) {
-			return nil, ErrMailboxFull
+		if err := s.checkSpace(tx, r, e, q); err != nil {
+			return nil, err
 		}
 		return deliver(tx, e, now, e.inbox())
 	})

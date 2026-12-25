@@ -24,6 +24,7 @@ const basePath = "/_shyake/v1/"
 
 type Server struct {
 	cfg      *config.Config
+	quota    store.Quota
 	host     string
 	st       *store.Store
 	fed      *fed.Client
@@ -53,7 +54,12 @@ func New(
 	log *slog.Logger, implementation string,
 ) *Server {
 	s := &Server{
-		cfg:      cfg,
+		cfg: cfg,
+		quota: store.Quota{
+			Bytes:         cfg.MaxMailboxBytes,
+			SenderPercent: cfg.SenderSharePercent,
+			HostPercent:   cfg.HostSharePercent,
+		},
 		host:     cfg.Host,
 		st:       st,
 		fed:      fc,
