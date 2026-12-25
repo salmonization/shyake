@@ -9,8 +9,6 @@
 #include <sys/random.h>
 #endif
 
-#include <sodium.h>
-
 #include "check.h"
 #include "types.h"
 

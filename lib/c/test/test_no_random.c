@@ -8,11 +8,13 @@
 #include <stddef.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include "check.h"
 #include "crypto.h"
 #include "random.h"
+#include "shyake.h"
 
 #define DENY(number)                                         \
 	BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), \
@@ -41,6 +43,56 @@ static int deny_random(void)
 	return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog);
 }
 
+static void check_init_before_sandbox(void)
+{
+	pid_t pid;
+	int   wstatus = 0;
+
+	check_case(
+		"shyake_init before sandbox keeps deterministic ops working");
+	fflush(stdout);
+	pid = fork();
+	CHECK(pid >= 0);
+	if (pid == 0) {
+		static const u8	     seed[SHYAKE_SEED_LEN] = { 0 };
+		char		     phrase[SHYAKE_PHRASE_MAX + 1];
+		u8		     got[SHYAKE_SEED_LEN];
+		usize		     plen = 0;
+		shyake_recovery_key *rk = NULL;
+		shyake_identity_key *ik = NULL;
+		shyake_fingerprint  *fp = NULL;
+		int		     ok = 1;
+
+		if (shyake_init() != SHYAKE_OK)
+			ok = 0;
+		if (deny_random() != 0)
+			ok = 0;
+		if (shyake_phrase_encode(phrase, sizeof(phrase), &plen, seed,
+					 sizeof(seed)) != SHYAKE_OK)
+			ok = 0;
+		if (shyake_phrase_decode(got, sizeof(got), phrase, plen) !=
+		    SHYAKE_OK)
+			ok = 0;
+		if (shyake_recovery_key_from_phrase(&rk, phrase, plen, 0) !=
+		    SHYAKE_OK)
+			ok = 0;
+		if (rk && shyake_fingerprint_compute(
+				  &fp, shyake_recovery_key_public(rk),
+				  shyake_recovery_key_public(rk)) != SHYAKE_OK)
+			ok = 0;
+		if (shyake_identity_key_generate(&ik) != SHYAKE_ERR_RANDOM)
+			ok = 0;
+		shyake_fingerprint_free(fp);
+		shyake_recovery_key_free(rk);
+		shyake_identity_key_free(ik);
+		_exit(ok ? 0 : 1);
+	}
+	if (pid > 0) {
+		CHECK(waitpid(pid, &wstatus, 0) == pid);
+		CHECK(WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0);
+	}
+}
+
 int main(void)
 {
 	static const u8 seed[SHY_MLDSA_SEED_LEN], ctx[] = "shyake/v1/request";
@@ -49,6 +101,8 @@ int main(void)
 	static u8	ct[SHY_MLKEM_CT_LEN], sig[SHY_MLDSA_SIG_LEN];
 	u8		buf[32];
 	int		status;
+
+	check_init_before_sandbox();
 
 	check_case("no random bytes from the kernel");
 	CHECK_OK(shy_mlkem_keypair(kem_pk, kem_sk));
@@ -63,6 +117,7 @@ int main(void)
 		  SHY_ERR_RANDOM);
 	CHECK_ERR(shy_mldsa_keypair(dsa_pk, dsa_sk), SHY_ERR_RANDOM);
 	CHECK_ERR(shy_sha256(buf, NULL, 0), SHY_ERR_RANDOM);
+	CHECK(shyake_init() == SHYAKE_ERR_RANDOM);
 
 	status = check_done("test_no_random");
 	fflush(stdout);

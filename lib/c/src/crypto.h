@@ -32,6 +32,9 @@
 #define SHY_SHA256_LEN 32
 #define SHY_HKDF_MAX   (255 * SHY_SHA256_LEN)
 
+/* Initializes the symmetric cryptographic backend once across threads. */
+enum shy_err shy_crypto_init(void);
+
 /* ML-KEM-1024.KeyGen with random d and z (FIPS 203, SPEC.md §5.1). */
 enum shy_err shy_mlkem_keypair(u8 pk[SHY_MLKEM_PK_LEN],
 			       u8 sk[SHY_MLKEM_SK_LEN]);

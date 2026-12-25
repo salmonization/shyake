@@ -1,9 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
-#include <pthread.h>
 #include <sodium.h>
 #include <string.h>
 
 #include "crypto.h"
+#include "lock.h"
 #include "random.h"
 
 _Static_assert(SHY_AEAD_KEY_LEN == crypto_aead_chacha20poly1305_ietf_KEYBYTES,
@@ -15,15 +14,11 @@ _Static_assert(SHY_AEAD_TAG_LEN == crypto_aead_chacha20poly1305_ietf_ABYTES,
 	       "tag");
 _Static_assert(SHY_SHA256_LEN == crypto_auth_hmacsha256_BYTES, "hash");
 
-static enum shy_err init_once(void)
+static enum shy_err start_sodium(void)
 {
-	static bool	    done;
-	static enum shy_err result;
-	u8		    probe[1];
-	enum shy_err	    err;
+	u8	     probe[1];
+	enum shy_err err;
 
-	if (done)
-		return result;
 	/*
 	 * sodium_init() takes random bytes, and libsodium 1.0.18 aborts when
 	 * the system has none (randombytes_sysrandom_init). So ask first.
@@ -32,22 +27,17 @@ static enum shy_err init_once(void)
 	sodium_memzero(probe, sizeof(probe));
 	if (err)
 		return err;
-	result = sodium_init() < 0 ? SHY_ERR_INTERNAL : SHY_OK;
-	done = true;
-	return result;
+	return sodium_init() < 0 ? SHY_ERR_INTERNAL : SHY_OK;
+}
+
+enum shy_err shy_crypto_init(void)
+{
+	return shy_init_once(start_sodium);
 }
 
 static enum shy_err init(void)
 {
-	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-	enum shy_err	       err;
-
-	if (pthread_mutex_lock(&lock) != 0)
-		return SHY_ERR_INTERNAL;
-	err = init_once();
-	if (pthread_mutex_unlock(&lock) != 0)
-		return SHY_ERR_INTERNAL;
-	return err;
+	return shy_crypto_init();
 }
 
 /*
