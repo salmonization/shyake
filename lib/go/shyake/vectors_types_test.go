@@ -623,7 +623,8 @@ func (d detSigner) PublicKey() DSAPublicKey { return d.k.pub }
 
 func (d detSigner) sign(ctx string, msg []byte) (Signature, error) {
 	var sig Signature
-	err := mldsa87.SignTo(&d.k.priv, msg, []byte(ctx), false, sig[:])
+	const randomized = false
+	err := mldsa87.SignTo(&d.k.priv, msg, []byte(ctx), randomized, sig[:])
 	return sig, err
 }
 

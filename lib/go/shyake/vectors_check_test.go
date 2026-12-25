@@ -201,7 +201,8 @@ func checkPrimitives(t *testing.T) {
 			continue
 		}
 		var sig [DSASignatureSize]byte
-		err = mldsa87.SignTo(&k.priv, v.Message, v.Context, false, sig[:])
+		const randomized = false
+		err = mldsa87.SignTo(&k.priv, v.Message, v.Context, randomized, sig[:])
 		if err != nil || !bytes.Equal(sig[:], v.Signature) {
 			t.Errorf("%s: deterministic ML-DSA signature differs", v.Name)
 		}

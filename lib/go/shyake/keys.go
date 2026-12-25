@@ -142,7 +142,8 @@ func (k *SigningKey) sign(ctx string, msg []byte) (Signature, error) {
 	if ctx == "" {
 		return sig, ErrInvalid
 	}
-	if err := mldsa87.SignTo(&k.priv, msg, []byte(ctx), true, sig[:]); err != nil {
+	const randomized = true
+	if err := mldsa87.SignTo(&k.priv, msg, []byte(ctx), randomized, sig[:]); err != nil {
 		return sig, fmt.Errorf("shyake: sign: %w", err)
 	}
 	return sig, nil
