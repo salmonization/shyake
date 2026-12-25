@@ -111,9 +111,11 @@ func TestMailRoundTrip(t *testing.T) {
 		t.Fatalf("verified envelope changed with a copy: %v", err)
 	}
 
-	again := must(must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c)).Marshal())
-	if bytes.Equal(again, b) {
-		t.Fatal("two envelopes are equal")
+	again := must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c))
+	if again.RecipientSlot.Ciphertext == e.RecipientSlot.Ciphertext ||
+		again.SenderSlot.Ciphertext == e.SenderSlot.Ciphertext ||
+		bytes.Equal(again.SealedContent, e.SealedContent) {
+		t.Fatal("two envelopes share an encapsulation or a content key")
 	}
 
 	burn := must(SignBurn(flat.id, MailIDOf(b), addr(addrFlat), now))
