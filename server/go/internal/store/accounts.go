@@ -10,6 +10,8 @@ import (
 
 // SPEC.md §7.6.
 type Account struct {
+	addr string
+
 	IdentityKey  []byte   `json:"identity_key,omitempty"`
 	RecoveryKey  []byte   `json:"recovery_key,omitempty"`
 	Endorsement  []byte   `json:"endorsement,omitempty"`
@@ -31,29 +33,6 @@ type Link struct {
 	OpenPGPSignature []byte `json:"openpgp_signature"`
 }
 
-// Keys are the two public keys of an account at the time a request was
-// authenticated. A write that depends on them checks that they did not change.
-type Keys struct {
-	Identity []byte
-	Recovery []byte
-}
-
-func (a *Account) Keys() Keys { return Keys{a.IdentityKey, a.RecoveryKey} }
-
-func (k Keys) same(a *Account) bool {
-	return bytes.Equal(k.Identity, a.IdentityKey) && bytes.Equal(k.Recovery, a.RecoveryKey)
-}
-
-// Registration is a verified registration request (SPEC.md §9.5.3).
-type Registration struct {
-	Address     string
-	IdentityKey []byte
-	RecoveryKey []byte
-	Endorsement []byte
-	NotBefore   uint64
-	Invite      string
-}
-
 // SPEC.md §12.2.
 type Policy struct {
 	Mode     string
@@ -68,7 +47,7 @@ type Invite struct {
 }
 
 func getAccount(tx *bolt.Tx, addr string) (*Account, error) {
-	a := &Account{}
+	a := &Account{addr: addr}
 	ok, err := getJSON(tx.Bucket(bucketAccounts), []byte(addr), a)
 	if err != nil {
 		return nil, err
@@ -90,12 +69,12 @@ func activeAccount(tx *bolt.Tx, addr string) (*Account, error) {
 	return a, nil
 }
 
-func authorized(tx *bolt.Tx, addr string, k Keys) (*Account, error) {
-	a, err := activeAccount(tx, addr)
+func authorized(tx *bolt.Tx, k KeysAtAuth) (*Account, error) {
+	a, err := activeAccount(tx, k.addr)
 	if err != nil {
 		return nil, err
 	}
-	if !k.same(a) {
+	if !k.current(a) {
 		return nil, ErrKeyChanged
 	}
 	return a, nil
@@ -120,13 +99,14 @@ func (s *Store) Account(addr string) (*Account, error) {
 // account with the same keys: the request then changes nothing and the
 // invite code is not checked again.
 func (s *Store) Register(r Registration, p Policy, now uint64) (created bool, err error) {
+	identity := r.endorsement.IdentityKey()
 	err = s.db.Update(func(tx *bolt.Tx) error {
-		a, err := getAccount(tx, r.Address)
+		a, err := getAccount(tx, r.addr)
 		if err != nil && err != ErrAccountNotFound {
 			return err
 		}
 		exists := err == nil
-		if exists && !a.Destroyed && (Keys{r.IdentityKey, r.RecoveryKey}).same(a) {
+		if exists && !a.Destroyed && sameKeys(a, &identity, &r.recovery) {
 			return nil
 		}
 		if p.Mode == shyake.RegistrationClosed {
@@ -136,16 +116,16 @@ func (s *Store) Register(r Registration, p Policy, now uint64) (created bool, er
 			return ErrAddressTaken
 		}
 		if p.Mode == shyake.RegistrationInvite {
-			if err := useInvite(tx, r.Invite, p.Invite, now); err != nil {
+			if err := useInvite(tx, r.invite, p.Invite, now); err != nil {
 				return err
 			}
 		}
 		created = true
-		return putAccount(tx, r.Address, &Account{
-			IdentityKey: r.IdentityKey,
-			RecoveryKey: r.RecoveryKey,
-			Endorsement: r.Endorsement,
-			NotBefore:   r.NotBefore,
+		return putAccount(tx, r.addr, &Account{
+			IdentityKey: identity[:],
+			RecoveryKey: r.recovery[:],
+			Endorsement: r.endorsement.Marshal(),
+			NotBefore:   r.endorsement.NotBefore(),
 		})
 	})
 	return created, err
@@ -170,17 +150,20 @@ func useInvite(tx *bolt.Tx, code string, inv *Invite, now uint64) error {
 }
 
 // SPEC.md §7.2.
-func (s *Store) PutEndorsement(addr string, k Keys, endorsement []byte, notBefore uint64) error {
+func (s *Store) PutEndorsement(k KeysAtAuth, e *shyake.VerifiedEndorsement) error {
+	if e.IdentityKey() != k.identity {
+		return errOtherKey
+	}
 	return s.db.Update(func(tx *bolt.Tx) error {
-		a, err := authorized(tx, addr, k)
+		a, err := authorized(tx, k)
 		if err != nil {
 			return err
 		}
-		if notBefore <= a.NotBefore {
+		if e.NotBefore() <= a.NotBefore {
 			return nil
 		}
-		a.Endorsement, a.NotBefore = endorsement, notBefore
-		return putAccount(tx, addr, a)
+		a.Endorsement, a.NotBefore = e.Marshal(), e.NotBefore()
+		return putAccount(tx, k.addr, a)
 	})
 }
 
@@ -188,60 +171,52 @@ func (s *Store) PutEndorsement(addr string, k Keys, endorsement []byte, notBefor
 // against whose fingerprint and statements the links were checked. Keys
 // change with every replacement, so links checked against keys that are no
 // longer current are refused, as is an account destroyed meanwhile.
-func (s *Store) PutLinks(addr string, k Keys, links []Link) error {
+func (s *Store) PutLinks(k KeysAtAuth, links []Link) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
-		a, err := authorized(tx, addr, k)
+		a, err := authorized(tx, k)
 		if err != nil {
 			return err
 		}
 		a.Links = links
-		return putAccount(tx, addr, a)
+		return putAccount(tx, k.addr, a)
 	})
 }
 
-// Replacement is a verified identity replacement (SPEC.md §7.5, §9.5.5).
-type Replacement struct {
-	Statement      []byte
-	NewIdentityKey []byte
-	NewRecoveryKey []byte
-	Endorsement    []byte
-	NotBefore      uint64
-}
-
 // SPEC.md §8.4, §9.5.5, §9.5.12.
-func (s *Store) Replace(addr string, k Keys, r Replacement) error {
+func (s *Store) Replace(r Replacement) error {
+	k, st := r.statement.keys, r.statement.st
 	return s.db.Update(func(tx *bolt.Tx) error {
-		a, err := authorized(tx, addr, k)
+		a, err := authorized(tx, k)
 		if err != nil {
 			return err
 		}
 		if len(a.Replacements) >= shyake.MaxStatements {
 			return ErrTooManyStatements
 		}
-		if bytes.Equal(r.NewIdentityKey, a.IdentityKey) ||
+		if bytes.Equal(st.NewIdentityKey[:], a.IdentityKey) ||
 			slices.ContainsFunc(a.ReplacedKeys, func(old []byte) bool {
-				return bytes.Equal(old, r.NewIdentityKey)
+				return bytes.Equal(old, st.NewIdentityKey[:])
 			}) {
 			return ErrKeyReused
 		}
 		a.ReplacedKeys = append(a.ReplacedKeys, a.IdentityKey)
-		a.Replacements = append(a.Replacements, r.Statement)
-		a.IdentityKey, a.RecoveryKey = r.NewIdentityKey, r.NewRecoveryKey
-		a.Endorsement, a.NotBefore = r.Endorsement, r.NotBefore
-		return putAccount(tx, addr, a)
+		a.Replacements = append(a.Replacements, r.statement.raw)
+		a.IdentityKey, a.RecoveryKey = st.NewIdentityKey[:], st.NewRecoveryKey[:]
+		a.Endorsement, a.NotBefore = r.endorsement.Marshal(), r.endorsement.NotBefore()
+		return putAccount(tx, k.addr, a)
 	})
 }
 
 // SPEC.md §7.6.
-func (s *Store) Destroy(addr string, k Keys) error {
+func (s *Store) Destroy(k KeysAtAuth) error {
+	addr := k.addr
 	return s.db.Update(func(tx *bolt.Tx) error {
-		if _, err := authorized(tx, addr, k); err != nil {
+		if _, err := authorized(tx, k); err != nil {
 			return err
 		}
-		held := tx.Bucket(bucketHeld)
 		p := prefix(addr)
 		var ids [][]byte
-		c := held.Cursor()
+		c := tx.Bucket(bucketHeld).Cursor()
 		for k, _ := c.Seek(p); k != nil && bytes.HasPrefix(k, p); k, _ = c.Next() {
 			ids = append(ids, bytes.Clone(k[len(p):]))
 		}

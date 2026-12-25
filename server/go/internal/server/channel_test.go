@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -388,10 +389,10 @@ func TestChannelNotifiesRelayedMail(t *testing.T) {
 
 func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	t.Helper()
-	newIdentity(t, in, a)
+	postReplacement(t, in, a)
 }
 
-func newIdentity(t *testing.T, in *testInstance, a *account) *shyake.SigningKey {
+func postReplacement(t *testing.T, in *testInstance, a *account) *shyake.SigningKey {
 	t.Helper()
 	newID, err := shyake.NewSigningKey()
 	if err != nil {
@@ -481,8 +482,10 @@ func TestChannelSlowClient(t *testing.T) {
 	in.mustRegister(t, a)
 	in.mustRegister(t, b)
 	stuck := newChannel()
-	always := func() bool { return true }
-	if code := in.srv.chans.login(stuck, b.addr.String(), always); code != 0 {
+	code, joined := in.srv.chans.joinIfStillCurrent(
+		stuck, in.st, b.addr.String(), b.identity.PublicKey(),
+	)
+	if !joined {
 		t.Fatal(code)
 	}
 	unread := in.openChannel(t)
@@ -645,34 +648,105 @@ func TestChannelShutdown(t *testing.T) {
 }
 
 // SPEC.md §9.6.
-func TestChannelLoginRechecksIdentity(t *testing.T) {
+func TestChannelJoinNeedsCurrentIdentity(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
 	b := newAccount(t, in.host, "")
 	in.mustRegister(t, a)
 	in.mustRegister(t, b)
-	key := func(a *account) []byte {
-		k := a.identity.PublicKey()
-		return k[:]
+	join := func(at, signer *account) (websocket.StatusCode, bool) {
+		return in.srv.chans.joinIfStillCurrent(
+			newChannel(), in.st, at.addr.String(), signer.identity.PublicKey(),
+		)
 	}
-	if !in.srv.stillCurrent(a.addr.String(), key(a)) {
-		t.Fatal("current key refused")
+	refused := func(what string, at, signer *account) {
+		t.Helper()
+		if code, joined := join(at, signer); joined || code != closeLoginFailed {
+			t.Fatalf("%s: joined %v, code %d", what, joined, code)
+		}
 	}
-	if in.srv.stillCurrent(a.addr.String(), key(b)) {
-		t.Fatal("another key accepted")
+	if code, joined := join(a, a); !joined {
+		t.Fatalf("current key refused with %d", code)
 	}
+	refused("another key", a, b)
 	replaceIdentity(t, in, a)
-	if in.srv.stillCurrent(a.addr.String(), key(a)) {
-		t.Fatal("replaced key accepted")
-	}
+	refused("replaced key", a, a)
 	destroyAccount(t, in, b)
-	if in.srv.stillCurrent(b.addr.String(), key(b)) {
-		t.Fatal("destroyed account accepted")
+	refused("destroyed account", b, b)
+	refused("no account", newAccount(t, in.host, ""), b)
+}
+
+func blockedInJoin() bool {
+	buf := make([]byte, 1<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	for g := range strings.SplitSeq(string(buf), "\n\n") {
+		if strings.Contains(g, "sync.(*Mutex).Lock") &&
+			strings.Contains(g, "server.(*channels).joinIfStillCurrent") {
+			return true
+		}
 	}
-	never := func() bool { return false }
-	code := in.srv.chans.login(newChannel(), a.addr.String(), never)
-	if code != closeLoginFailed {
-		t.Fatalf("login with a stale key: %d", code)
+	return false
+}
+
+// SPEC.md §9.6.
+func TestChannelJoinRacesIdentityChange(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, in *testInstance, a *account)
+	}{
+		{"replace", replaceIdentity},
+		{"destroy", destroyAccount},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := newInstance(t, nil)
+			a := newAccount(t, in.host, "")
+			in.mustRegister(t, a)
+			key := a.identity.PublicKey()
+			chans := in.srv.chans
+			joined := make(chan bool, 1)
+			chans.mu.Lock()
+			go func() {
+				_, ok := chans.joinIfStillCurrent(
+					newChannel(), in.st, a.addr.String(), key,
+				)
+				joined <- ok
+			}()
+			eventually(t, "the join waits for the lock", blockedInJoin)
+			var wg sync.WaitGroup
+			wg.Go(func() { tc.change(t, in, a) })
+			eventually(t, "the change commits", func() bool {
+				acc, err := in.st.Account(a.addr.String())
+				return err == nil && !bytes.Equal(acc.IdentityKey, key[:])
+			})
+			chans.mu.Unlock()
+			if <-joined {
+				t.Error("a channel joined with a key that is no longer current")
+			}
+			wg.Wait()
+		})
+	}
+}
+
+// SPEC.md §9.6, §10.4.
+func TestChannelNoNoteForHeldMail(t *testing.T) {
+	p := newPeer(t)
+	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
+	flat := newAccount(t, in.host, "")
+	in.mustRegister(t, flat)
+	remote := newAccount(t, p.host, "")
+	p.addAccount(t, remote)
+	raw, id := seal(t, remote, flat, "relayed twice")
+	pow := mint(t, shyake.MailChallenge(id))
+	if ans := in.relay(t, raw, pow); ans.status != http.StatusCreated {
+		t.Fatalf("relay: %d %s", ans.status, ans.body)
+	}
+	ch := in.openChannel(t)
+	ch.login(in.host, flat)
+	if ans := in.relay(t, raw, pow); ans.status != http.StatusCreated {
+		t.Fatalf("second relay: %d %s", ans.status, ans.body)
+	}
+	if m := ch.pingPong(); len(m) != 0 {
+		t.Fatalf("a mail held already notified %q", m)
 	}
 }
 

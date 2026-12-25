@@ -71,7 +71,7 @@ func (d *Decoder) read(n int) ([]byte, error) {
 }
 
 // SPEC.md §16.3 check 8.
-func (d *Decoder) Next() (any, error) {
+func (d *Decoder) Next() (Record, error) {
 	if d.done {
 		return nil, io.EOF
 	}
@@ -104,7 +104,7 @@ func (d *Decoder) Next() (any, error) {
 		return nil, err
 	}
 	p := &parser{b: body}
-	var rec any
+	var rec Record
 	switch kind {
 	case KindAccount:
 		rec, err = d.account(p)
@@ -229,9 +229,8 @@ func checkLinks(a *Account, statements []*shyake.ReplacementStatement) error {
 	return nil
 }
 
-func (d *Decoder) destroyed(p *parser) (string, error) {
-	a := d.local(p)
-	return a.String(), p.finish()
+func (d *Decoder) destroyed(p *parser) (*Destroyed, error) {
+	return &Destroyed{d.local(p)}, p.finish()
 }
 
 func envelope(p *parser) (*Envelope, error) {

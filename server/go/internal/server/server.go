@@ -41,11 +41,9 @@ type Server struct {
 }
 
 // SPEC.md §4.1.10.
-const maxImplementation = 128
-
 func cutImplementation(s string) string {
-	if len(s) > maxImplementation {
-		s = strings.ToValidUTF8(s[:maxImplementation], "")
+	if len(s) > shyake.MaxImplementationLen {
+		s = strings.ToValidUTF8(s[:shyake.MaxImplementationLen], "")
 	}
 	return s
 }
@@ -177,6 +175,14 @@ var storeErrors = []struct {
 		"The invite code is unknown, used up, or expired.",
 	)},
 	{store.ErrKeyChanged, authFailed()},
+	{store.ErrStatementMalformed, malformed("The statement does not decode.")},
+	{store.ErrStatementAddress, malformed("The statement is for another address.")},
+	{store.ErrStatementIdentity, malformed(
+		"The statement does not replace the current identity.",
+	)},
+	{store.ErrStatementSignature, malformed(
+		"The statement does not verify with the recovery key.",
+	)},
 	{store.ErrTooManyStatements, badRequest("The account has 64 replacement statements.")},
 	{store.ErrKeyReused, malformed("The new identity key was used by this account before.")},
 	{store.ErrBlocked, fail(
@@ -357,16 +363,6 @@ func (s *Server) clientIP(r *http.Request) string {
 }
 
 var errRateLimited = fail(http.StatusTooManyRequests, "rate_limited", "Too many requests.")
-
-// limitAccount counts a request against the account that signed it. It runs
-// only after the signature verified (SPEC.md §9.3), so that nobody spends
-// the limit of an account they cannot sign for.
-func (s *Server) limitAccount(addr shyake.Address) error {
-	if s.limit != nil && !s.limit.allow("account "+addr.String(), s.clock()) {
-		return errRateLimited
-	}
-	return nil
-}
 
 func BaseContext(ctx context.Context) func(net.Listener) context.Context {
 	return func(net.Listener) context.Context { return ctx }

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"testing"
@@ -83,6 +84,59 @@ func TestSendingDoesNotWakeInbox(t *testing.T) {
 	case <-changed:
 		t.Fatal("sending woke the sender's inbox wait")
 	default:
+	}
+}
+
+// SPEC.md §9.5.8.
+func TestReadUntilKeepsWakeups(t *testing.T) {
+	box := mailbox{"salmon@eee.coffee", store.FolderInbox}
+	failure := errors.New("read failed")
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := context.Background()
+	found := func(*notifier, int) (bool, error) { return true, nil }
+	nothing := func(*notifier, int) (bool, error) { return false, nil }
+	fails := func(*notifier, int) (bool, error) { return false, failure }
+	added := func(n *notifier, call int) (bool, error) {
+		n.notify(box.addr, box.folder)
+		return call == 3, nil
+	}
+	for _, tc := range []struct {
+		name    string
+		ctx     context.Context
+		timeout time.Duration
+		read    func(n *notifier, call int) (bool, error)
+		calls   int
+		err     error
+	}{
+		{"found at once", ctx, time.Minute, found, 1, nil},
+		{"entry added right after the read", ctx, time.Minute, added, 3, nil},
+		{"read fails", ctx, time.Minute, fails, 1, failure},
+		{"timeout reads once more", ctx, time.Millisecond, nothing, 2, nil},
+		{"client left", canceled, time.Minute, nothing, 1, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := &notifier{m: map[mailbox]map[chan struct{}]struct{}{}}
+			calls := 0
+			done := make(chan error, 1)
+			go func() {
+				done <- n.readUntil(tc.ctx, tc.timeout, box, func() (bool, error) {
+					calls++
+					return tc.read(n, calls)
+				})
+			}()
+			select {
+			case err := <-done:
+				if err != tc.err || calls != tc.calls {
+					t.Errorf("%v after %d reads, want %d", err, calls, tc.calls)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("a wakeup was lost")
+			}
+			if left := n.waiting(); left != 0 || len(n.m) != 0 {
+				t.Errorf("%d waiters left", left)
+			}
+		})
 	}
 }
 

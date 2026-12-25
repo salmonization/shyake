@@ -74,25 +74,26 @@ func (cs *channels) start() bool {
 	return true
 }
 
-// login adds ch to the channels of addr once current reports that the
-// account still has the key the login verified with. It returns the code
-// that closes the channel instead, or 0.
-func (cs *channels) login(ch *channel, addr string, current func() bool) websocket.StatusCode {
+// SPEC.md §9.6.
+func (cs *channels) joinIfStillCurrent(
+	ch *channel, st *store.Store, addr string, identity shyake.DSAPublicKey,
+) (refusal websocket.StatusCode, joined bool) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
-	if !current() {
-		return closeLoginFailed
+	a, err := st.Account(addr)
+	if err != nil || a.Destroyed || !bytes.Equal(a.IdentityKey, identity[:]) {
+		return closeLoginFailed, false
 	}
 	set := cs.byAddr[addr]
 	if len(set) >= cs.perAddr {
-		return closeTooMany
+		return closeTooMany, false
 	}
 	if set == nil {
 		set = map[*channel]struct{}{}
 		cs.byAddr[addr] = set
 	}
 	set[ch] = struct{}{}
-	return 0
+	return 0, true
 }
 
 func (cs *channels) leave(ch *channel, addr string) {
@@ -155,12 +156,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 }
 
-// newEntry tells the waiting GET mail requests and the notification
-// channels of addr that its folder got an entry. It runs after the store
-// commits the entry.
-func (s *Server) newEntry(addr, folder string) {
-	s.waiters.notify(addr, folder)
-	s.chans.notify(addr, folder)
+// SPEC.md §9.5.8, §9.6.
+func (s *Server) newEntries(added []store.Added) {
+	for _, e := range added {
+		s.waiters.notify(e.Address(), e.Folder())
+		s.chans.notify(e.Address(), e.Folder())
+	}
 }
 
 // SPEC.md §9.6.
@@ -271,11 +272,11 @@ func (s *Server) openChannel(w http.ResponseWriter, r *http.Request) int {
 		defer close(readDone)
 		cl.read(ctx)
 	}()
-	code := cl.run(ctx)
+	code, connected := cl.run(ctx)
 	if cl.addr != "" {
 		s.chans.leave(cl.ch, cl.addr)
 	}
-	if code != 0 {
+	if connected {
 		_ = conn.Close(code, "")
 	}
 	_ = conn.CloseNow()
@@ -325,114 +326,107 @@ func (cl *channelLoop) read(ctx context.Context) {
 	}
 }
 
-// run serves the channel until it ends, and returns the code to close it
-// with, or 0 when the connection is already gone.
-func (cl *channelLoop) run(ctx context.Context) websocket.StatusCode {
+// SPEC.md §9.6.
+func (cl *channelLoop) run(ctx context.Context) (code websocket.StatusCode, connected bool) {
 	if _, err := rand.Read(cl.challenge[:]); err != nil {
-		return websocket.StatusInternalError
+		return websocket.StatusInternalError, true
 	}
 	if !cl.send(ctx, map[string]string{"challenge": shyake.EncodeBase64(cl.challenge[:])}) {
-		return 0
+		return 0, false
 	}
 	deadline := time.NewTimer(cl.s.loginWithin)
 	defer deadline.Stop()
 	for {
 		select {
 		case m := <-cl.msgs:
-			if code := cl.receive(ctx, m); code != 0 || m.err != nil {
-				return code
+			if m.err != nil {
+				return 0, false
+			}
+			if code, open := cl.receive(ctx, m); !open {
+				return code, true
 			}
 		case <-deadline.C:
 			if cl.addr == "" {
-				return closeLoginFailed
+				return closeLoginFailed, true
 			}
 		case <-cl.ch.wake:
 			if !cl.flush(ctx) {
-				return 0
+				return 0, false
 			}
 		case code := <-cl.ch.kick:
-			return code
+			return code, true
 		case <-cl.s.chans.shutdown:
-			return websocket.StatusGoingAway
+			return websocket.StatusGoingAway, true
 		}
 	}
 }
 
-// receive handles one message of the client and returns the code that
-// closes the channel, or 0 to go on.
-func (cl *channelLoop) receive(ctx context.Context, m channelMessage) websocket.StatusCode {
+// SPEC.md §9.6.
+func (cl *channelLoop) receive(
+	ctx context.Context, m channelMessage,
+) (refusal websocket.StatusCode, open bool) {
 	switch {
-	case m.err != nil:
-		return 0
 	case m.typ != websocket.MessageText || m.tooLong:
-		return closeBadMessage
+		return closeBadMessage, false
 	case string(m.data) == "ping":
 		cl.write(ctx, []byte("pong"))
-		return 0
+		return 0, true
 	case cl.addr != "":
-		return closeBadMessage
+		return closeBadMessage, false
 	}
 	return cl.login(ctx, m.data)
 }
 
 // SPEC.md §9.6.
-func (cl *channelLoop) login(ctx context.Context, data []byte) websocket.StatusCode {
+func (cl *channelLoop) login(
+	ctx context.Context, data []byte,
+) (refusal websocket.StatusCode, open bool) {
 	o, err := shyake.ParseJSONObject(data)
 	if err != nil {
-		return closeBadMessage
+		return closeBadMessage, false
 	}
 	addrText, err := o.String("address")
 	if err != nil {
-		return closeBadMessage
+		return closeBadMessage, false
 	}
 	sigText, err := o.String("signature")
 	if err != nil {
-		return closeBadMessage
+		return closeBadMessage, false
 	}
 	if cl.s.clock().Sub(cl.opened) > cl.s.loginWithin {
-		return closeLoginFailed
+		return closeLoginFailed, false
 	}
 	addr, err := shyake.ParseAddress(addrText)
 	if err != nil || addr.Host() != cl.s.host {
-		return closeLoginFailed
+		return closeLoginFailed, false
 	}
 	sig, err := shyake.DecodeBase64(sigText)
 	if err != nil {
-		return closeLoginFailed
+		return closeLoginFailed, false
 	}
 	a, err := cl.s.st.Account(addr.String())
 	switch {
 	case errors.Is(err, store.ErrAccountNotFound):
-		return closeLoginFailed
+		return closeLoginFailed, false
 	case err != nil:
 		cl.s.log.Error("internal error", "route", routeNotify.pattern, "error", err.Error())
-		return websocket.StatusInternalError
+		return websocket.StatusInternalError, false
 	case a.Destroyed:
-		return closeLoginFailed
+		return closeLoginFailed, false
 	}
 	var pub shyake.DSAPublicKey
 	copy(pub[:], a.IdentityKey)
 	n := &shyake.NotifyLogin{Host: cl.s.host, Address: addr, Challenge: cl.challenge}
 	if shyake.VerifyNotifyLogin(pub, n, sig) != nil {
-		return closeLoginFailed
+		return closeLoginFailed, false
 	}
-	code := cl.s.chans.login(cl.ch, addr.String(), func() bool {
-		return cl.s.stillCurrent(addr.String(), a.IdentityKey)
-	})
-	if code != 0 {
-		return code
+	refusal, open = cl.s.chans.joinIfStillCurrent(cl.ch, cl.s.st, addr.String(), pub)
+	if !open {
+		return refusal, false
 	}
 	cl.addr = addr.String()
 	cl.send(ctx, map[string]bool{"ready": true})
-	return 0
-}
-
-// stillCurrent reports whether addr is an account that is not destroyed and
-// still has the identity key a login verified with. A replacement or a
-// destruction that commits after the check closes the channel with 4002.
-func (s *Server) stillCurrent(addr string, identity []byte) bool {
-	a, err := s.st.Account(addr)
-	return err == nil && !a.Destroyed && bytes.Equal(a.IdentityKey, identity)
+	return 0, true
 }
 
 // SPEC.md §9.6.

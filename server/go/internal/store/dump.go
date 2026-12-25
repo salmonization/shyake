@@ -176,7 +176,7 @@ func (s *Store) Import(r io.Reader) error {
 	return nil
 }
 
-func importRecord(tx *bolt.Tx, rec any) error {
+func importRecord(tx *bolt.Tx, rec export.Record) error {
 	switch r := rec.(type) {
 	case *export.Account:
 		return importAccount(tx, r.Address.String(), &Account{
@@ -188,19 +188,13 @@ func importRecord(tx *bolt.Tx, rec any) error {
 			ReplacedKeys: keyBytes(r.ReplacedKeys),
 			Links:        storedLinks(r.Links),
 		})
-	case string:
-		return importAccount(tx, r, &Account{Destroyed: true})
+	case *export.Destroyed:
+		return importAccount(tx, r.Address.String(), &Account{Destroyed: true})
 	case *export.Envelope:
 		if tx.Bucket(bucketMail).Get(r.ID[:]) != nil {
 			return export.Reject(4, "two envelopes have the same Mail ID")
 		}
-		return putMail(tx, &Envelope{
-			ID:        r.ID[:],
-			Raw:       r.Raw,
-			Sender:    r.Header.Sender.String(),
-			Recipient: r.Header.Recipient.String(),
-			CreatedAt: r.Header.CreatedAt,
-		})
+		return putMail(tx, &envelope{r.ID, r.Raw, r.Header})
 	case *export.Entry:
 		return importEntry(tx, r)
 	case *export.Block:
@@ -275,7 +269,7 @@ func importEntry(tx *bolt.Tx, r *export.Entry) error {
 	if addr != party {
 		return export.Reject(5, "an entry's account is not its envelope's party")
 	}
-	h := &held{}
+	h := &accountEntries{}
 	if _, err := getJSON(tx.Bucket(bucketHeld), key(addr, r.MailID[:]), h); err != nil {
 		return err
 	}
@@ -285,10 +279,7 @@ func importEntry(tx *bolt.Tx, r *export.Entry) error {
 	if (h.Inbox != 0 || h.Sent != 0) && h.ReceivedAt != r.ReceivedAt {
 		return export.Reject(5, "two entries of one mail differ in received_at")
 	}
-	raw := tx.Bucket(bucketEnvelopes).Get(r.MailID[:])
-	return addEntry(
-		tx, addr, folder, &Envelope{ID: r.MailID[:], Raw: raw}, r.ReceivedAt,
-	)
+	return addEntry(tx, Added{addr, folder}, r.MailID[:], m.Size, r.ReceivedAt)
 }
 
 func importBurn(tx *bolt.Tx, r *export.Burn) error {

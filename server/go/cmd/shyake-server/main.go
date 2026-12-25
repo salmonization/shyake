@@ -140,8 +140,7 @@ func serve(log *slog.Logger, cfg *config.Config, st *store.Store) error {
 	return nil
 }
 
-// exportTo writes an instance data export (SPEC.md §16.3) to a new file in
-// path's directory, then renames it to path. The file has mode 0600.
+// SPEC.md §16.3.
 func exportTo(log *slog.Logger, st *store.Store, path string) error {
 	if path == "" {
 		return errors.New("no export file")
@@ -152,7 +151,10 @@ func exportTo(log *slog.Logger, st *store.Store, path string) error {
 	}
 	//nolint:gosec // G703: the operator names the export file.
 	defer func() { _ = os.Remove(f.Name()) }()
-	err = st.Export(f, uint64(max(time.Now().Unix(), 0)))
+	err = f.Chmod(0o600)
+	if err == nil {
+		err = st.Export(f, uint64(max(time.Now().Unix(), 0)))
+	}
 	if err == nil {
 		err = f.Sync()
 	}

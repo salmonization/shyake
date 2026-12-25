@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 
+	"github.com/salmonization/shyake/lib/go/shyake"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -21,15 +22,24 @@ func folderByte(folder string) []byte {
 	return []byte{'s'}
 }
 
-// Envelope is an envelope that the instance checked and may store. Raw is
-// stored byte for byte.
-type Envelope struct {
-	ID         []byte
-	Raw        []byte
-	Sender     string
-	SenderHost string
-	Recipient  string
-	CreatedAt  uint64
+// Added is a mailbox entry that a committed write added (SPEC.md §9.6).
+type Added struct{ addr, folder string }
+
+func (a Added) Address() string { return a.addr }
+
+func (a Added) Folder() string { return a.folder }
+
+func (s *Store) addEntries(write func(tx *bolt.Tx) ([]Added, error)) ([]Added, error) {
+	var added []Added
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		var err error
+		added, err = write(tx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return added, nil
 }
 
 type mail struct {
@@ -39,7 +49,7 @@ type mail struct {
 	Size      int64  `json:"size"`
 }
 
-type held struct {
+type accountEntries struct {
 	Inbox      uint64 `json:"inbox,omitempty"`
 	Sent       uint64 `json:"sent,omitempty"`
 	ReceivedAt uint64 `json:"received_at"`
@@ -71,46 +81,49 @@ func getMail(tx *bolt.Tx, id []byte) (*mail, error) {
 
 func burned(tx *bolt.Tx, id []byte) bool { return tx.Bucket(bucketBurns).Get(id) != nil }
 
-func isBlocked(tx *bolt.Tx, recipient, sender, senderHost string) bool {
+func isBlocked(tx *bolt.Tx, h *shyake.Header) bool {
 	b := tx.Bucket(bucketBlocks)
-	return b.Get(key(recipient, []byte(sender))) != nil ||
-		b.Get(key(recipient, []byte(senderHost))) != nil
+	recipient := h.Recipient.String()
+	return b.Get(key(recipient, []byte(h.Sender.String()))) != nil ||
+		b.Get(key(recipient, []byte(h.Sender.Host()))) != nil
 }
 
-func putMail(tx *bolt.Tx, e *Envelope) error {
-	if err := tx.Bucket(bucketEnvelopes).Put(e.ID, e.Raw); err != nil {
+func putMail(tx *bolt.Tx, e *envelope) error {
+	if err := tx.Bucket(bucketEnvelopes).Put(e.id[:], e.raw); err != nil {
 		return err
 	}
+	h := &e.header
 	return putJSON(
-		tx.Bucket(bucketMail), e.ID,
-		&mail{e.Sender, e.Recipient, e.CreatedAt, int64(len(e.Raw))},
+		tx.Bucket(bucketMail), e.id[:],
+		&mail{h.Sender.String(), h.Recipient.String(), h.CreatedAt, int64(len(e.raw))},
 	)
 }
 
-func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
+func addEntry(tx *bolt.Tx, to Added, id []byte, size int64, now uint64) error {
+	addr, folder := to.addr, to.folder
 	a, err := activeAccount(tx, addr)
 	if err != nil {
 		return err
 	}
 	a.Seq++
-	h := &held{ReceivedAt: now}
+	h := &accountEntries{ReceivedAt: now}
 	hb := tx.Bucket(bucketHeld)
-	if _, err := getJSON(hb, key(addr, e.ID), h); err != nil {
+	if _, err := getJSON(hb, key(addr, id), h); err != nil {
 		return err
 	}
 	if folder == FolderInbox {
 		h.Inbox = a.Seq
-		a.InboxBytes += int64(len(e.Raw))
+		a.InboxBytes += size
 	} else {
 		h.Sent = a.Seq
 	}
 	if err := putJSON(
 		tx.Bucket(bucketEntries), key(addr, folderByte(folder), u64(a.Seq)),
-		&entry{e.ID, now},
+		&entry{id, now},
 	); err != nil {
 		return err
 	}
-	if err := putJSON(hb, key(addr, e.ID), h); err != nil {
+	if err := putJSON(hb, key(addr, id), h); err != nil {
 		return err
 	}
 	return putAccount(tx, addr, a)
@@ -118,7 +131,7 @@ func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
 
 func dropEntries(tx *bolt.Tx, addr string, id []byte) error {
 	hb := tx.Bucket(bucketHeld)
-	h := &held{}
+	h := &accountEntries{}
 	ok, err := getJSON(hb, key(addr, id), h)
 	if !ok || err != nil {
 		return err
@@ -174,38 +187,58 @@ func full(a *Account, size int, quota int64) bool {
 	return quota > 0 && a.InboxBytes+int64(size) > quota
 }
 
-// SPEC.md §10.1 step 8, §10.2.
-func (s *Store) DeliverLocal(e *Envelope, k Keys, quota int64, now uint64) (held bool, err error) {
-	err = s.db.Update(func(tx *bolt.Tx) error {
-		if _, err := authorized(tx, e.Sender, k); err != nil {
-			return err
+func deliver(tx *bolt.Tx, e *envelope, now uint64, entries ...Added) ([]Added, error) {
+	if err := putMail(tx, e); err != nil {
+		return nil, err
+	}
+	for _, to := range entries {
+		if err := addEntry(tx, to, e.id[:], int64(len(e.raw)), now); err != nil {
+			return nil, err
 		}
-		if burned(tx, e.ID) {
-			return ErrBurned
+	}
+	return entries, nil
+}
+
+func (e *envelope) sent() Added { return Added{e.header.Sender.String(), FolderSent} }
+
+func (e *envelope) inbox() Added { return Added{e.header.Recipient.String(), FolderInbox} }
+
+func authorizedSender(tx *bolt.Tx, e *envelope, k KeysAtAuth) error {
+	if e.header.Sender.String() != k.addr {
+		return errOtherKey
+	}
+	_, err := authorized(tx, k)
+	return err
+}
+
+// DeliverLocal stores a mail between two accounts of the instance (SPEC.md
+// §10.1 step 8, §10.2). It adds no entry when the instance holds the mail.
+func (s *Store) DeliverLocal(
+	v Envelope, k KeysAtAuth, quota int64, now uint64,
+) ([]Added, error) {
+	e := &v.e
+	return s.addEntries(func(tx *bolt.Tx) ([]Added, error) {
+		if err := authorizedSender(tx, e, k); err != nil {
+			return nil, err
 		}
-		if m, err := getMail(tx, e.ID); m != nil || err != nil {
-			held = m != nil
-			return err
+		if burned(tx, e.id[:]) {
+			return nil, ErrBurned
 		}
-		r, err := activeAccount(tx, e.Recipient)
+		if m, err := getMail(tx, e.id[:]); m != nil || err != nil {
+			return nil, err
+		}
+		r, err := activeAccount(tx, e.header.Recipient.String())
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if isBlocked(tx, e.Recipient, e.Sender, e.SenderHost) {
-			return ErrBlocked
+		if isBlocked(tx, &e.header) {
+			return nil, ErrBlocked
 		}
-		if full(r, len(e.Raw), quota) {
-			return ErrMailboxFull
+		if full(r, len(e.raw), quota) {
+			return nil, ErrMailboxFull
 		}
-		if err := putMail(tx, e); err != nil {
-			return err
-		}
-		if err := addEntry(tx, e.Sender, FolderSent, e, now); err != nil {
-			return err
-		}
-		return addEntry(tx, e.Recipient, FolderInbox, e, now)
+		return deliver(tx, e, now, e.sent(), e.inbox())
 	})
-	return held, err
 }
 
 // SPEC.md §10.1 step 8.
@@ -222,62 +255,58 @@ func (s *Store) CheckOutbound(id []byte) (held bool, err error) {
 }
 
 // SPEC.md §10.3 step 3.
-func (s *Store) StoreSent(e *Envelope, k Keys, now uint64) error {
-	return s.db.Update(func(tx *bolt.Tx) error {
-		if _, err := authorized(tx, e.Sender, k); err != nil {
-			return err
+func (s *Store) StoreSent(v Envelope, k KeysAtAuth, now uint64) ([]Added, error) {
+	e := &v.e
+	return s.addEntries(func(tx *bolt.Tx) ([]Added, error) {
+		if err := authorizedSender(tx, e, k); err != nil {
+			return nil, err
 		}
-		if burned(tx, e.ID) {
-			return ErrBurned
+		if burned(tx, e.id[:]) {
+			return nil, ErrBurned
 		}
-		if m, err := getMail(tx, e.ID); m != nil || err != nil {
-			return err
+		if m, err := getMail(tx, e.id[:]); m != nil || err != nil {
+			return nil, err
 		}
-		if err := putMail(tx, e); err != nil {
-			return err
-		}
-		return addEntry(tx, e.Sender, FolderSent, e, now)
+		return deliver(tx, e, now, e.sent())
 	})
 }
 
-func checkInbound(tx *bolt.Tx, e *Envelope) error {
-	if _, err := activeAccount(tx, e.Recipient); err != nil {
+func checkInbound(tx *bolt.Tx, id shyake.MailID, h *shyake.Header) error {
+	if _, err := activeAccount(tx, h.Recipient.String()); err != nil {
 		return err
 	}
-	if burned(tx, e.ID) {
+	if burned(tx, id[:]) {
 		return ErrBurned
 	}
-	if isBlocked(tx, e.Recipient, e.Sender, e.SenderHost) {
+	if isBlocked(tx, h) {
 		return ErrBlocked
 	}
 	return nil
 }
 
 // SPEC.md §10.4 steps 6 and 7.
-func (s *Store) CheckInbound(e *Envelope) error {
-	return s.db.View(func(tx *bolt.Tx) error { return checkInbound(tx, e) })
+func (s *Store) CheckInbound(id shyake.MailID, h shyake.Header) error {
+	return s.db.View(func(tx *bolt.Tx) error { return checkInbound(tx, id, &h) })
 }
 
 // SPEC.md §10.4.
-func (s *Store) DeliverInbound(e *Envelope, quota int64, now uint64) error {
-	return s.db.Update(func(tx *bolt.Tx) error {
-		if err := checkInbound(tx, e); err != nil {
-			return err
+func (s *Store) DeliverInbound(v Envelope, quota int64, now uint64) ([]Added, error) {
+	e := &v.e
+	return s.addEntries(func(tx *bolt.Tx) ([]Added, error) {
+		if err := checkInbound(tx, e.id, &e.header); err != nil {
+			return nil, err
 		}
-		if m, err := getMail(tx, e.ID); m != nil || err != nil {
-			return err
+		if m, err := getMail(tx, e.id[:]); m != nil || err != nil {
+			return nil, err
 		}
-		r, err := activeAccount(tx, e.Recipient)
+		r, err := activeAccount(tx, e.header.Recipient.String())
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if full(r, len(e.Raw), quota) {
-			return ErrMailboxFull
+		if full(r, len(e.raw), quota) {
+			return nil, ErrMailboxFull
 		}
-		if err := putMail(tx, e); err != nil {
-			return err
-		}
-		return addEntry(tx, e.Recipient, FolderInbox, e, now)
+		return deliver(tx, e, now, e.inbox())
 	})
 }
 
@@ -331,7 +360,7 @@ func (s *Store) Get(
 		if _, err := activeAccount(tx, addr); err != nil {
 			return err
 		}
-		h := &held{}
+		h := &accountEntries{}
 		ok, err := getJSON(tx.Bucket(bucketHeld), key(addr, id), h)
 		if err != nil {
 			return err

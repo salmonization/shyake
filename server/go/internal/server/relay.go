@@ -18,21 +18,24 @@ var errRelayUnreachable = fail(
 
 // SPEC.md §10.1 step 8, §10.3.
 func (s *Server) relayOut(
-	q *request, e *store.Envelope, k store.Keys, nonce shyake.PowNonce, answer mailIDAnswer,
+	q *request, e store.Envelope, k store.KeysAtAuth, nonce shyake.PowNonce,
 ) (*reply, error) {
-	held, err := s.st.CheckOutbound(e.ID)
+	raw := e.Raw()
+	id := shyake.MailIDOf(raw)
+	answer := mailIDAnswer{id.String()}
+	held, err := s.st.CheckOutbound(id[:])
 	if err != nil {
 		return nil, storeError(err)
 	}
 	if held {
 		return ok(answer)
 	}
-	host := hostOf(e.Recipient)
+	host := e.Header().Recipient.Host()
 	if !s.federates(host) {
 		return nil, errFederationRefused
 	}
 	body, err := json.Marshal(map[string]string{
-		"envelope": shyake.EncodeBase64(e.Raw),
+		"envelope": shyake.EncodeBase64(raw),
 		"pow":      shyake.EncodeBase64(nonce[:]),
 	})
 	if err != nil {
@@ -54,10 +57,11 @@ func (s *Server) relayOut(
 	default:
 		return nil, errRelayUnreachable
 	}
-	if err := s.st.StoreSent(e, k, q.now); err != nil {
+	added, err := s.st.StoreSent(e, k, q.now)
+	if err != nil {
 		return nil, storeError(err)
 	}
-	s.newEntry(e.Sender, store.FolderSent)
+	s.newEntries(added)
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
@@ -126,30 +130,28 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 			"created_at is more than 300 seconds from the instance's clock.",
 		)
 	}
-	e := &store.Envelope{
-		ID:         id[:],
-		Raw:        raw,
-		Sender:     h.Sender.String(),
-		SenderHost: h.Sender.Host(),
-		Recipient:  h.Recipient.String(),
-		CreatedAt:  h.CreatedAt,
-	}
-	if err := s.st.CheckInbound(e); err != nil {
+	if err := s.st.CheckInbound(id, h); err != nil {
 		return nil, storeError(err)
 	}
 	identity, err := s.fetchIdentity(q.r.Context(), h.Sender)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := env.Verify(identity); err != nil {
+	verified, err := env.Verify(identity)
+	if err != nil {
 		return nil, malformed(
 			"The envelope signature does not verify with the sender's identity key.",
 		)
 	}
-	if err := s.st.DeliverInbound(e, s.cfg.MaxMailboxBytes, q.now); err != nil {
+	e, err := store.NewEnvelope(verified)
+	if err != nil {
+		return nil, err
+	}
+	added, err := s.st.DeliverInbound(e, s.cfg.MaxMailboxBytes, q.now)
+	if err != nil {
 		return nil, storeError(err)
 	}
-	s.newEntry(e.Recipient, store.FolderInbox)
+	s.newEntries(added)
 	return &reply{status: http.StatusCreated, body: mailIDAnswer{id.String()}}, nil
 }
 
@@ -212,12 +214,4 @@ func (s *Server) fetchIdentity(
 		return shyake.DSAPublicKey{}, errIdentityUnavailable
 	}
 	return id.IdentityKey, nil
-}
-
-func hostOf(addr string) string {
-	a, err := shyake.ParseAddress(addr)
-	if err != nil {
-		return ""
-	}
-	return a.Host()
 }

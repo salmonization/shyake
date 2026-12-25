@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/salmonization/shyake/lib/go/shyake"
+	"github.com/salmonization/shyake/server/go/internal/auth"
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
@@ -17,9 +18,7 @@ type signed struct {
 
 type principal struct {
 	addr         shyake.Address
-	keys         store.Keys
-	identity     shyake.DSAPublicKey
-	recovery     shyake.DSAPublicKey
+	keys         store.KeysAtAuth
 	replacements [][]byte
 }
 
@@ -55,8 +54,10 @@ func (s *Server) signedHeaders(q *request) (*signed, error) {
 	return h, nil
 }
 
-// SPEC.md §9.3 check 3.
-func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey) error {
+// SPEC.md §9.3 check 3, §13.4.
+func (s *Server) verifySignature(
+	q *request, h *signed, pub shyake.DSAPublicKey,
+) (auth.Signer, error) {
 	req := &shyake.Request{
 		Method:  q.r.Method,
 		Host:    s.host,
@@ -66,10 +67,14 @@ func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey)
 		Time:    h.time,
 		Body:    q.body,
 	}
-	if shyake.VerifyRequest(pub, req, h.sig) != nil {
-		return authFailed()
+	signer, err := auth.Verify(pub, req, h.sig)
+	if err != nil {
+		return auth.Signer{}, authFailed()
 	}
-	return nil
+	if s.limit != nil && !s.limit.allow("account "+h.addr.String(), s.clock()) {
+		return auth.Signer{}, errRateLimited
+	}
+	return signer, nil
 }
 
 // SPEC.md §9.3.
@@ -98,20 +103,21 @@ func (s *Server) authenticate(
 	if h.key != want {
 		return nil, authFailed()
 	}
-	p := &principal{addr: h.addr, keys: a.Keys(), replacements: a.Replacements}
-	copy(p.identity[:], a.IdentityKey)
-	copy(p.recovery[:], a.RecoveryKey)
-	pub := p.identity
+	var pub shyake.DSAPublicKey
 	if want == shyake.KeyRecovery {
-		pub = p.recovery
+		copy(pub[:], a.RecoveryKey)
+	} else {
+		copy(pub[:], a.IdentityKey)
 	}
-	if err := s.verifySignature(q, h, pub); err != nil {
+	signer, err := s.verifySignature(q, h, pub)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.limitAccount(h.addr); err != nil {
+	keys, err := a.AtAuth(signer)
+	if err != nil {
 		return nil, err
 	}
-	return p, nil
+	return &principal{h.addr, keys, a.Replacements}, nil
 }
 
 func inWindow(t, now uint64) bool {
