@@ -161,11 +161,8 @@ func CheckLink(account Address, l *Link, fetched *Identity) (*LinkText, error) {
 	return t, nil
 }
 
-// CheckLinkToStore runs the checks of SPEC.md §9.5.12 that an instance makes
-// on a link before it stores it for account: checks 1 to 3 of §8.7, a
-// fingerprint that is current or the old_fingerprint of one of statements,
-// and an OpenPGP signature of 1 to 8192 bytes. An instance answers
-// malformed_object when it fails.
+// CheckLinkToStore runs the checks of SPEC.md §9.5.12 that an instance makes on a link
+// before it stores it for account. An instance answers malformed_object when it fails.
 func CheckLinkToStore(
 	account Address, l *Link, current Fingerprint, statements []*ReplacementStatement,
 ) error {

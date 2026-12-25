@@ -18,8 +18,7 @@ func (r *reader) fail(reason, field string) {
 	}
 }
 
-// next returns the next n bytes of the input itself, not a copy.
-func (r *reader) next(n uint64, field string) []byte {
+func (r *reader) borrow(n uint64, field string) []byte {
 	if r.err != nil {
 		return nil
 	}
@@ -33,11 +32,11 @@ func (r *reader) next(n uint64, field string) []byte {
 }
 
 func (r *reader) fixed(dst []byte, field string) {
-	copy(dst, r.next(uint64(len(dst)), field))
+	copy(dst, r.borrow(uint64(len(dst)), field))
 }
 
 func (r *reader) u8(field string) uint8 {
-	b := r.next(1, field)
+	b := r.borrow(1, field)
 	if b == nil {
 		return 0
 	}
@@ -45,7 +44,7 @@ func (r *reader) u8(field string) uint8 {
 }
 
 func (r *reader) u16(field string) uint16 {
-	b := r.next(2, field)
+	b := r.borrow(2, field)
 	if b == nil {
 		return 0
 	}
@@ -53,7 +52,7 @@ func (r *reader) u16(field string) uint16 {
 }
 
 func (r *reader) u32(field string) uint32 {
-	b := r.next(4, field)
+	b := r.borrow(4, field)
 	if b == nil {
 		return 0
 	}
@@ -61,19 +60,19 @@ func (r *reader) u32(field string) uint32 {
 }
 
 func (r *reader) u64(field string) uint64 {
-	b := r.next(8, field)
+	b := r.borrow(8, field)
 	if b == nil {
 		return 0
 	}
 	return binary.BigEndian.Uint64(b)
 }
 
-func (r *reader) var8(field string) []byte  { return r.next(uint64(r.u8(field)), field) }
-func (r *reader) var16(field string) []byte { return r.next(uint64(r.u16(field)), field) }
-func (r *reader) var32(field string) []byte { return r.next(uint64(r.u32(field)), field) }
+func (r *reader) borrowVar8(field string) []byte  { return r.borrow(uint64(r.u8(field)), field) }
+func (r *reader) borrowVar16(field string) []byte { return r.borrow(uint64(r.u16(field)), field) }
+func (r *reader) borrowVar32(field string) []byte { return r.borrow(uint64(r.u32(field)), field) }
 
 func (r *reader) text32(field string) string {
-	b := r.var32(field)
+	b := r.borrowVar32(field)
 	if r.err != nil {
 		return ""
 	}
@@ -85,7 +84,7 @@ func (r *reader) text32(field string) string {
 }
 
 func (r *reader) ascii8(field string) string {
-	b := r.var8(field)
+	b := r.borrowVar8(field)
 	if r.err != nil {
 		return ""
 	}

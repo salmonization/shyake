@@ -165,7 +165,7 @@ func checkPrimitives(t *testing.T) {
 		}
 	}
 	for _, v := range f.MLKEMEncaps {
-		ct, ss, err := encapsulate((*KEMPublicKey)(v.EK), v.M)
+		ct, ss, err := encapsulateWith(v.M)((*KEMPublicKey)(v.EK))
 		if err != nil || !bytes.Equal(ct[:], v.C) || !bytes.Equal(ss[:], v.K) {
 			t.Errorf("%s: ML-KEM encapsulation differs: %v", v.Name, err)
 		}
@@ -179,7 +179,7 @@ func checkPrimitives(t *testing.T) {
 		}
 	}
 	for _, v := range f.MLKEMEKCheck {
-		_, _, err := encapsulate((*KEMPublicKey)(v.EK), make([]byte, 32))
+		_, _, err := encapsulate((*KEMPublicKey)(v.EK))
 		if (err == nil) != v.Valid {
 			t.Errorf(
 				"%s: encapsulation key check: %v, want valid %v",
@@ -201,7 +201,8 @@ func checkPrimitives(t *testing.T) {
 			continue
 		}
 		var sig [DSASignatureSize]byte
-		err = mldsa87.SignTo(&k.priv, v.Message, v.Context, false, sig[:])
+		const randomized = false
+		err = mldsa87.SignTo(&k.priv, v.Message, v.Context, randomized, sig[:])
 		if err != nil || !bytes.Equal(sig[:], v.Signature) {
 			t.Errorf("%s: deterministic ML-DSA signature differs", v.Name)
 		}
@@ -269,8 +270,8 @@ func checkTextForm(t *testing.T) {
 		}
 	}
 	for _, v := range f.Base64Invalid {
-		if _, err := DecodeBase64(v.Text); err == nil {
-			t.Errorf("%s: base64url %q accepted", v.Name, v.Text)
+		if _, err := DecodeBase64(v.Text); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: base64url %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 	for _, v := range f.HexValid {
@@ -280,8 +281,8 @@ func checkTextForm(t *testing.T) {
 		}
 	}
 	for _, v := range f.HexInvalid {
-		if _, err := DecodeHex(v.Text, v.Length); err == nil {
-			t.Errorf("%s: hex %q accepted", v.Name, v.Text)
+		if _, err := DecodeHex(v.Text, v.Length); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: hex %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 }
@@ -377,7 +378,8 @@ func checkSlot(t *testing.T, keys *vkeys) {
 	load(t, "key_slot.json", &f)
 	for _, v := range f.Valid {
 		pub := keys.kemKey(t, v.KEMKey).PublicKey()
-		slot, err := sealSlot(Role(v.Role), &pub, v.Header, v.ContentKey, v.EncapsM)
+		encaps := encapsulateWith(v.EncapsM)
+		slot, err := sealSlot(Role(v.Role), &pub, v.Header, v.ContentKey, encaps)
 		if err != nil || !bytes.Equal(slot.KeyID[:], v.KeyID) ||
 			!bytes.Equal(slot.Ciphertext[:], v.Ciphertext) ||
 			!bytes.Equal(slot.WrappedKey[:], v.WrappedKey) {
@@ -440,9 +442,9 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 		h := Header{Sender: sender, Recipient: recipient, CreatedAt: v.CreatedAt}
 		rk := keys.kemKey(t, v.RecipientKEMKey).PublicKey()
 		sk := keys.kemKey(t, v.SenderKEMKey).PublicKey()
+		mR, mS := encapsulateWith(v.RecipientEncapsM), encapsulateWith(v.SenderEncapsM)
 		e, err := sealEnvelope(
-			detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c,
-			v.ContentKey, v.RecipientEncapsM, v.SenderEncapsM,
+			detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c, v.ContentKey, mR, mS,
 		)
 		if err != nil {
 			t.Errorf("%s: %v", v.Name, err)
@@ -803,8 +805,8 @@ func checkFingerprint(t *testing.T, keys *vkeys) {
 		}
 	}
 	for _, v := range f.URIInvalid {
-		if _, _, err := ParseVerificationURI(v.URI); err == nil {
-			t.Errorf("%s: %q accepted", v.Name, v.URI)
+		if _, _, err := ParseVerificationURI(v.URI); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: %q: %v, want %s", v.Name, v.URI, err, v.Reason)
 		}
 	}
 }
@@ -944,8 +946,8 @@ func checkPow(t *testing.T) {
 		}
 	}
 	for _, v := range f.NonceInvalid {
-		if _, err := ParsePowNonce(v.Text); err == nil {
-			t.Errorf("%s: %q accepted", v.Name, v.Text)
+		if _, err := ParsePowNonce(v.Text); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 }

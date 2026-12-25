@@ -69,7 +69,6 @@ const (
 	ReasonPhraseWord        = "unknown_word"
 	ReasonPhraseChecksum    = "bad_checksum"
 	ReasonPhraseLength      = "word_count"
-	ReasonNonceLength       = "nonce_length"
 	ReasonVerificationURI   = "verification_uri"
 	ReasonJSONSyntax        = "json_syntax"
 	ReasonJSONDuplicate     = "json_duplicate_name"
@@ -109,12 +108,8 @@ func malformed(reason, field string) error {
 // ErrJSON matches every JSONError.
 var ErrJSON = errors.New("shyake: JSON body malformed")
 
-// JSONError is a JSON body that breaks the rules of SPEC.md §9.1: it is not
-// JSON in valid UTF-8, has an unpaired surrogate, repeats a member name, has
-// a member of the wrong type, or misses a required member. An instance answers
-// it 400 bad_request (SPEC.md §9.1). It does not match ErrMalformed, which is
-// malformed_object. Reason is one of ReasonJSONSyntax, ReasonJSONDuplicate,
-// ReasonJSONType, ReasonJSONMissing, ReasonTextForm, and ReasonLength.
+// JSONError is a JSON body that breaks the rules of SPEC.md §9.1, which an instance answers
+// 400 bad_request. It does not match ErrMalformed, and Reason names the broken rule.
 type JSONError struct {
 	Reason string
 	Member string

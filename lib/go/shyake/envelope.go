@@ -70,15 +70,9 @@ type VerifiedEnvelope struct {
 	header []byte
 }
 
-// SealEnvelope encrypts c and signs the envelope (SPEC.md §5.4, §5.5, §6.5).
-// recipient and own are the verified endorsements of the recipient's key and
-// the sender's own key, the same one for a mail to oneself. Both must be
-// valid at h.CreatedAt, and sender must have signed own, or SealEnvelope
-// returns ErrKeyMismatch. CheckRecipientKey makes recipient from the
-// contact's identity key. The content key and both encapsulations use fresh
-// randomness. When c.MessageID is zero, SealEnvelope draws one at random and
-// stores it in c, so that every envelope of the message sealed from c carries
-// the same one (SPEC.md §6.6).
+// SealEnvelope encrypts c with fresh randomness and signs the envelope (SPEC.md §5.4, §5.5,
+// §6.5). It returns ErrKeyMismatch unless sender signed own, and when c.MessageID is zero it
+// draws one and stores it in c, so every envelope of the message shares it (SPEC.md §6.6).
 func SealEnvelope(
 	sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content,
 ) (*Envelope, error) {
@@ -95,18 +89,18 @@ func SealEnvelope(
 		}
 		c.MessageID = MessageID(id)
 	}
-	r, err := randomBytes(ContentKeySize + 32 + 32)
+	key, err := randomBytes(ContentKeySize)
 	if err != nil {
 		return nil, err
 	}
-	defer wipe(r)
+	defer wipe(key)
 	rk, sk := recipient.KEMKey(), own.KEMKey()
-	return sealEnvelope(sender, h, &rk, &sk, c, r[:32], r[32:64], r[64:])
+	return sealEnvelope(sender, h, &rk, &sk, c, key, encapsulate, encapsulate)
 }
 
 func sealEnvelope(
 	s signer, h Header, recipientKey, senderKey *KEMPublicKey, c *Content,
-	contentKey, mRecipient, mSender []byte,
+	contentKey []byte, encapsRecipient, encapsSender kemEncaps,
 ) (*Envelope, error) {
 	header, err := h.Marshal()
 	if err != nil {
@@ -120,13 +114,13 @@ func sealEnvelope(
 
 	e := &Envelope{Header: h}
 	e.RecipientSlot, err = sealSlot(
-		RoleRecipient, recipientKey, header, contentKey, mRecipient,
+		RoleRecipient, recipientKey, header, contentKey, encapsRecipient,
 	)
 	if err != nil {
 		return nil, err
 	}
 	e.SenderSlot, err = sealSlot(
-		RoleSender, senderKey, header, contentKey, mSender,
+		RoleSender, senderKey, header, contentKey, encapsSender,
 	)
 	if err != nil {
 		return nil, err
@@ -144,9 +138,11 @@ func sealEnvelope(
 }
 
 // SPEC.md §5.4.
-func sealSlot(role Role, pub *KEMPublicKey, header, contentKey, m []byte) (KeySlot, error) {
+func sealSlot(
+	role Role, pub *KEMPublicKey, header, contentKey []byte, encaps kemEncaps,
+) (KeySlot, error) {
 	slot := KeySlot{KeyID: KeyIDOf(*pub)}
-	ct, ss, err := encapsulate(pub, m)
+	ct, ss, err := encaps(pub)
 	if err != nil {
 		return slot, err
 	}
@@ -237,7 +233,7 @@ func ParseEnvelope(b []byte) (*Envelope, error) {
 		r.fixed(s.Ciphertext[:], "kem_ciphertext")
 		r.fixed(s.WrappedKey[:], "wrapped_key")
 	}
-	sealed := r.var32("sealed_content")
+	sealed := r.borrowVar32("sealed_content")
 	if r.err == nil {
 		n := lenU64(sealed)
 		if n < tagSize || !ValidPaddedLen(n-tagSize) {

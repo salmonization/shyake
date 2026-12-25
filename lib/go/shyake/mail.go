@@ -57,15 +57,9 @@ type Mail struct {
 	replaced bool
 }
 
-// Verify runs SPEC.md §8.2 steps 4 to 7. sender is the pinned contact of
-// Header().Sender, or the client's own identity for sent mail. fetched is
-// the sender's identity if the caller fetched it in step 4, or nil: Verify
-// then follows §8.4, and Contact returns the updated contact to store. keys
-// are the client's encryption keys, current and retired.
-//
-// A mail that verifies only with a key in sender.ReplacedKeys returns both
-// the Mail and a signed_by_replaced_key error, so that a client can show it
-// with that mark (SPEC.md §8.4).
+// Verify runs SPEC.md §8.2 steps 4 to 7 with the sender's pinned contact, the identity fetched
+// in step 4 or nil, and the client's encryption keys. A mail signed with a replaced key returns
+// both the Mail and a signed_by_replaced_key error (SPEC.md §8.4).
 func (m *AddressedMail) Verify(sender Contact, fetched *Identity, keys []*KEMKey) (*Mail, error) {
 	if sender.Address != m.e.Header.Sender {
 		return nil, ErrInvalid

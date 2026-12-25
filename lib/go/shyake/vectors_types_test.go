@@ -177,6 +177,7 @@ type textInvalid struct {
 	Description string `json:"description"`
 	Text        string `json:"text"`
 	Length      int    `json:"length,omitempty"`
+	Reason      string `json:"reason"`
 }
 
 type padmeFile struct {
@@ -475,6 +476,7 @@ type uriInvalid struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	URI         string `json:"uri"`
+	Reason      string `json:"reason"`
 }
 
 type fingerprintFile struct {
@@ -590,6 +592,7 @@ type powNonceText struct {
 	Description string `json:"description"`
 	Text        string `json:"text"`
 	Nonce       hexb   `json:"nonce,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 type powFile struct {
@@ -602,13 +605,26 @@ type powFile struct {
 }
 
 // SPEC.md §19.1.
+// FIPS 203, ML-KEM.Encaps_internal: the m of a vector in place of a random one.
+func encapsulateWith(m []byte) kemEncaps {
+	return func(pub *KEMPublicKey) (ct [KEMCiphertextSize]byte, ss [32]byte, err error) {
+		pk, err := unpackKEMPublicKey(pub)
+		if err != nil {
+			return ct, ss, err
+		}
+		pk.EncapsulateTo(ct[:], ss[:], m)
+		return ct, ss, nil
+	}
+}
+
 type detSigner struct{ k *SigningKey }
 
 func (d detSigner) PublicKey() DSAPublicKey { return d.k.pub }
 
 func (d detSigner) sign(ctx string, msg []byte) (Signature, error) {
 	var sig Signature
-	err := mldsa87.SignTo(&d.k.priv, msg, []byte(ctx), false, sig[:])
+	const randomized = false
+	err := mldsa87.SignTo(&d.k.priv, msg, []byte(ctx), randomized, sig[:])
 	return sig, err
 }
 

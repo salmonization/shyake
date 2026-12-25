@@ -66,19 +66,22 @@ func TestJoinPartsRefuses(t *testing.T) {
 		name, reason string
 		parts        []Attachment
 	}{
-		{"empty", JoinNotParts, nil},
-		{"whole file", JoinNotParts, []Attachment{whole}},
-		{"whole file later", JoinNotParts, []Attachment{parts[0], whole}},
 		{"repeated, one missing", JoinMissing, []Attachment{parts[0], parts[1], parts[1]}},
-		{
-			"invalid part", JoinInvalidField,
-			[]Attachment{{Name: "a", MediaType: ContentTypeText, Part: &badCount}},
-		},
 	} {
 		_, err := JoinParts(v.parts)
 		var je *JoinError
 		if !errors.As(err, &je) || je.Reason != v.reason || !errors.Is(err, ErrJoin) {
 			t.Errorf("%s: %v, want %s", v.name, err, v.reason)
+		}
+	}
+	for name, ps := range map[string][]Attachment{
+		"empty":            nil,
+		"whole file":       {whole},
+		"whole file later": {parts[0], whole},
+		"invalid part":     {{Name: "a", MediaType: ContentTypeText, Part: &badCount}},
+	} {
+		if _, err := JoinParts(ps); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v, want ErrInvalid", name, err)
 		}
 	}
 }

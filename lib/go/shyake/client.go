@@ -66,12 +66,8 @@ func PinIdentity(id *Identity, now uint64) Contact {
 	}
 }
 
-// FollowIdentity compares a fetched identity with the pinned contact
-// (SPEC.md §8.4). It returns the contact unchanged when the identity is the
-// same, and the updated contact when a valid chain of Identity Replacement
-// Statements leads to it. Otherwise it returns identity_changed, and the
-// caller keeps the pinned contact. The fetched identity must be for the
-// contact's address.
+// FollowIdentity follows a fetched identity of the pinned contact's address (SPEC.md §8.4).
+// It returns the contact, updated when a valid chain leads to the identity, or identity_changed.
 func FollowIdentity(pinned Contact, fetched *Identity) (Contact, error) {
 	c := pinned
 	c.ReplacedKeys = slices.Clone(pinned.ReplacedKeys)
@@ -149,10 +145,8 @@ func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStateme
 	return chain, nil
 }
 
-// CheckRecipientKey runs SPEC.md §8.3 steps 3 and 4: it verifies a fetched
-// Key Endorsement with the contact's identity key and checks that now is
-// inside its validity period. Any failure is endorsement_invalid. The
-// result's IdentityKey is identity.
+// CheckRecipientKey runs SPEC.md §8.3 steps 3 and 4 on a fetched Key Endorsement with the
+// contact's identity key. Any failure is endorsement_invalid.
 func CheckRecipientKey(
 	identity DSAPublicKey, endorsement []byte, now uint64,
 ) (*VerifiedEndorsement, error) {

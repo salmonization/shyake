@@ -341,6 +341,7 @@ func (g *gen) genAddress() addressFile {
 	)}
 	long63 := strings.Repeat("a", 63)
 	host222 := long63 + "." + long63 + "." + long63 + "." + strings.Repeat("b", 30)
+	host250 := host222 + strings.Repeat("b", 28)
 	local32 := "abcdefghijklmnopqrstuvwxyz012345"
 	valid := []struct{ name, desc, in string }{
 		{"salmon", "An ordinary address.", addrSalmon},
@@ -443,6 +444,10 @@ func (g *gen) genAddress() addressFile {
 			"Labels of digits only before a last label that is not: a domain name.",
 			"1.2.3.example", "1.2.3.example",
 		},
+		{
+			"host_250_bytes", "A host of 250 bytes, the longest (§4.1.1).",
+			host250, host250,
+		},
 	}
 	ipv4Valid := []struct{ name, desc, in string }{
 		{"host_ipv4_127", "In 127.0.0.0/8.", "127.0.0.1"},
@@ -477,17 +482,20 @@ func (g *gen) genAddress() addressFile {
 		{"host_digits", "One label of digits only.", "1234"},
 		{"host_digit_last_label", "A last label of digits only.", "example.123"},
 		{"host_ipv4_public_port", "Public, with a port.", "8.8.8.8:8787"},
+		{"host_251_bytes", "A host of 251 bytes: at most 250 (§4.1.1).", host250 + "b"},
 	}
 	return f
 }
 
 func (g *gen) genTextForm() textFormFile {
+	const tf = ReasonTextForm
 	return textFormFile{
 		fileHeader: header(
 			"text_form", "SPEC.md §6.2",
 			"Text forms. base64url is RFC 4648 Section 5 without padding. "+
 				"hex is lowercase. A hex vector with a length gives the "+
-				"byte length the decoder expects.",
+				"byte length the decoder expects. Every invalid vector fails "+
+				"with reason text_form, hex of the wrong length included.",
 			"Written by hand.",
 		),
 		Base64Valid: []textValid{
@@ -499,23 +507,23 @@ func (g *gen) genTextForm() textFormFile {
 			{"letter", "One byte with zero trailing bits.", "Zg", []byte("f")},
 		},
 		Base64Invalid: []textInvalid{
-			{"padding", "Padding characters.", "AA==", 0},
-			{"padding_one", "One padding character.", "AAE=", 0},
-			{"std_alphabet_plus", "The standard alphabet's +.", "+_8", 0},
-			{"std_alphabet_slash", "The standard alphabet's /.", "-/8", 0},
-			{"one_char", "A length of 1 mod 4 cannot occur.", "A", 0},
-			{"newline", "A line break.", "AA\nAA", 0},
-			{"space", "A space.", "AA AA", 0},
+			{"padding", "Padding characters.", "AA==", 0, tf},
+			{"padding_one", "One padding character.", "AAE=", 0, tf},
+			{"std_alphabet_plus", "The standard alphabet's +.", "+_8", 0, tf},
+			{"std_alphabet_slash", "The standard alphabet's /.", "-/8", 0, tf},
+			{"one_char", "A length of 1 mod 4 cannot occur.", "A", 0, tf},
+			{"newline", "A line break.", "AA\nAA", 0, tf},
+			{"space", "A space.", "AA AA", 0, tf},
 			{
 				"trailing_bits_two_chars",
 				"AB: the 4 unused bits of the last character are not zero. " +
 					"AA is the only text form of the byte 0x00.",
-				"AB", 0,
+				"AB", 0, tf,
 			},
 			{
 				"trailing_bits_three_chars",
 				"AAF: the 2 unused bits of the last character are not zero.",
-				"AAF", 0,
+				"AAF", 0, tf,
 			},
 		},
 		HexValid: []textValid{
@@ -526,13 +534,13 @@ func (g *gen) genTextForm() textFormFile {
 			},
 		},
 		HexInvalid: []textInvalid{
-			{"uppercase", "Uppercase digits.", "00FF", 2},
-			{"mixed_case", "One uppercase digit.", "00fF", 2},
-			{"not_hex", "A character outside the alphabet.", "0g", 1},
-			{"odd", "An odd number of digits.", "0ff", 2},
-			{"short", "Fewer bytes than expected.", "00ff", 3},
-			{"long", "More bytes than expected.", "00ff00", 2},
-			{"prefix", "A 0x prefix.", "0x00ff", 3},
+			{"uppercase", "Uppercase digits.", "00FF", 2, tf},
+			{"mixed_case", "One uppercase digit.", "00fF", 2, tf},
+			{"not_hex", "A character outside the alphabet.", "0g", 1, tf},
+			{"odd", "An odd number of digits.", "0ff", 2, tf},
+			{"short", "Fewer bytes than expected.", "00ff", 3, tf},
+			{"long", "More bytes than expected.", "00ff00", 2, tf},
+			{"prefix", "A 0x prefix.", "0x00ff", 3, tf},
 		},
 	}
 }
@@ -654,14 +662,16 @@ func rawTail(subject []byte, tag byte, reply, body []byte) []byte {
 	return w.b
 }
 
-func rawContent(
-	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
-	total int, padByte byte,
-) []byte {
-	b := append(rawFields(version, ctype, subject, tag, reply, body), 0, 0)
-	if total < 0 {
-		total = int(PaddedLen(uint64(len(b))))
-	}
+func rawContent(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
+	b := rawUnpadded(version, ctype, subject, tag, reply, body)
+	return padTo(b, int(PaddedLen(uint64(len(b)))), 0)
+}
+
+func rawUnpadded(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
+	return append(rawFields(version, ctype, subject, tag, reply, body), 0, 0)
+}
+
+func padTo(b []byte, total int, padByte byte) []byte {
 	for len(b) < total {
 		b = append(b, padByte)
 	}
@@ -770,110 +780,110 @@ func (g *gen) genContent() contentFile {
 	inv := func(name, desc, reason string, b []byte) {
 		f.Invalid = append(f.Invalid, invalidBytes{name, desc, b, reason})
 	}
-	inv("version_0", "Version 0.", ReasonVersion, rawContent(0, tp, nil, 0, nil, nil, -1, 0))
-	inv("version_2", "Version 2.", ReasonVersion, rawContent(2, tp, nil, 0, nil, nil, -1, 0))
+	inv("version_0", "Version 0.", ReasonVersion, rawContent(0, tp, nil, 0, nil, nil))
+	inv("version_2", "Version 2.", ReasonVersion, rawContent(2, tp, nil, 0, nil, nil))
 	inv(
 		"content_type_html", "Content type text/html.", ReasonContentType,
-		rawContent(1, []byte("text/html"), nil, 0, nil, nil, -1, 0),
+		rawContent(1, []byte("text/html"), nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_case",
 		"Content type Text/Plain: content types are compared as bytes.",
-		ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil, -1, 0),
+		ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_empty", "Empty content type.", ReasonContentType,
-		rawContent(1, nil, nil, 0, nil, nil, -1, 0),
+		rawContent(1, nil, nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_charset",
 		"Content type with a parameter: the space is not printable ASCII.",
 		ReasonASCII,
-		rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil, -1, 0),
+		rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil),
 	)
 	inv(
 		"subject_bel", "Subject with U+0007.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("ding\x07"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("ding\x07"), 0, nil, nil),
 	)
 	inv(
 		"subject_escape", "Subject with a terminal escape sequence.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil),
 	)
 	inv(
 		"subject_newline", "Subject with U+000A.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("two\nlines"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("two\nlines"), 0, nil, nil),
 	)
 	inv(
 		"subject_del", "Subject with U+007F.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("del\x7f"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("del\x7f"), 0, nil, nil),
 	)
 	inv(
 		"subject_nul", "Subject with a NUL byte.", ReasonNUL,
-		rawContent(1, tp, []byte("nul\x00"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("nul\x00"), 0, nil, nil),
 	)
 	inv(
 		"subject_257", "A subject of 257 bytes.", ReasonSubjectLength,
-		rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil, -1, 0),
+		rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil),
 	)
 	inv(
 		"subject_invalid_utf8", "Subject with the byte 0xff.", ReasonUTF8,
-		rawContent(1, tp, []byte("caf\xff"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("caf\xff"), 0, nil, nil),
 	)
 	inv(
 		"subject_overlong", "Subject with an overlong encoding of /.", ReasonUTF8,
-		rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil),
 	)
 	inv(
 		"body_surrogate", "Body with an encoded surrogate, U+D800.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80")),
 	)
 	inv(
 		"body_truncated_utf8", "Body ending in the middle of a character.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81")),
 	)
 	inv(
 		"body_above_max", "Body with a code point above U+10FFFF.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80")),
 	)
 	inv(
 		"body_nul", "Body with a NUL byte.", ReasonNUL,
-		rawContent(1, tp, nil, 0, nil, []byte("a\x00b"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("a\x00b")),
 	)
 	inv(
 		"optional_tag_2", "in_reply_to tag 2.", ReasonOptionalTag,
-		rawContent(1, tp, nil, 2, nil, nil, -1, 0),
+		rawContent(1, tp, nil, 2, nil, nil),
 	)
 	inv(
 		"optional_tag_ff", "in_reply_to tag 0xff.", ReasonOptionalTag,
-		rawContent(1, tp, nil, 0xff, nil, nil, -1, 0),
+		rawContent(1, tp, nil, 0xff, nil, nil),
 	)
-	short := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
+	short := rawContent(1, tp, nil, 0, nil, nil)
 	short[len(rawFields(1, tp, nil, 0, nil, nil))-3] = 0xff
 	inv(
 		"body_length_overrun", "Body length runs past the end of the plaintext.",
 		ReasonTruncated, short,
 	)
 	inv("empty", "No bytes at all.", ReasonTruncated, []byte{})
-	nz := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
+	nz := rawContent(1, tp, nil, 0, nil, nil)
 	nz[len(nz)-1] = 1
 	inv("padding_nonzero", "Last padding byte is 0x01.", ReasonPaddingNonzero, nz)
 	inv(
 		"padding_none", "No padding: 41 bytes of fields alone.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 41, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 41, 0),
 	)
 	inv(
 		"padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1000, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1000, 0),
 	)
 	inv(
 		"padding_long",
 		"Padded to 1088, a Padmé size, instead of 1024.",
 		ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1088, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1088, 0),
 	)
 	inv(
 		"padding_1025", "Padded to 1025 bytes.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1025, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1025, 0),
 	)
 	g.genContentAttachments(&f)
 	return f
@@ -913,8 +923,8 @@ func (g *gen) genSlot() slotFile {
 	} {
 		m := testSeed("slot m "+v.name, 32)
 		pub := g.kemPub(v.kem)
-		slot := must(sealSlot(v.role, pub, header, key, m))
-		ct, ss := must2(encapsulate(pub, m))
+		slot := must(sealSlot(v.role, pub, header, key, encapsulateWith(m)))
+		ct, ss := must2(encapsulateWith(m)(pub))
 		wk := slotWrappingKey(ss[:], v.role, slot.KeyID, ct[:])
 		f.Valid = append(f.Valid, slotValid{
 			v.name, v.desc, uint8(v.role), v.kem, header, key, m,
@@ -1023,8 +1033,9 @@ func (g *gen) envelope(sp envSpec) []byte {
 		Sender: addr(sp.sender), Recipient: addr(sp.recipient), CreatedAt: sp.created,
 	}}
 	header := must(e.Header.Marshal())
-	e.RecipientSlot = must(sealSlot(sp.rRole, g.kemPub(sp.rKey), header, sp.key, sp.mR))
-	e.SenderSlot = must(sealSlot(sp.sRole, g.kemPub(sp.sKey), header, sp.key, sp.mS))
+	rPub, sPub := g.kemPub(sp.rKey), g.kemPub(sp.sKey)
+	e.RecipientSlot = must(sealSlot(sp.rRole, rPub, header, sp.key, encapsulateWith(sp.mR)))
+	e.SenderSlot = must(sealSlot(sp.sRole, sPub, header, sp.key, encapsulateWith(sp.mS)))
 	sk, sh := sp.key, header
 	if sp.sealKey != nil {
 		sk = sp.sealKey
@@ -1126,7 +1137,8 @@ func (g *gen) genEnvelope() envelopeFile {
 			Sender: addr(v.sender), Recipient: addr(v.recipient), CreatedAt: v.created,
 		}
 		e := must(sealEnvelope(
-			g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key, mR, mS,
+			g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key,
+			encapsulateWith(mR), encapsulateWith(mS),
 		))
 		b := must(e.Marshal())
 		switch i {
@@ -1145,7 +1157,8 @@ func (g *gen) genEnvelope() envelopeFile {
 	m := g.mail1
 	e := must(ParseEnvelope(m))
 	hdrLen := len(must(e.Header.Marshal()))
-	rest := m[hdrLen-8:]
+	const createdAtSize = 8
+	rest := m[hdrLen-createdAtSize:]
 	sealedAt := hdrLen + 2*KeySlotSize
 	inv := func(name, desc, reason string, b []byte) {
 		f.InvalidDecode = append(f.InvalidDecode, invalidBytes{name, desc, b, reason})
@@ -1267,7 +1280,7 @@ func (g *gen) genEnvelope() envelopeFile {
 	)
 	tp := []byte(ContentTypeText)
 	sp = spec
-	sp.plaintext = rawContent(1, tp, []byte("Coffee?"), 0, nil, []byte("x"), -1, 0)
+	sp.plaintext = rawContent(1, tp, []byte("Coffee?"), 0, nil, []byte("x"))
 	sp.plaintext[len(sp.plaintext)-1] = 1
 	open(
 		"content_padding_nonzero", "The plaintext's padding is not all zero.",
@@ -1275,14 +1288,14 @@ func (g *gen) genEnvelope() envelopeFile {
 	)
 	sp = spec
 	sp.plaintext = rawContent(
-		1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"), -1, 0,
+		1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"),
 	)
 	open(
 		"content_type_html", "The plaintext has content type text/html.",
 		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
 	)
 	sp = spec
-	sp.plaintext = rawContent(1, tp, []byte("\x1b]0;pwned\x07"), 0, nil, []byte("x"), -1, 0)
+	sp.plaintext = rawContent(1, tp, []byte("\x1b]0;pwned\x07"), 0, nil, []byte("x"))
 	open(
 		"content_subject_escape", "The subject holds a terminal escape sequence.",
 		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
@@ -2000,7 +2013,8 @@ func (g *gen) genExport() exportFile {
 		onlyStep2(func(p *ExportPayload) { p.IdentitySecret[64] ^= 1 }),
 	)
 	outOfRange := func(at int) func(*ExportPayload) {
-		pub, sk := withField(g.dsa["salmon_identity"].SecretBytes(), at, 2*dsaEta+1)
+		secret := g.dsa["salmon_identity"].SecretBytes()
+		pub, sk := withFieldRederived(secret, at, 2*dsaEta+1)
 		k := &SigningKey{pub: pub}
 		k.priv.Unpack((*[DSASecretKeySize]byte)(sk))
 		return onlyStep2(func(p *ExportPayload) {
@@ -2187,7 +2201,9 @@ func (g *gen) genFingerprint() fingerprintFile {
 			"SHA-256(\"shyake/v1/fingerprint\" ‖ identity_key ‖ recovery_key), "+
 			"its display form, and the verification URI for address. display: "+
 			"the display form of a given fingerprint, computed by hand. "+
-			"verification_uri_invalid: a strict parser rejects the URI.",
+			"verification_uri_invalid: a strict parser rejects the URI, for reason. "+
+			"The address is the text between shyake: and the first ?fp=, and the "+
+			"hex is the rest.",
 		generated+" The display vectors are computed by hand.",
 	)}
 	for _, v := range []struct{ name, desc, id, rec, address string }{
@@ -2230,26 +2246,55 @@ func (g *gen) genFingerprint() fingerprintFile {
 		},
 	}
 	fp := f.Valid[0].Fingerprint
-	for _, v := range []struct{ name, desc, uri string }{
+	pre := "shyake:" + addrSalmon
+	const (
+		uriReason  = ReasonVerificationURI
+		addrReason = ReasonAddress
+		hexReason  = ReasonTextForm
+	)
+	https := "https:" + addrSalmon
+	for _, v := range []struct{ name, desc, uri, reason string }{
 		{
 			"uppercase_address", "The address is not canonical.",
-			"shyake:Salmon@eee.coffee?fp=" + fp,
+			"shyake:Salmon@eee.coffee?fp=" + fp, addrReason,
 		},
 		{
 			"uppercase_hex", "The fingerprint is in uppercase hex.",
-			"shyake:" + addrSalmon + "?fp=" + strings.ToUpper(fp),
+			pre + "?fp=" + strings.ToUpper(fp), hexReason,
 		},
-		{"short_fp", "63 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp[:63]},
-		{"long_fp", "66 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp + "00"},
-		{"no_fp", "No fp parameter.", "shyake:" + addrSalmon},
-		{"other_scheme", "The scheme is https.", "https:" + addrSalmon + "?fp=" + fp},
-		{"slashes", "shyake:// is not the form.", "shyake://" + addrSalmon + "?fp=" + fp},
+		{"short_fp", "63 hex digits.", pre + "?fp=" + fp[:63], hexReason},
+		{"long_fp", "66 hex digits.", pre + "?fp=" + fp + "00", hexReason},
+		{"no_fp", "No fp parameter.", pre, uriReason},
+		{"other_scheme", "The scheme is https.", https + "?fp=" + fp, uriReason},
 		{
-			"extra_parameter", "A second parameter after fp.",
-			"shyake:" + addrSalmon + "?fp=" + fp + "&x=1",
+			"uppercase_scheme", "The scheme is written Shyake: (§8.6: one form).",
+			"Shyake:" + addrSalmon + "?fp=" + fp, uriReason,
+		},
+		{
+			"slashes",
+			"shyake:// is not the form. The address is the text between shyake: " +
+				"and the first ?fp=, //salmon@eee.coffee.",
+			"shyake://" + addrSalmon + "?fp=" + fp, addrReason,
+		},
+		{
+			"extra_parameter",
+			"A second parameter after fp: the hex is followed by &x=1.",
+			pre + "?fp=" + fp + "&x=1", hexReason,
+		},
+		{
+			"question_in_address",
+			"A ? before ?fp=. The address is the text between shyake: and the " +
+				"first ?fp=, salmon@eee.coffee?x.",
+			pre + "?x?fp=" + fp, addrReason,
+		},
+		{
+			"fp_twice",
+			"?fp= twice. The address ends at the first ?fp=, and the hex is ?fp= and " +
+				"the fingerprint.",
+			pre + "?fp=?fp=" + fp, hexReason,
 		},
 	} {
-		f.URIInvalid = append(f.URIInvalid, uriInvalid{v.name, v.desc, v.uri})
+		f.URIInvalid = append(f.URIInvalid, uriInvalid{v.name, v.desc, v.uri, v.reason})
 	}
 	return f
 }
@@ -2608,7 +2653,8 @@ func (g *gen) genPow() powFile {
 			"check: whether nonce meets pow_bits for challenge. "+
 			"registration_challenge: the fingerprint followed by the canonical "+
 			"address in ASCII. nonce_text_valid and nonce_text_invalid: the "+
-			"base64url nonce must decode to exactly 16 bytes.",
+			"base64url nonce must decode to exactly 16 bytes: length when it "+
+			"decodes to another length, text_form when it is not base64url.",
 		generated+" Nonces were found by counting up from zero.",
 	)}
 	fp := FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery"))
@@ -2671,15 +2717,16 @@ func (g *gen) genPow() powFile {
 		mail, zero[:], h[:], LeadingZeroBits(h),
 	})
 	f.NonceValid = []powNonceText{
-		{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16)},
+		{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16), ""},
 	}
+	const ln, tf = ReasonLength, ReasonTextForm
 	f.NonceInvalid = []powNonceText{
-		{"bytes_15", "15 bytes.", "AAAAAAAAAAAAAAAAAAAA", nil},
-		{"bytes_17", "17 bytes.", "AAAAAAAAAAAAAAAAAAAAAAA", nil},
-		{"bytes_32", "32 bytes.", strings.Repeat("A", 43), nil},
-		{"empty", "No bytes.", "", nil},
-		{"padded", "Padding characters.", "AAAAAAAAAAAAAAAAAAAAAA==", nil},
-		{"std_alphabet", "The standard alphabet's +.", "+AAAAAAAAAAAAAAAAAAAAA", nil},
+		{"bytes_15", "15 bytes.", "AAAAAAAAAAAAAAAAAAAA", nil, ln},
+		{"bytes_17", "17 bytes.", "AAAAAAAAAAAAAAAAAAAAAAA", nil, ln},
+		{"bytes_32", "32 bytes.", strings.Repeat("A", 43), nil, ln},
+		{"empty", "No bytes.", "", nil, ln},
+		{"padded", "Padding characters.", "AAAAAAAAAAAAAAAAAAAAAA==", nil, tf},
+		{"std_alphabet", "The standard alphabet's +.", "+AAAAAAAAAAAAAAAAAAAAA", nil, tf},
 	}
 	return f
 }

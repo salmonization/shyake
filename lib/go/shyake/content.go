@@ -94,14 +94,13 @@ func ParseContent(b []byte) (*Content, error) {
 		return nil, malformed(ReasonContentType, "content_type")
 	}
 	r.fixed(c.MessageID[:], "message_id")
-	c.To = r.recipients("to", 0)
-	c.Cc = r.recipients("cc", len(c.To))
+	c.To, c.Cc = r.recipientLists()
 	if r.err == nil {
 		if reason := recipientsReason(c.To, c.Cc); reason != "" {
 			return nil, malformed(reason, "recipients")
 		}
 	}
-	subject := r.var16("subject")
+	subject := r.borrowVar16("subject")
 	if r.err == nil {
 		if reason := subjectReason(subject); reason != "" {
 			return nil, malformed(reason, "subject")
@@ -139,15 +138,19 @@ func ParseContent(b []byte) (*Content, error) {
 	return c, nil
 }
 
-// recipients reads a list of to or cc. before is the number of addresses
-// read already, and the two lists hold at most MaxRecipients together
-// (SPEC.md §6.6).
-func (r *reader) recipients(field string, before int) []Address {
+// SPEC.md §6.6.
+func (r *reader) recipientLists() (to, cc []Address) {
+	to = r.recipientList("to", MaxRecipients)
+	cc = r.recipientList("cc", MaxRecipients-len(to))
+	return to, cc
+}
+
+func (r *reader) recipientList(field string, room int) []Address {
 	n := r.u16(field)
 	if r.err != nil {
 		return nil
 	}
-	if before+int(n) > MaxRecipients {
+	if int(n) > room {
 		r.fail(ReasonListLength, field)
 		return nil
 	}
@@ -180,12 +183,9 @@ func recipientsReason(to, cc []Address) string {
 	return ""
 }
 
-// ReplyAll returns the to and cc of an answer to every recipient of c, which
-// sender sent and self received (SPEC.md §6.6): the sender and the addresses
-// of c.To in to, the addresses of c.Cc in cc, and self in neither. An address
-// that is already in the answer is not added again. The answer can name more
-// than MaxRecipients addresses: the user then chooses which to leave out, and
-// Content.Marshal refuses the answer until they do.
+// ReplyAll returns the to and cc of an answer to every recipient of c, which sender sent and
+// self received (SPEC.md §6.6). The answer can exceed MaxRecipients, and Content.Marshal
+// refuses it until the user leaves addresses out.
 func ReplyAll(c *Content, sender, self Address) (to, cc []Address) {
 	seen := map[Address]bool{self: true}
 	add := func(list []Address, a Address) []Address {

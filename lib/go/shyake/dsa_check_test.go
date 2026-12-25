@@ -8,7 +8,7 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-func withField(sk []byte, at int, v byte) (DSAPublicKey, []byte) {
+func withFieldRederived(sk []byte, at int, v byte) (DSAPublicKey, []byte) {
 	out := append([]byte(nil), sk...)
 	out[at] = out[at]&^7 | v
 	var priv mldsa87.PrivateKey
@@ -16,7 +16,7 @@ func withField(sk []byte, at int, v byte) (DSAPublicKey, []byte) {
 	var pub DSAPublicKey
 	priv.Public().(*mldsa87.PublicKey).Pack((*[DSAPublicKeySize]byte)(&pub))
 	sha3.ShakeSum256(out[64:128], pub[:])
-	copy(out[dsaT0At:], dsaT0(out))
+	dsaT0(out, (*[dsaK * dsaT0Bytes]byte)(out[dsaT0At:]))
 	return pub, out
 }
 
@@ -39,7 +39,7 @@ func TestParseSigningKeyRange(t *testing.T) {
 	sk := SigningKeyFromSeed([DSASeedSize]byte{2}).SecretBytes()
 	for _, at := range []int{dsaS1At, dsaS1At + 3*dsaEtaBytes, dsaS2At, dsaT0At - dsaEtaBytes} {
 		for v := byte(0); v < 8; v++ {
-			pub, k := withField(sk, at, v)
+			pub, k := withFieldRederived(sk, at, v)
 			_, err := ParseSigningKey(k, pub)
 			if v <= 2*dsaEta && err != nil {
 				t.Errorf("byte %d, field %d: %v", at, v, err)

@@ -50,7 +50,7 @@ func ParsePowNonce(s string) (PowNonce, error) {
 		return PowNonce{}, err
 	}
 	if len(b) != PowNonceSize {
-		return PowNonce{}, malformed(ReasonNonceLength, "nonce")
+		return PowNonce{}, malformed(ReasonLength, "nonce")
 	}
 	return PowNonce(b), nil
 }

@@ -11,8 +11,10 @@ import (
 	"time"
 )
 
+// bitcoin/bips, bip-0039/english.txt.
+const bip39EnglishSHA256 = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
+
 func TestWordList(t *testing.T) {
-	const want = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 	sum := sha256.Sum256([]byte(wordListText))
 	short := 0
 	for _, w := range wordList {
@@ -20,7 +22,7 @@ func TestWordList(t *testing.T) {
 			short++
 		}
 	}
-	if hex.EncodeToString(sum[:]) != want ||
+	if hex.EncodeToString(sum[:]) != bip39EnglishSHA256 ||
 		len(wordList) != 2048 || len(abbrIndex) != 2048-short {
 		t.Fatal("word list is not the BIP-39 English list")
 	}
@@ -109,9 +111,11 @@ func TestMailRoundTrip(t *testing.T) {
 		t.Fatalf("verified envelope changed with a copy: %v", err)
 	}
 
-	again := must(must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c)).Marshal())
-	if bytes.Equal(again, b) {
-		t.Fatal("two envelopes are equal")
+	again := must(SealEnvelope(salmon.id, h, flat.endorse, salmon.endorse, c))
+	if again.RecipientSlot.Ciphertext == e.RecipientSlot.Ciphertext ||
+		again.SenderSlot.Ciphertext == e.SenderSlot.Ciphertext ||
+		bytes.Equal(again.SealedContent, e.SealedContent) {
+		t.Fatal("two envelopes share an encapsulation or a content key")
 	}
 
 	burn := must(SignBurn(flat.id, MailIDOf(b), addr(addrFlat), now))

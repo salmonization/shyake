@@ -40,10 +40,9 @@ var dsaZetas = func() (z [dsaN]uint64) {
 	return z
 }()
 
-// dsaSecretInRange reports whether every coefficient of s1 and s2 in the
-// encoded secret key sk is in [−η, η]: each 3-bit field is at most 2η
-// (FIPS 204, Algorithm 17, BitPack(s, η, η)). It runs in constant time.
-func dsaSecretInRange(sk []byte) bool {
+// FIPS 204, Algorithm 17: BitPack(s, η, η) stores η − s, so s is in [−η, η]
+// when each 3-bit field is at most 2η.
+func constantTimeSecretInRange(sk []byte) bool {
 	var bad uint64
 	for i := range (dsaL + dsaK) * dsaN {
 		v := dsaField(sk[dsaS1At:], i, 3)
@@ -52,10 +51,8 @@ func dsaSecretInRange(sk []byte) bool {
 	return bad == 0
 }
 
-// dsaT0 computes t0 from rho, s1, and s2 of the encoded secret key sk and
-// returns its encoding (FIPS 204, Algorithms 6, 24, and 35). The caller
-// should wipe it.
-func dsaT0(sk []byte) []byte {
+// FIPS 204, Algorithms 6, 24, and 35.
+func dsaT0(sk []byte, out *[dsaK * dsaT0Bytes]byte) {
 	var s1 [dsaL]dsaPoly
 	var t dsaPoly
 	defer func() {
@@ -66,7 +63,7 @@ func dsaT0(sk []byte) []byte {
 		dsaUnpackEta(&s1[j], sk[dsaS1At+j*dsaEtaBytes:])
 		dsaNTT(&s1[j])
 	}
-	out := make([]byte, dsaK*dsaT0Bytes)
+	clear(out[:])
 	var a dsaPoly
 	for i := range byte(dsaK) {
 		clear(t[:])
@@ -86,7 +83,6 @@ func dsaT0(sk []byte) []byte {
 		}
 		clear(s2[:])
 	}
-	return out
 }
 
 func dsaField(b []byte, i, w int) uint64 {
@@ -164,7 +160,8 @@ func dsaInvNTT(w *dsaPoly) {
 }
 
 func dsaT0Matches(sk []byte) bool {
-	t0 := dsaT0(sk)
-	defer wipe(t0)
-	return subtle.ConstantTimeCompare(t0, sk[dsaT0At:]) == 1
+	var t0 [dsaK * dsaT0Bytes]byte
+	defer wipe(t0[:])
+	dsaT0(sk, &t0)
+	return subtle.ConstantTimeCompare(t0[:], sk[dsaT0At:]) == 1
 }

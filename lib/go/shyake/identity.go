@@ -126,11 +126,8 @@ func instanceDescriptor(v jsonValue) (*InstanceDescriptor, error) {
 	return d, nil
 }
 
-// ParseIdentity parses the body of GET accounts/<address> by the JSON rules
-// of SPEC.md §9.1. The endorsement and the statements decode strictly
-// (SPEC.md §6.4, §6.8). The answer must be for the address asked for, and
-// its instance for the host of that address. Links are parsed by the JSON
-// rules only: CheckLink checks each one.
+// ParseIdentity parses the body of GET accounts/<address> for the address asked for (SPEC.md
+// §9.1, §9.5.2). Links are parsed by the JSON rules only, and CheckLink checks each one.
 func ParseIdentity(body []byte, asked Address) (*Identity, error) {
 	v, err := parseJSONObject(body)
 	if err != nil {
