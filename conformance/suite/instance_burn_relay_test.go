@@ -17,19 +17,19 @@ import (
 func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 	c := env.openClient
 
-	// SPEC.md §11.1 steps 1–7, §9.4: local burn by sender and recipient,
-	// idempotency, malformed/wrong-actor/wrong-sig, not_a_party, mail_not_found.
+	// SPEC.md §11.1 steps 1-7, §9.4.
 	t.Run("LocalBurnAndChecks", func(t *testing.T) {
-		sender := mustNewAccount(t, env.open.Host, "")
-		recip := mustNewAccount(t, env.open.Host, "")
-		third := mustNewAccount(t, env.open.Host, "")
+		sender := mustNewAccount(t, env.open.Host)
+		recip := mustNewAccount(t, env.open.Host)
+		third := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, sender, "")
 		c.MustRegister(t, recip, "")
 		c.MustRegister(t, third, "")
 
 		_, mailID := c.MustSubmitMail(t, sender, recip, "burn me", "soon")
 
-		postBurn := func(acct *Account, stmtRaw []byte) *Resp {
+		postBurn := func(t *testing.T, acct *Account, stmtRaw []byte) *Resp {
+			t.Helper()
 			body, _ := json.Marshal(map[string]string{
 				"statement": shyake.EncodeBase64(stmtRaw),
 			})
@@ -43,47 +43,55 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 			return resp
 		}
 
-		// Step 3: malformed bytes -> 400 malformed_object.
-		postBurn(sender, []byte("not-a-burn")).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step3_MalformedStatement", func(t *testing.T) {
+			postBurn(t, sender, []byte("not-a-burn")).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 3: actor != authenticated account -> 400 malformed_object.
-		wrongActor, err := CraftBurnStatement(
-			sender.Identity, mailID, recip.Address, NowUnix(),
-		)
-		if err != nil {
-			t.Fatalf("CraftBurnStatement wrong actor: %v", err)
-		}
-		postBurn(sender, wrongActor).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step3_ActorMismatch", func(t *testing.T) {
+			wrongActor, err := CraftBurnStatement(
+				sender.Identity, mailID, recip.Address, NowUnix(),
+			)
+			if err != nil {
+				t.Fatalf("CraftBurnStatement wrong actor: %v", err)
+			}
+			postBurn(t, sender, wrongActor).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 3: invalid signature -> 400 malformed_object.
-		wrongSig, err := CraftBurnStatement(
-			third.Identity, mailID, sender.Address, NowUnix(),
-		)
-		if err != nil {
-			t.Fatalf("CraftBurnStatement wrong sig: %v", err)
-		}
-		postBurn(sender, wrongSig).AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step3_InvalidSignature", func(t *testing.T) {
+			wrongSig, err := CraftBurnStatement(
+				third.Identity, mailID, sender.Address, NowUnix(),
+			)
+			if err != nil {
+				t.Fatalf("CraftBurnStatement wrong sig: %v", err)
+			}
+			postBurn(t, sender, wrongSig).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 4: third party is neither sender nor recipient -> 403 not_a_party.
 		thirdStmt, err := shyake.SignBurn(third.Identity, mailID, third.Address, NowUnix())
 		if err != nil {
 			t.Fatalf("SignBurn third: %v", err)
 		}
 		thirdRaw, _ := thirdStmt.Marshal()
-		postBurn(third, thirdRaw).AssertError(t, http.StatusForbidden, "not_a_party")
 
-		// Step 5: unknown mail -> 404 mail_not_found.
-		var unknownID shyake.MailID
-		unknownID[0] = 0xab
-		unknownStmt, _ := shyake.SignBurn(
-			sender.Identity, unknownID, sender.Address, NowUnix(),
-		)
-		unknownRaw, _ := unknownStmt.Marshal()
-		postBurn(sender, unknownRaw).AssertError(t, http.StatusNotFound, "mail_not_found")
+		t.Run("Step4_ThirdPartyNotAParty", func(t *testing.T) {
+			postBurn(t, third, thirdRaw).
+				AssertError(t, http.StatusForbidden, "not_a_party")
+		})
 
-		// Step 4 & 7: valid burn by sender -> 200 {"relay": "none"}.
+		t.Run("Step5_UnknownMail", func(t *testing.T) {
+			var unknownID shyake.MailID
+			unknownID[0] = 0xab
+			unknownStmt, _ := shyake.SignBurn(
+				sender.Identity, unknownID, sender.Address, NowUnix(),
+			)
+			unknownRaw, _ := unknownStmt.Marshal()
+			postBurn(t, sender, unknownRaw).
+				AssertError(t, http.StatusNotFound, "mail_not_found")
+		})
+
 		senderStmt, err := shyake.SignBurn(
 			sender.Identity, mailID, sender.Address, NowUnix(),
 		)
@@ -91,66 +99,73 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 			t.Fatalf("SignBurn sender: %v", err)
 		}
 		senderRaw, _ := senderStmt.Marshal()
-		respOK := postBurn(sender, senderRaw)
-		respOK.AssertStatus(t, http.StatusOK)
-		var bResp BurnResponse
-		respOK.DecodeJSON(t, &bResp)
-		if bResp.Relay != "none" {
-			t.Fatalf("local burn relay = %q, want none", bResp.Relay)
-		}
 
-		// Both sender's sent and recipient's inbox no longer hold the mail.
-		for _, who := range []*Account{sender, recip} {
-			respGet, err := c.DoSigned(
+		t.Run("Step4And7_SenderBurns", func(t *testing.T) {
+			respOK := postBurn(t, sender, senderRaw)
+			respOK.AssertStatus(t, http.StatusOK)
+			var bResp BurnResponse
+			respOK.DecodeJSON(t, &bResp)
+			if bResp.Relay != "none" {
+				t.Fatalf("local burn relay = %q, want none", bResp.Relay)
+			}
+
+			for _, who := range []*Account{sender, recip} {
+				target := "mail/" + mailID.String()
+				respGet, err := c.DoSigned(
+					context.Background(), http.MethodGet,
+					target, who, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("GET burned mail: %v", err)
+				}
+				respGet.AssertError(t, http.StatusNotFound, "mail_not_found")
+			}
+		})
+
+		// SPEC.md §9.4, §11.1 step 5.
+		t.Run("Step5_IdempotentRepeatBurn", func(t *testing.T) {
+			respAgain := postBurn(t, sender, senderRaw)
+			respAgain.AssertStatus(t, http.StatusOK)
+			var bResp2 BurnResponse
+			respAgain.DecodeJSON(t, &bResp2)
+			if bResp2.Relay != "none" {
+				t.Fatalf("repeat local burn relay = %q, want none", bResp2.Relay)
+			}
+		})
+
+		// SPEC.md §11.1 step 5.
+		t.Run("Step5_ThirdPartyAgainstBurnRecord", func(t *testing.T) {
+			postBurn(t, third, thirdRaw).
+				AssertError(t, http.StatusForbidden, "not_a_party")
+		})
+
+		t.Run("recipient_burns", func(t *testing.T) {
+			_, mailID2 := c.MustSubmitMail(t, sender, recip, "burn by recip", "bye")
+			recipStmt, _ := shyake.SignBurn(
+				recip.Identity, mailID2, recip.Address, NowUnix(),
+			)
+			recipRaw, _ := recipStmt.Marshal()
+			respRecip := postBurn(t, recip, recipRaw)
+			respRecip.AssertStatus(t, http.StatusOK)
+			respCheckSender, err := c.DoSigned(
 				context.Background(), http.MethodGet,
-				"mail/"+mailID.String(), who, shyake.KeyIdentity, 0, "", nil,
+				"mail/"+mailID2.String(), sender, shyake.KeyIdentity, 0, "", nil,
 			)
 			if err != nil {
-				t.Fatalf("GET burned mail: %v", err)
+				t.Fatalf("GET sender copy after recip burn: %v", err)
 			}
-			respGet.AssertError(t, http.StatusNotFound, "mail_not_found")
-		}
-
-		// SPEC.md §9.4, §11.1 step 5: idempotent repeat burn by sender ->
-		// 200 {"relay": "none"}.
-		respAgain := postBurn(sender, senderRaw)
-		respAgain.AssertStatus(t, http.StatusOK)
-		var bResp2 BurnResponse
-		respAgain.DecodeJSON(t, &bResp2)
-		if bResp2.Relay != "none" {
-			t.Fatalf("repeat local burn relay = %q, want none", bResp2.Relay)
-		}
-
-		// SPEC.md §11.1 step 5: third party against existing burn record ->
-		// 403 not_a_party.
-		postBurn(third, thirdRaw).AssertError(t, http.StatusForbidden, "not_a_party")
-
-		// Burn by recipient also deletes both copies.
-		_, mailID2 := c.MustSubmitMail(t, sender, recip, "burn by recip", "bye")
-		recipStmt, _ := shyake.SignBurn(recip.Identity, mailID2, recip.Address, NowUnix())
-		recipRaw, _ := recipStmt.Marshal()
-		respRecip := postBurn(recip, recipRaw)
-		respRecip.AssertStatus(t, http.StatusOK)
-		respCheckSender, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"mail/"+mailID2.String(), sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET sender copy after recip burn: %v", err)
-		}
-		respCheckSender.AssertError(t, http.StatusNotFound, "mail_not_found")
+			respCheckSender.AssertError(t, http.StatusNotFound, "mail_not_found")
+		})
 	})
 
-	// SPEC.md §11.3, §19.3: envelopes are refused while the burn record is kept
-	// (410 burned), and refused by the time check once created_at is out of the
-	// 300-second window (401 time_out_of_window).
+	// SPEC.md §11.3, §19.3.
 	t.Run("BurnRecordWindowExpiry", func(t *testing.T) {
-		sender := mustNewAccount(t, env.open.Host, "")
-		recip := mustNewAccount(t, env.open.Host, "")
+		sender := mustNewAccount(t, env.open.Host)
+		recip := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, sender, "")
 		c.MustRegister(t, recip, "")
 
-		createdAt := NowUnix() - 290
+		createdAt := NowUnix() - (shyake.ClockSkew - 10)
 		rawEnv, mailID := SealMail(t, sender, recip, createdAt, "edge burn", "body")
 		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).AssertStatus(t, http.StatusCreated)
 
@@ -168,12 +183,10 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 		}
 		respBurn.AssertStatus(t, http.StatusOK)
 
-		// Still inside window: resubmitting the envelope returns 410 burned.
 		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
 			AssertError(t, http.StatusGone, "burned")
 
-		// Wait until created_at is more than 300s in the past.
-		deadline := time.Unix(int64(createdAt+303), 0)
+		deadline := time.Unix(int64(createdAt+shyake.ClockSkew+3), 0)
 		if d := time.Until(deadline); d > 0 {
 			time.Sleep(d)
 		}
@@ -181,17 +194,16 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 			AssertError(t, http.StatusUnauthorized, "time_out_of_window")
 	})
 
-	// SPEC.md §11.1 step 6–7, §19.3: failed burn relay answers {"relay":"failed"}
-	// and retrying the same statement later relays it and answers {"relay":"done"}.
+	// SPEC.md §11.1 steps 6-7, §19.3.
 	t.Run("FailedBurnRelayRetried", func(t *testing.T) {
 		env.mockPeer.ResetRecords()
 		env.mockPeer.SetRelayHandler(nil)
 		env.mockPeer.SetRelayBurnHandler(nil)
 		defer env.mockPeer.SetRelayBurnHandler(nil)
 
-		sender := mustNewAccount(t, env.open.Host, "")
+		sender := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, sender, "")
-		remoteRecip := mustNewAccount(t, env.mockPeer.Host, "")
+		remoteRecip := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remoteRecip)
 
 		_, mailID := c.MustSubmitMail(t, sender, remoteRecip, "remote burn", "retry")
@@ -222,7 +234,6 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 			t.Fatalf("first burn relay = %q, want failed", out1.Relay)
 		}
 
-		// Local copy must already be deleted.
 		respGet, err := c.DoSigned(
 			context.Background(), http.MethodGet,
 			"mail/"+mailID.String(), sender, shyake.KeyIdentity, 0, "", nil,
@@ -232,7 +243,6 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 		}
 		respGet.AssertError(t, http.StatusNotFound, "mail_not_found")
 
-		// Peer recovers; retry with the exact same Burn Statement.
 		env.mockPeer.SetRelayBurnHandler(nil)
 		resp2, err := c.DoSigned(
 			context.Background(), http.MethodPost, "burn",
@@ -252,17 +262,16 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 		}
 	})
 
-	// SPEC.md §11.1: every POST burn sends POST relay/burn again, even after
-	// an earlier burn already succeeded.
+	// SPEC.md §11.1.
 	t.Run("RepeatBurnAlwaysRelays", func(t *testing.T) {
 		env.mockPeer.ResetRecords()
 		env.mockPeer.SetRelayHandler(nil)
 		env.mockPeer.SetRelayBurnHandler(nil)
 		defer env.mockPeer.SetRelayBurnHandler(nil)
 
-		sender := mustNewAccount(t, env.open.Host, "")
+		sender := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, sender, "")
-		remoteRecip := mustNewAccount(t, env.mockPeer.Host, "")
+		remoteRecip := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remoteRecip)
 
 		_, mailID := c.MustSubmitMail(t, sender, remoteRecip, "repeat burn", "body")
@@ -321,7 +330,8 @@ func testInstanceBurnAndRecords(t *testing.T, env *instanceEnv) {
 func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 	c := env.openClient
 
-	postRelay := func(cl *Client, rawEnv []byte, pow string) *Resp {
+	postRelay := func(t *testing.T, cl *Client, rawEnv []byte, pow string) *Resp {
+		t.Helper()
 		body, _ := json.Marshal(map[string]string{
 			"envelope": shyake.EncodeBase64(rawEnv),
 			"pow":      pow,
@@ -335,7 +345,8 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		return resp
 	}
 
-	postRelayBurn := func(cl *Client, stmtRaw []byte) *Resp {
+	postRelayBurn := func(t *testing.T, cl *Client, stmtRaw []byte) *Resp {
+		t.Helper()
 		body, _ := json.Marshal(map[string]string{
 			"statement": shyake.EncodeBase64(stmtRaw),
 		})
@@ -348,13 +359,11 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		return resp
 	}
 
-	// SPEC.md §9.1, §9.5.11, §10.4: missing or undecodable pow on POST relay
-	// is 400 bad_request (before max_envelope_size); a 15-byte decoded pow
-	// fails step 2 with 403 pow_invalid.
+	// SPEC.md §9.1, §9.5.11, §10.4.
 	t.Run("PostRelayBodyAndPow", func(t *testing.T) {
-		recip := mustNewAccount(t, env.open.Host, "")
+		recip := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, recip, "")
-		remoteSender := mustNewAccount(t, env.mockPeer.Host, "")
+		remoteSender := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remoteSender)
 		rawValid, _ := SealMail(t, remoteSender, recip, 0, "relay pow", "body")
 		validB64 := shyake.EncodeBase64(rawValid)
@@ -403,142 +412,164 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 		}
 	})
 
-	// SPEC.md §10.4 steps 1–8 in order, plus happy path, idempotency, and quota.
+	// SPEC.md §10.4 steps 1-8, §10.5.
 	t.Run("PostRelayStepsInOrder", func(t *testing.T) {
-		recip := mustNewAccount(t, env.open.Host, "")
+		recip := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, recip, "")
-
-		// Step 1: oversized envelope -> 413 envelope_too_large (before PoW).
-		bigEnv := make([]byte, defaultMaxEnvelopeSize+1)
-		postRelay(c, bigEnv, zeroPow).
-			AssertError(t, http.StatusRequestEntityTooLarge, "envelope_too_large")
-
-		// Step 2: invalid PoW -> 403 pow_invalid (before decode).
-		garbage := []byte("NOT_AN_ENVELOPE")
-		var badNonce shyake.PowNonce
-		for shyake.PowValid(
-			shyake.MailChallenge(shyake.MailIDOf(garbage)), badNonce, c.PowBits,
-		) {
-			badNonce[0]++
-		}
-		postRelay(c, garbage, shyake.EncodeBase64(badNonce[:])).
-			AssertError(t, http.StatusForbidden, "pow_invalid")
-
-		// Step 3: malformed envelope -> 400 malformed_object.
-		powGarbage := MintPowB64(
-			t, shyake.MailChallenge(shyake.MailIDOf(garbage)), c.PowBits,
-		)
-		postRelay(c, garbage, powGarbage).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
-
-		// Step 4: non-existent recipient -> 404 account_not_found.
-		remoteSender := mustNewAccount(t, env.mockPeer.Host, "")
+		remoteSender := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remoteSender)
-		ghostRecip := mustNewAccount(t, env.open.Host, "")
-		rawGhost, ghostID := SealMail(t, remoteSender, ghostRecip, 0, "ghost", "body")
-		postRelay(c, rawGhost, MintPowB64(t, shyake.MailChallenge(ghostID), c.PowBits)).
-			AssertError(t, http.StatusNotFound, "account_not_found")
 
-		// Step 4: recipient host != instance host -> 404 account_not_found.
-		otherHostRecip := mustNewAccount(t, env.mockPeer.Host, "")
-		rawWrongHost, wrongHostID := SealMail(
-			t, remoteSender, otherHostRecip, 0, "wrong host", "body",
-		)
-		postRelay(
-			c, rawWrongHost,
-			MintPowB64(t, shyake.MailChallenge(wrongHostID), c.PowBits),
-		).
-			AssertError(t, http.StatusNotFound, "account_not_found")
+		t.Run("Step1_EnvelopeTooLarge", func(t *testing.T) {
+			bigEnv := make([]byte, defaultMaxEnvelopeSize+1)
+			r := postRelay(t, c, bigEnv, zeroPow)
+			r.AssertError(t, http.StatusRequestEntityTooLarge, "envelope_too_large")
+		})
 
-		// Step 4: destroyed recipient -> 410 account_destroyed.
-		doomed := mustNewAccount(t, env.open.Host, "")
-		c.MustRegister(t, doomed, "")
-		respDel, err := c.DoSigned(
-			context.Background(), http.MethodDelete,
-			"accounts/"+doomed.Address.String(), doomed, shyake.KeyRecovery, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("DELETE doomed: %v", err)
-		}
-		respDel.AssertStatus(t, http.StatusOK)
-		rawDoomed, doomedID := SealMail(t, remoteSender, doomed, 0, "gone", "body")
-		postRelay(c, rawDoomed, MintPowB64(t, shyake.MailChallenge(doomedID), c.PowBits)).
-			AssertError(t, http.StatusGone, "account_destroyed")
+		garbage := []byte("NOT_AN_ENVELOPE")
 
-		// Step 5: sender host is instance's own host -> 403 federation_refused.
-		localSender := mustNewAccount(t, env.open.Host, "")
-		c.MustRegister(t, localSender, "")
-		rawLocal, localID := SealMail(t, localSender, recip, 0, "local via relay", "no")
-		postRelay(c, rawLocal, MintPowB64(t, shyake.MailChallenge(localID), c.PowBits)).
-			AssertError(t, http.StatusForbidden, "federation_refused")
+		t.Run("Step2_PowInvalid", func(t *testing.T) {
+			var badNonce shyake.PowNonce
+			for shyake.PowValid(
+				shyake.MailChallenge(shyake.MailIDOf(garbage)), badNonce, c.PowBits,
+			) {
+				badNonce[0]++
+			}
+			postRelay(t, c, garbage, shyake.EncodeBase64(badNonce[:])).
+				AssertError(t, http.StatusForbidden, "pow_invalid")
+		})
 
-		// Step 6: created_at out of window -> 401 time_out_of_window.
-		rawOld, err := CraftEnvelope(
-			remoteSender.Identity, remoteSender.Address, recip.Address, NowUnix()-305,
-			DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
-		)
-		if err != nil {
-			t.Fatalf("CraftEnvelope old: %v", err)
-		}
-		postRelay(
-			c, rawOld,
-			MintPowB64(t, shyake.MailChallenge(shyake.MailIDOf(rawOld)), c.PowBits),
-		).
-			AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		t.Run("Step3_MalformedEnvelope", func(t *testing.T) {
+			powGarbage := MintPowB64(
+				t, shyake.MailChallenge(shyake.MailIDOf(garbage)), c.PowBits,
+			)
+			postRelay(t, c, garbage, powGarbage).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 7: recipient blocked sender address -> 403 blocked.
-		blockedSender := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.AddAccount(blockedSender)
-		respBlk, err := c.DoSigned(
-			context.Background(), http.MethodPut,
-			"blocks/"+blockedSender.Address.String(),
-			recip, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("PUT block remote sender: %v", err)
-		}
-		respBlk.AssertStatus(t, http.StatusOK)
-		rawBlk, blkID := SealMail(t, blockedSender, recip, 0, "blocked", "body")
-		postRelay(c, rawBlk, MintPowB64(t, shyake.MailChallenge(blkID), c.PowBits)).
-			AssertError(t, http.StatusForbidden, "blocked")
+		t.Run("Step4_UnknownRecipient", func(t *testing.T) {
+			ghostRecip := mustNewAccount(t, env.open.Host)
+			rawGhost, ghostID := SealMail(
+				t, remoteSender, ghostRecip, 0, "ghost", "body",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(ghostID), c.PowBits)
+			postRelay(t, c, rawGhost, pow).
+				AssertError(t, http.StatusNotFound, "account_not_found")
+		})
 
-		// Step 8: sender host refused by §10.5 (loopback not in dev_allow_hosts)
-		// -> 403 federation_refused without connecting.
-		env.unlistedPeer.ResetRecords()
-		unlistedSender := mustNewAccount(t, env.unlistedPeer.Host, "")
-		rawUnlisted, unlistedID := SealMail(
-			t, unlistedSender, recip, 0, "unlisted sender", "no",
-		)
-		postRelay(
-			c, rawUnlisted, MintPowB64(t, shyake.MailChallenge(unlistedID), c.PowBits),
-		).
-			AssertError(t, http.StatusForbidden, "federation_refused")
-		if got := env.unlistedPeer.TotalRequests(); got != 0 {
-			t.Fatalf("unlisted loopback peer received %d requests on inbound relay, "+
-				"want 0", got)
-		}
+		t.Run("Step4_RecipientWrongHost", func(t *testing.T) {
+			otherHostRecip := mustNewAccount(t, env.mockPeer.Host)
+			rawWrongHost, wrongHostID := SealMail(
+				t, remoteSender, otherHostRecip, 0, "wrong host", "body",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(wrongHostID), c.PowBits)
+			postRelay(t, c, rawWrongHost, pow).
+				AssertError(t, http.StatusNotFound, "account_not_found")
+		})
 
-		// Step 8: sender identity lookup fails (500) -> 502 identity_unavailable.
-		unavailSender := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.SetAccountHandler(
-			unavailSender.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				writeError(
-					w, http.StatusInternalServerError,
-					"identity_unavailable", "boom",
+		t.Run("Step4_DestroyedRecipient", func(t *testing.T) {
+			doomed := mustNewAccount(t, env.open.Host)
+			c.MustRegister(t, doomed, "")
+			respDel, err := c.DoSigned(
+				context.Background(), http.MethodDelete,
+				"accounts/"+doomed.Address.String(),
+				doomed, shyake.KeyRecovery, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("DELETE doomed: %v", err)
+			}
+			respDel.AssertStatus(t, http.StatusOK)
+			rawDoomed, doomedID := SealMail(t, remoteSender, doomed, 0, "gone", "body")
+			pow := MintPowB64(t, shyake.MailChallenge(doomedID), c.PowBits)
+			postRelay(t, c, rawDoomed, pow).
+				AssertError(t, http.StatusGone, "account_destroyed")
+		})
+
+		t.Run("Step5_SenderOwnHost", func(t *testing.T) {
+			localSender := mustNewAccount(t, env.open.Host)
+			c.MustRegister(t, localSender, "")
+			rawLocal, localID := SealMail(
+				t, localSender, recip, 0, "local via relay", "no",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(localID), c.PowBits)
+			postRelay(t, c, rawLocal, pow).
+				AssertError(t, http.StatusForbidden, "federation_refused")
+		})
+
+		t.Run("Step6_CreatedAtOutOfWindow", func(t *testing.T) {
+			rawOld, err := CraftEnvelope(
+				remoteSender.Identity, remoteSender.Address, recip.Address,
+				NowUnix()-(shyake.ClockSkew+5),
+				DummyKeySlot(), DummyKeySlot(), CraftValidPaddedSealedContent(1024),
+			)
+			if err != nil {
+				t.Fatalf("CraftEnvelope old: %v", err)
+			}
+			pow := MintPowB64(
+				t, shyake.MailChallenge(shyake.MailIDOf(rawOld)), c.PowBits,
+			)
+			postRelay(t, c, rawOld, pow).
+				AssertError(t, http.StatusUnauthorized, "time_out_of_window")
+		})
+
+		t.Run("Step7_BlockedSender", func(t *testing.T) {
+			blockedSender := mustNewAccount(t, env.mockPeer.Host)
+			env.mockPeer.AddAccount(blockedSender)
+			respBlk, err := c.DoSigned(
+				context.Background(), http.MethodPut,
+				"blocks/"+blockedSender.Address.String(),
+				recip, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("PUT block remote sender: %v", err)
+			}
+			respBlk.AssertStatus(t, http.StatusOK)
+			rawBlk, blkID := SealMail(t, blockedSender, recip, 0, "blocked", "body")
+			pow := MintPowB64(t, shyake.MailChallenge(blkID), c.PowBits)
+			postRelay(t, c, rawBlk, pow).AssertError(t, http.StatusForbidden, "blocked")
+		})
+
+		// SPEC.md §10.4 step 8, §10.5.
+		t.Run("Step8_SenderHostRefusedBySection10_5", func(t *testing.T) {
+			env.unlistedPeer.ResetRecords()
+			unlistedSender := mustNewAccount(t, env.unlistedPeer.Host)
+			rawUnlisted, unlistedID := SealMail(
+				t, unlistedSender, recip, 0, "unlisted sender", "no",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(unlistedID), c.PowBits)
+			postRelay(t, c, rawUnlisted, pow).
+				AssertError(t, http.StatusForbidden, "federation_refused")
+			if got := env.unlistedPeer.TotalRequests(); got != 0 {
+				t.Fatalf(
+					"unlisted loopback peer received %d requests on inbound "+
+						"relay, want 0",
+					got,
 				)
-			},
-		)
-		rawUnavail, unavailID := SealMail(t, unavailSender, recip, 0, "unavail", "body")
-		postRelay(c, rawUnavail, MintPowB64(t, shyake.MailChallenge(unavailID), c.PowBits)).
-			AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			}
+		})
 
-		// SPEC.md §10.4 step 8, §9.5.2: a 2xx identity answer that a client
-		// would reject (wrong address or missing required members) answers
-		// 502 identity_unavailable.
+		t.Run("Step8_SenderIdentityUnavailable", func(t *testing.T) {
+			unavailSender := mustNewAccount(t, env.mockPeer.Host)
+			env.mockPeer.SetAccountHandler(
+				unavailSender.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					writeError(
+						w, http.StatusInternalServerError,
+						"identity_unavailable", "boom",
+					)
+				},
+			)
+			rawUnavail, unavailID := SealMail(
+				t, unavailSender, recip, 0, "unavail", "body",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(unavailID), c.PowBits)
+			postRelay(t, c, rawUnavail, pow).
+				AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		// SPEC.md §10.4 step 8, §9.5.2.
 		t.Run("Step8_BadIdentityAnswer", func(t *testing.T) {
 			t.Run("wrong_address", func(t *testing.T) {
-				badSender := mustNewAccount(t, env.mockPeer.Host, "")
+				badSender := mustNewAccount(t, env.mockPeer.Host)
 				wrongResp := makeIdentityResp(
 					env.mockPeer, badSender, "wrong_user@"+env.mockPeer.Host,
 				)
@@ -550,12 +581,12 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 				)
 				raw, id := SealMail(t, badSender, recip, 0, "wrong addr", "body")
 				pow := MintPowB64(t, shyake.MailChallenge(id), c.PowBits)
-				r := postRelay(c, raw, pow)
+				r := postRelay(t, c, raw, pow)
 				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 			})
 
 			t.Run("missing_member", func(t *testing.T) {
-				badSender := mustNewAccount(t, env.mockPeer.Host, "")
+				badSender := mustNewAccount(t, env.mockPeer.Host)
 				idPub := badSender.Identity.PublicKey()
 				idB64 := shyake.EncodeBase64(idPub[:])
 				env.mockPeer.SetAccountHandler(
@@ -569,15 +600,14 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 				)
 				raw, id := SealMail(t, badSender, recip, 0, "missing", "body")
 				pow := MintPowB64(t, shyake.MailChallenge(id), c.PowBits)
-				r := postRelay(c, raw, pow)
+				r := postRelay(t, c, raw, pow)
 				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 			})
 		})
 
-		// SPEC.md §10.4 step 8, §10.5: outbound GET accounts waits at most 15s
-		// and treats a later answer as none (502 identity_unavailable).
+		// SPEC.md §10.4 step 8, §10.5.
 		t.Run("Step8_IdentityLookupTimeout", func(t *testing.T) {
-			slowSender := mustNewAccount(t, env.mockPeer.Host, "")
+			slowSender := mustNewAccount(t, env.mockPeer.Host)
 			lateResp := makeIdentityResp(
 				env.mockPeer, slowSender, slowSender.Address.String(),
 			)
@@ -597,88 +627,97 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			powSlow := MintPowB64(t, shyake.MailChallenge(slowID), c.PowBits)
 
 			start := time.Now()
-			postRelay(c, rawSlow, powSlow).
+			postRelay(t, c, rawSlow, powSlow).
 				AssertError(t, http.StatusBadGateway, "identity_unavailable")
 			if elapsed := time.Since(start); elapsed > 25*time.Second {
 				t.Fatalf("identity timeout took %v, expected <= 25s", elapsed)
 			}
 		})
 
-		// Step 8: envelope signature does not match fetched identity key ->
-		// 400 malformed_object.
-		mismatchSender := mustNewAccount(t, env.mockPeer.Host, "")
-		wrongPubOwner := mustNewAccount(
-			t, env.mockPeer.Host, mismatchSender.Address.Local(),
-		)
-		env.mockPeer.AddAccount(wrongPubOwner)
-		rawBadSig, badSigID := SealMail(t, mismatchSender, recip, 0, "forged", "body")
-		postRelay(c, rawBadSig, MintPowB64(t, shyake.MailChallenge(badSigID), c.PowBits)).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step8_BadEnvelopeSignature", func(t *testing.T) {
+			mismatchSender := mustNewAccount(t, env.mockPeer.Host)
+			wrongPubOwner := mustNewNamedAccount(
+				t, env.mockPeer.Host, mismatchSender.Address.Local(),
+			)
+			env.mockPeer.AddAccount(wrongPubOwner)
+			rawBadSig, badSigID := SealMail(
+				t, mismatchSender, recip, 0, "forged", "body",
+			)
+			pow := MintPowB64(t, shyake.MailChallenge(badSigID), c.PowBits)
+			postRelay(t, c, rawBadSig, pow).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Happy path + idempotency (§10.4): first and second POST relay both answer 201.
-		rawOK, okID := SealMail(t, remoteSender, recip, 0, "valid relay", "hello")
-		powOK := MintPowB64(t, shyake.MailChallenge(okID), c.PowBits)
-		postRelay(c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
-		postRelay(c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
+		// SPEC.md §10.4, §9.4.
+		t.Run("valid_relay_and_idempotency", func(t *testing.T) {
+			rawOK, okID := SealMail(t, remoteSender, recip, 0, "valid relay", "hello")
+			powOK := MintPowB64(t, shyake.MailChallenge(okID), c.PowBits)
+			postRelay(t, c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
+			postRelay(t, c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
+		})
 
-		// Mailbox full on relay (§10.4): 507 mailbox_full.
-		qc := env.quotaClient
-		qRecip := mustNewAccount(t, env.quota.Host, "")
-		qc.MustRegister(t, qRecip, "")
-		rawQ1, qID1 := SealMail(t, remoteSender, qRecip, 0, "q1", "fits")
-		postRelay(qc, rawQ1, MintPowB64(t, shyake.MailChallenge(qID1), qc.PowBits)).
-			AssertStatus(t, http.StatusCreated)
-		rawQ2, qID2 := SealMail(t, remoteSender, qRecip, 0, "q2", "full")
-		postRelay(qc, rawQ2, MintPowB64(t, shyake.MailChallenge(qID2), qc.PowBits)).
-			AssertError(t, http.StatusInsufficientStorage, "mailbox_full")
+		// SPEC.md §10.4.
+		t.Run("recipient_mailbox_full", func(t *testing.T) {
+			qc := env.quotaClient
+			qRecip := mustNewAccount(t, env.quota.Host)
+			qc.MustRegister(t, qRecip, "")
+			rawQ1, qID1 := SealMail(t, remoteSender, qRecip, 0, "q1", "fits")
+			pow1 := MintPowB64(t, shyake.MailChallenge(qID1), qc.PowBits)
+			postRelay(t, qc, rawQ1, pow1).AssertStatus(t, http.StatusCreated)
+			rawQ2, qID2 := SealMail(t, remoteSender, qRecip, 0, "q2", "full")
+			pow2 := MintPowB64(t, shyake.MailChallenge(qID2), qc.PowBits)
+			postRelay(t, qc, rawQ2, pow2).
+				AssertError(t, http.StatusInsufficientStorage, "mailbox_full")
+		})
 	})
 
-	// SPEC.md §11.2 steps 1–5 in order.
+	// SPEC.md §11.2 steps 1-5, §10.5.
 	t.Run("PostRelayBurnStepsInOrder", func(t *testing.T) {
-		recip := mustNewAccount(t, env.open.Host, "")
+		recip := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, recip, "")
-		remoteSender := mustNewAccount(t, env.mockPeer.Host, "")
+		remoteSender := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remoteSender)
+		thirdRemote := mustNewAccount(t, env.mockPeer.Host)
+		env.mockPeer.AddAccount(thirdRemote)
 
 		rawOK, mailID := SealMail(t, remoteSender, recip, 0, "burn via relay", "body")
 		powOK := MintPowB64(t, shyake.MailChallenge(mailID), c.PowBits)
-		postRelay(c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
+		postRelay(t, c, rawOK, powOK).AssertStatus(t, http.StatusCreated)
 
-		// Step 1: malformed burn statement -> 400 malformed_object.
-		postRelayBurn(c, []byte("bad-stmt")).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step1_MalformedStatement", func(t *testing.T) {
+			postRelayBurn(t, c, []byte("bad-stmt")).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 2: unknown mail -> 200 {} (ignored).
-		var unknownID shyake.MailID
-		unknownID[0] = 0xcd
-		unknownStmt, _ := shyake.SignBurn(
-			remoteSender.Identity, unknownID, remoteSender.Address, NowUnix(),
-		)
-		unknownRaw, _ := unknownStmt.Marshal()
-		postRelayBurn(c, unknownRaw).AssertStatus(t, http.StatusOK)
+		t.Run("Step2_UnknownMailIgnored", func(t *testing.T) {
+			var unknownID shyake.MailID
+			unknownID[0] = 0xcd
+			unknownStmt, _ := shyake.SignBurn(
+				remoteSender.Identity, unknownID, remoteSender.Address, NowUnix(),
+			)
+			unknownRaw, _ := unknownStmt.Marshal()
+			postRelayBurn(t, c, unknownRaw).AssertStatus(t, http.StatusOK)
+		})
 
-		// Step 3: actor is neither sender nor recipient -> 403 not_a_party.
-		thirdRemote := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.AddAccount(thirdRemote)
-		thirdStmt, _ := shyake.SignBurn(
-			thirdRemote.Identity, mailID, thirdRemote.Address, NowUnix(),
-		)
-		thirdRaw, _ := thirdStmt.Marshal()
-		postRelayBurn(c, thirdRaw).AssertError(t, http.StatusForbidden, "not_a_party")
+		t.Run("Step3_ThirdPartyNotAParty", func(t *testing.T) {
+			thirdStmt, _ := shyake.SignBurn(
+				thirdRemote.Identity, mailID, thirdRemote.Address, NowUnix(),
+			)
+			thirdRaw, _ := thirdStmt.Marshal()
+			postRelayBurn(t, c, thirdRaw).
+				AssertError(t, http.StatusForbidden, "not_a_party")
+		})
 
-		// Step 3: actor's host is the instance's own host -> 403 federation_refused.
-		localActorStmt, _ := shyake.SignBurn(
-			recip.Identity, mailID, recip.Address, NowUnix(),
-		)
-		localActorRaw, _ := localActorStmt.Marshal()
-		postRelayBurn(c, localActorRaw).
-			AssertError(t, http.StatusForbidden, "federation_refused")
+		t.Run("Step3_ActorOwnHostRefused", func(t *testing.T) {
+			localActorStmt, _ := shyake.SignBurn(
+				recip.Identity, mailID, recip.Address, NowUnix(),
+			)
+			localActorRaw, _ := localActorStmt.Marshal()
+			postRelayBurn(t, c, localActorRaw).
+				AssertError(t, http.StatusForbidden, "federation_refused")
+		})
 
-		// Step 4: actor host refused by §10.5 (loopback not in dev_allow_hosts)
-		// -> 403 federation_refused without connecting.
-		// Phase 1 delivers an outbound mail to burnPeer (allowed); phase 2
-		// restarts the instance on the same data_dir without burnPeer in
-		// dev_allow_hosts so the mail is held but burnPeer is now refused.
+		// SPEC.md §11.2 step 4, §10.5.
 		t.Run("Step4_ActorHostRefusedBySection10_5", func(t *testing.T) {
 			burnPeer := NewMockPeer()
 			defer burnPeer.Close()
@@ -692,7 +731,7 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			env.auditor.AllowHost(host)
 			dataDir := t.TempDir()
 
-			inst1, err := StartInstance(
+			allowedPeerInst, err := StartInstance(
 				context.Background(), env.serverCmd, InstanceConfig{
 					Host:            host,
 					Port:            port,
@@ -707,21 +746,21 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			if err != nil {
 				t.Fatalf("start phase 1 instance: %v", err)
 			}
-			c1 := NewClient(inst1.Host, defaultPowBits)
-			c1.Auditor = env.auditor
-			c1.SetLocalIP(env.clientIP)
-			localSender := mustNewAccount(t, inst1.Host, "")
-			c1.MustRegister(t, localSender, "")
-			remoteRecip := mustNewAccount(t, burnPeer.Host, "")
-			_, burnMailID := c1.MustSubmitMail(
+			allowedPeerClient := NewClient(allowedPeerInst.Host, defaultPowBits)
+			allowedPeerClient.Auditor = env.auditor
+			allowedPeerClient.SetLocalIP(env.clientIP)
+			localSender := mustNewAccount(t, allowedPeerInst.Host)
+			allowedPeerClient.MustRegister(t, localSender, "")
+			remoteRecip := mustNewAccount(t, burnPeer.Host)
+			_, burnMailID := allowedPeerClient.MustSubmitMail(
 				t, localSender, remoteRecip, "burn 10.5", "body",
 			)
-			env.auditor.AssertClean(t, "burn_phase1", inst1)
-			if err := inst1.Stop(); err != nil {
+			env.auditor.AssertClean(t, "burn_phase1", allowedPeerInst)
+			if err := allowedPeerInst.Stop(); err != nil {
 				t.Fatalf("stop phase 1 instance: %v", err)
 			}
 
-			inst2, err := StartInstance(
+			disallowedPeerInst, err := StartInstance(
 				context.Background(), env.serverCmd, InstanceConfig{
 					Host:            host,
 					Port:            port,
@@ -737,59 +776,61 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 			}
 			defer func() {
 				if t.Failed() {
-					t.Logf("=== phase 2 instance logs ===\n%s", inst2.Logs())
+					t.Logf(
+						"=== phase 2 instance logs ===\n%s",
+						disallowedPeerInst.Logs(),
+					)
 				}
-				_ = inst2.Stop()
+				_ = disallowedPeerInst.Stop()
 			}()
 
 			burnPeer.ResetRecords()
-			c2 := NewClient(inst2.Host, defaultPowBits)
-			c2.Auditor = env.auditor
-			c2.SetLocalIP(env.clientIP)
+			disallowedPeerClient := NewClient(disallowedPeerInst.Host, defaultPowBits)
+			disallowedPeerClient.Auditor = env.auditor
+			disallowedPeerClient.SetLocalIP(env.clientIP)
 			stmt, _ := shyake.SignBurn(
 				remoteRecip.Identity, burnMailID, remoteRecip.Address, NowUnix(),
 			)
 			stmtRaw, _ := stmt.Marshal()
-			postRelayBurn(c2, stmtRaw).
+			postRelayBurn(t, disallowedPeerClient, stmtRaw).
 				AssertError(t, http.StatusForbidden, "federation_refused")
 			if got := burnPeer.TotalRequests(); got != 0 {
 				t.Fatalf("unlisted loopback peer received %d requests on "+
 					"inbound burn, want 0", got)
 			}
-			env.auditor.AssertClean(t, "burn_phase2", inst2)
+			env.auditor.AssertClean(t, "burn_phase2", disallowedPeerInst)
 		})
 
-		// Step 4: actor identity unavailable -> 502 identity_unavailable.
-		// Submit an outbound mail from a local sender to a remote recipient on
-		// mockPeer so the instance holds the mail without ever having fetched
-		// (or cached) the remote recipient's identity, then burn as remoteRecip
-		// while mockPeer returns 500 for that address.
 		env.mockPeer.SetRelayHandler(nil)
-		localSender := mustNewAccount(t, env.open.Host, "")
+		localSender := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, localSender, "")
-		remoteRecip := mustNewAccount(t, env.mockPeer.Host, "")
-		_, mailID2 := c.MustSubmitMail(t, localSender, remoteRecip, "burn unavail", "body")
-		env.mockPeer.SetAccountHandler(
-			remoteRecip.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				writeError(
-					w, http.StatusInternalServerError,
-					"identity_unavailable", "down",
-				)
-			},
-		)
-		unavailStmt, _ := shyake.SignBurn(
-			remoteRecip.Identity, mailID2, remoteRecip.Address, NowUnix(),
-		)
-		unavailRaw, _ := unavailStmt.Marshal()
-		postRelayBurn(c, unavailRaw).
-			AssertError(t, http.StatusBadGateway, "identity_unavailable")
 
-		// SPEC.md §11.2 step 4, §9.5.2: a 2xx actor identity answer that a
-		// client would reject answers 502 identity_unavailable.
+		t.Run("Step4_ActorIdentityUnavailable", func(t *testing.T) {
+			remoteRecip := mustNewAccount(t, env.mockPeer.Host)
+			_, mailID2 := c.MustSubmitMail(
+				t, localSender, remoteRecip, "burn unavail", "body",
+			)
+			env.mockPeer.SetAccountHandler(
+				remoteRecip.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					writeError(
+						w, http.StatusInternalServerError,
+						"identity_unavailable", "down",
+					)
+				},
+			)
+			unavailStmt, _ := shyake.SignBurn(
+				remoteRecip.Identity, mailID2, remoteRecip.Address, NowUnix(),
+			)
+			unavailRaw, _ := unavailStmt.Marshal()
+			postRelayBurn(t, c, unavailRaw).
+				AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		// SPEC.md §11.2 step 4, §9.5.2.
 		t.Run("Step4_BadIdentityAnswer", func(t *testing.T) {
 			t.Run("wrong_address", func(t *testing.T) {
-				badRecip := mustNewAccount(t, env.mockPeer.Host, "")
+				badRecip := mustNewAccount(t, env.mockPeer.Host)
 				_, bid := c.MustSubmitMail(t, localSender, badRecip, "burn", "body")
 				wrongResp := makeIdentityResp(
 					env.mockPeer, badRecip, "wrong_actor@"+env.mockPeer.Host,
@@ -807,12 +848,12 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 					t.Fatalf("SignBurn: %v", err)
 				}
 				stRaw, _ := st.Marshal()
-				r := postRelayBurn(c, stRaw)
+				r := postRelayBurn(t, c, stRaw)
 				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 			})
 
 			t.Run("missing_member", func(t *testing.T) {
-				badRecip := mustNewAccount(t, env.mockPeer.Host, "")
+				badRecip := mustNewAccount(t, env.mockPeer.Host)
 				_, bid := c.MustSubmitMail(t, localSender, badRecip, "burn", "body")
 				idPub := badRecip.Identity.PublicKey()
 				idB64 := shyake.EncodeBase64(idPub[:])
@@ -832,126 +873,130 @@ func testInstanceRelayInbound(t *testing.T, env *instanceEnv) {
 					t.Fatalf("SignBurn: %v", err)
 				}
 				stRaw, _ := st.Marshal()
-				r := postRelayBurn(c, stRaw)
+				r := postRelayBurn(t, c, stRaw)
 				r.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 			})
 		})
 
-		// Step 4: invalid signature -> 400 malformed_object.
-		forgedStmt, err := CraftBurnStatement(
-			thirdRemote.Identity, mailID, remoteSender.Address, NowUnix(),
-		)
-		if err != nil {
-			t.Fatalf("CraftBurnStatement forged: %v", err)
-		}
-		postRelayBurn(c, forgedStmt).
-			AssertError(t, http.StatusBadRequest, "malformed_object")
+		t.Run("Step4_InvalidSignature", func(t *testing.T) {
+			forgedStmt, err := CraftBurnStatement(
+				thirdRemote.Identity, mailID, remoteSender.Address, NowUnix(),
+			)
+			if err != nil {
+				t.Fatalf("CraftBurnStatement forged: %v", err)
+			}
+			postRelayBurn(t, c, forgedStmt).
+				AssertError(t, http.StatusBadRequest, "malformed_object")
+		})
 
-		// Step 5: valid relayed burn -> 200 {}, deletes inbox entry, burn
-		// record rejects re-relay (410 burned).
-		validStmt, _ := shyake.SignBurn(
-			remoteSender.Identity, mailID, remoteSender.Address, NowUnix(),
-		)
-		validRaw, _ := validStmt.Marshal()
-		postRelayBurn(c, validRaw).AssertStatus(t, http.StatusOK)
+		t.Run("Step5_ValidBurnAndReRelayRefused", func(t *testing.T) {
+			validStmt, _ := shyake.SignBurn(
+				remoteSender.Identity, mailID, remoteSender.Address, NowUnix(),
+			)
+			validRaw, _ := validStmt.Marshal()
+			postRelayBurn(t, c, validRaw).AssertStatus(t, http.StatusOK)
 
-		respGet, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"mail/"+mailID.String(), recip, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET relayed-burned mail: %v", err)
-		}
-		respGet.AssertError(t, http.StatusNotFound, "mail_not_found")
+			respGet, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"mail/"+mailID.String(), recip, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET relayed-burned mail: %v", err)
+			}
+			respGet.AssertError(t, http.StatusNotFound, "mail_not_found")
 
-		postRelay(c, rawOK, powOK).AssertError(t, http.StatusGone, "burned")
+			postRelay(t, c, rawOK, powOK).AssertError(t, http.StatusGone, "burned")
+		})
 	})
 }
 
 func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 	c := env.openClient
-	sender := mustNewAccount(t, env.open.Host, "")
+	sender := mustNewAccount(t, env.open.Host)
 	c.MustRegister(t, sender, "")
 
-	// SPEC.md §10.5: reserved addresses NOT named in dev_allow_hosts MUST be
-	// refused with 403 federation_refused without connecting.
+	// SPEC.md §10.5.
 	t.Run("RefuseUnlistedReservedAddresses", func(t *testing.T) {
 		env.unlistedPeer.ResetRecords()
 
-		for _, reservedHost := range []string{
+		reservedHosts := []string{
 			env.unlistedPeer.Host,
 			"10.0.0.1:8080",
 			"192.168.0.1:8080",
-		} {
-			remote := mustNewAccount(t, reservedHost, "")
-
-			// Outbound relay refused.
-			rawEnv, _ := SealMail(t, sender, remote, 0, "ssrf", "blocked")
-			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
-				AssertError(t, http.StatusForbidden, "federation_refused")
-
-			// Outbound identity proxy refused.
-			respID, err := c.DoSigned(
-				context.Background(), http.MethodGet,
-				"accounts/"+remote.Address.String(),
-				sender, shyake.KeyIdentity, 0, "", nil,
-			)
-			if err != nil {
-				t.Fatalf("GET remote reserved account %s: %v", reservedHost, err)
-			}
-			respID.AssertError(t, http.StatusForbidden, "federation_refused")
 		}
+
+		t.Run("relay", func(t *testing.T) {
+			for _, reservedHost := range reservedHosts {
+				remote := mustNewAccount(t, reservedHost)
+				rawEnv, _ := SealMail(t, sender, remote, 0, "ssrf", "blocked")
+				c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+					AssertError(t, http.StatusForbidden, "federation_refused")
+			}
+		})
+
+		t.Run("identity_proxy", func(t *testing.T) {
+			for _, reservedHost := range reservedHosts {
+				remote := mustNewAccount(t, reservedHost)
+				respID, err := c.DoSigned(
+					context.Background(), http.MethodGet,
+					"accounts/"+remote.Address.String(),
+					sender, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("GET reserved account %s: %v", reservedHost, err)
+				}
+				respID.AssertError(t, http.StatusForbidden, "federation_refused")
+			}
+		})
 
 		if got := env.unlistedPeer.TotalRequests(); got != 0 {
 			t.Fatalf("unlisted loopback peer received %d requests, want 0", got)
 		}
 	})
 
-	// SPEC.md §10.5, §10.3 step 5, §9.5.2: outbound requests MUST NOT follow
-	// HTTP redirects; a redirect answers 502 relay_unreachable on relay and
-	// 502 identity_unavailable on identity proxy.
+	// SPEC.md §10.5, §10.3 step 5, §9.5.2.
 	t.Run("RefuseRedirects", func(t *testing.T) {
 		env.mockPeer.ResetRecords()
 		defer env.mockPeer.SetRelayHandler(nil)
+		redirURL := env.mockPeer.RedirectTargetURL()
 
-		remote := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, r *http.Request) {
-			http.Redirect(w, r, env.mockPeer.RedirectTargetURL(), http.StatusFound)
+		t.Run("relay", func(t *testing.T) {
+			remote := mustNewAccount(t, env.mockPeer.Host)
+			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, redirURL, http.StatusFound)
+			})
+			rawEnv, _ := SealMail(t, sender, remote, 0, "redirect relay", "body")
+			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+				AssertError(t, http.StatusBadGateway, "relay_unreachable")
 		})
-		rawEnv, _ := SealMail(t, sender, remote, 0, "redirect relay", "body")
-		c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
-			AssertError(t, http.StatusBadGateway, "relay_unreachable")
 
-		redirAcct := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.SetAccountHandler(
-			redirAcct.Address.String(),
-			func(w http.ResponseWriter, r *http.Request) {
-				http.Redirect(
-					w, r, env.mockPeer.RedirectTargetURL(), http.StatusFound,
-				)
-			},
-		)
-		respID, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+redirAcct.Address.String(),
-			sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote redirect account: %v", err)
-		}
-		respID.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		t.Run("identity_proxy", func(t *testing.T) {
+			redirAcct := mustNewAccount(t, env.mockPeer.Host)
+			env.mockPeer.SetAccountHandler(
+				redirAcct.Address.String(),
+				func(w http.ResponseWriter, r *http.Request) {
+					http.Redirect(w, r, redirURL, http.StatusFound)
+				},
+			)
+			respID, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+redirAcct.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote redirect account: %v", err)
+			}
+			respID.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
 
 		if got := env.mockPeer.RedirectHits(); got != 0 {
 			t.Fatalf("instance followed redirect (%d hits), want 0", got)
 		}
 	})
 
-	// SPEC.md §9.5.2: GET accounts/<remote> requires a local signature; 2xx
-	// and 4xx other than 408 and 429 are returned unchanged (byte for byte);
-	// 408, 429, 5xx, redirects, timeouts, and connection failures answer
-	// 502 identity_unavailable.
+	// SPEC.md §9.5.2, §10.5, docs/DECISIONS.md D50.
 	t.Run("RemoteIdentityProxy", func(t *testing.T) {
-		remote := mustNewAccount(t, env.mockPeer.Host, "")
+		remote := mustNewAccount(t, env.mockPeer.Host)
 		idPub := remote.Identity.PublicKey()
 		recPub := remote.Recovery.PublicKey()
 		rawIdentity := fmt.Appendf(
@@ -977,133 +1022,143 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			},
 		)
 
-		// Unsigned request for another host -> 401 auth_failed.
-		respUnsigned, err := c.DoRaw(
-			context.Background(), http.MethodGet,
-			"accounts/"+remote.Address.String(), c.Host, nil, nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote unsigned: %v", err)
-		}
-		respUnsigned.AssertError(t, http.StatusUnauthorized, "auth_failed")
-
-		// Signed request -> 200 with exact unchanged bytes.
-		respOK, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+remote.Address.String(), sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote signed: %v", err)
-		}
-		respOK.AssertStatus(t, http.StatusOK)
-		if !bytes.Equal(respOK.Body, rawIdentity) {
-			t.Fatalf(
-				"proxied 200 body changed:\ngot:  %q\nwant: %q",
-				respOK.Body, rawIdentity,
+		t.Run("unsigned_401", func(t *testing.T) {
+			respUnsigned, err := c.DoRaw(
+				context.Background(), http.MethodGet,
+				"accounts/"+remote.Address.String(), c.Host, nil, nil,
 			)
-		}
-		if _, err := shyake.ParseIdentity(respOK.Body, remote.Address); err != nil {
-			t.Fatalf("ParseIdentity (proxied): %v; body: %s", err, string(respOK.Body))
-		}
+			if err != nil {
+				t.Fatalf("GET remote unsigned: %v", err)
+			}
+			respUnsigned.AssertError(t, http.StatusUnauthorized, "auth_failed")
+		})
 
-		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged byte for byte (404).
-		missing := mustNewAccount(t, env.mockPeer.Host, "")
-		raw404 := []byte("{\n  \"message\": \"no such account\",  " +
-			"\"error\": \"account_not_found\"\n}")
-		env.mockPeer.SetAccountHandler(
-			missing.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusNotFound)
-				_, _ = w.Write(raw404)
-			},
-		)
-		resp404, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+missing.Address.String(),
-			sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote 404: %v", err)
-		}
-		resp404.AssertError(t, http.StatusNotFound, "account_not_found")
-		if !bytes.Equal(resp404.Body, raw404) {
-			t.Fatalf(
-				"proxied 404 body changed:\ngot:  %q\nwant: %q",
-				resp404.Body, raw404,
+		t.Run("ok_200_unchanged", func(t *testing.T) {
+			respOK, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+remote.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
 			)
-		}
-
-		// SPEC.md §9.5.2: 4xx other than 408/429 returned unchanged byte for byte (410).
-		destroyed := mustNewAccount(t, env.mockPeer.Host, "")
-		raw410 := []byte("{\n  \"message\": \"gone\",  \"error\": \"account_destroyed\"\n}")
-		env.mockPeer.SetAccountHandler(
-			destroyed.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusGone)
-				_, _ = w.Write(raw410)
-			},
-		)
-		resp410, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+destroyed.Address.String(),
-			sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote 410: %v", err)
-		}
-		resp410.AssertError(t, http.StatusGone, "account_destroyed")
-		if !bytes.Equal(resp410.Body, raw410) {
-			t.Fatalf(
-				"proxied 410 body changed:\ngot:  %q\nwant: %q",
-				resp410.Body, raw410,
-			)
-		}
-
-		// SPEC.md §9.5.2: 429 answers 502 identity_unavailable.
-		limited := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.SetAccountHandler(
-			limited.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				writeError(
-					w, http.StatusTooManyRequests, "rate_limited", "slow down",
+			if err != nil {
+				t.Fatalf("GET remote signed: %v", err)
+			}
+			respOK.AssertStatus(t, http.StatusOK)
+			if !bytes.Equal(respOK.Body, rawIdentity) {
+				t.Fatalf(
+					"proxied 200 body changed:\ngot:  %q\nwant: %q",
+					respOK.Body, rawIdentity,
 				)
-			},
-		)
-		resp429, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+limited.Address.String(),
-			sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote 429: %v", err)
-		}
-		resp429.AssertError(t, http.StatusBadGateway, "identity_unavailable")
-
-		// SPEC.md §9.5.2: 5xx answers 502 identity_unavailable.
-		broken := mustNewAccount(t, env.mockPeer.Host, "")
-		env.mockPeer.SetAccountHandler(
-			broken.Address.String(),
-			func(w http.ResponseWriter, _ *http.Request) {
-				writeError(
-					w, http.StatusInternalServerError,
-					"identity_unavailable", "down",
+			}
+			if _, err := shyake.ParseIdentity(respOK.Body, remote.Address); err != nil {
+				t.Fatalf(
+					"ParseIdentity (proxied): %v; body: %s",
+					err, string(respOK.Body),
 				)
-			},
-		)
-		resp500, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"accounts/"+broken.Address.String(), sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET remote 500: %v", err)
-		}
-		resp500.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+			}
+		})
 
-		// SPEC.md §10.5, §9.5.2, docs/DECISIONS.md D50: an instance reads at
-		// most 1048576 bytes of an answer from another instance and treats a
-		// longer answer as none (502 identity_unavailable).
+		t.Run("not_found_404_unchanged", func(t *testing.T) {
+			missing := mustNewAccount(t, env.mockPeer.Host)
+			raw404 := []byte("{\n  \"message\": \"no such account\",  " +
+				"\"error\": \"account_not_found\"\n}")
+			env.mockPeer.SetAccountHandler(
+				missing.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusNotFound)
+					_, _ = w.Write(raw404)
+				},
+			)
+			resp404, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+missing.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote 404: %v", err)
+			}
+			resp404.AssertError(t, http.StatusNotFound, "account_not_found")
+			if !bytes.Equal(resp404.Body, raw404) {
+				t.Fatalf(
+					"proxied 404 body changed:\ngot:  %q\nwant: %q",
+					resp404.Body, raw404,
+				)
+			}
+		})
+
+		t.Run("gone_410_unchanged", func(t *testing.T) {
+			destroyed := mustNewAccount(t, env.mockPeer.Host)
+			raw410 := []byte(
+				"{\n  \"message\": \"gone\",  \"error\": \"account_destroyed\"\n}",
+			)
+			env.mockPeer.SetAccountHandler(
+				destroyed.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusGone)
+					_, _ = w.Write(raw410)
+				},
+			)
+			resp410, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+destroyed.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote 410: %v", err)
+			}
+			resp410.AssertError(t, http.StatusGone, "account_destroyed")
+			if !bytes.Equal(resp410.Body, raw410) {
+				t.Fatalf(
+					"proxied 410 body changed:\ngot:  %q\nwant: %q",
+					resp410.Body, raw410,
+				)
+			}
+		})
+
+		t.Run("too_many_requests_429", func(t *testing.T) {
+			limited := mustNewAccount(t, env.mockPeer.Host)
+			status := http.StatusTooManyRequests
+			env.mockPeer.SetAccountHandler(
+				limited.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					writeError(w, status, "rate_limited", "slow down")
+				},
+			)
+			resp429, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+limited.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote 429: %v", err)
+			}
+			resp429.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		t.Run("server_error_500", func(t *testing.T) {
+			broken := mustNewAccount(t, env.mockPeer.Host)
+			env.mockPeer.SetAccountHandler(
+				broken.Address.String(),
+				func(w http.ResponseWriter, _ *http.Request) {
+					writeError(
+						w, http.StatusInternalServerError,
+						"identity_unavailable", "down",
+					)
+				},
+			)
+			resp500, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"accounts/"+broken.Address.String(),
+				sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET remote 500: %v", err)
+			}
+			resp500.AssertError(t, http.StatusBadGateway, "identity_unavailable")
+		})
+
+		// SPEC.md §10.5, §9.5.2, docs/DECISIONS.md D50.
 		const maxPeerAnswerBytes = 1048576
 		makePaddedIdentity := func(t *testing.T, acct *Account, totalBytes int) []byte {
 			t.Helper()
@@ -1132,7 +1187,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 
 		t.Run("exact_1mib", func(t *testing.T) {
-			remoteExact := mustNewAccount(t, env.mockPeer.Host, "")
+			remoteExact := mustNewAccount(t, env.mockPeer.Host)
 			exactBody := makePaddedIdentity(t, remoteExact, maxPeerAnswerBytes)
 			env.mockPeer.SetAccountHandler(
 				remoteExact.Address.String(),
@@ -1165,7 +1220,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("over_1mib", func(t *testing.T) {
-			remoteOver := mustNewAccount(t, env.mockPeer.Host, "")
+			remoteOver := mustNewAccount(t, env.mockPeer.Host)
 			overBody := makePaddedIdentity(t, remoteOver, maxPeerAnswerBytes+1)
 			env.mockPeer.SetAccountHandler(
 				remoteOver.Address.String(),
@@ -1186,8 +1241,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 			resp.AssertError(t, http.StatusBadGateway, "identity_unavailable")
 		})
 
-		// SPEC.md §10.5, docs/DECISIONS.md D50: the 1048576-byte answer limit
-		// is counted after any content coding (such as gzip) is removed.
+		// SPEC.md §10.5, docs/DECISIONS.md D50.
 		gzipBytes := func(t *testing.T, raw []byte) []byte {
 			t.Helper()
 			var buf bytes.Buffer
@@ -1202,7 +1256,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		}
 
 		t.Run("gzip_exact_1mib", func(t *testing.T) {
-			remoteGzipExact := mustNewAccount(t, env.mockPeer.Host, "")
+			remoteGzipExact := mustNewAccount(t, env.mockPeer.Host)
 			decoded := makePaddedIdentity(t, remoteGzipExact, maxPeerAnswerBytes)
 			compressed := gzipBytes(t, decoded)
 			env.mockPeer.SetAccountHandler(
@@ -1237,7 +1291,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("gzip_over_1mib", func(t *testing.T) {
-			remoteGzipOver := mustNewAccount(t, env.mockPeer.Host, "")
+			remoteGzipOver := mustNewAccount(t, env.mockPeer.Host)
 			decoded := makePaddedIdentity(t, remoteGzipOver, maxPeerAnswerBytes+1)
 			compressed := gzipBytes(t, decoded)
 			env.mockPeer.SetAccountHandler(
@@ -1261,7 +1315,7 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("gzip_bomb", func(t *testing.T) {
-			remoteBomb := mustNewAccount(t, env.mockPeer.Host, "")
+			remoteBomb := mustNewAccount(t, env.mockPeer.Host)
 			bombCompressed := gzipBytes(t, bytes.Repeat([]byte{' '}, 16<<20))
 			if len(bombCompressed) >= 65536 {
 				t.Fatalf("unexpected gzip bomb wire size: %d", len(bombCompressed))
@@ -1298,111 +1352,125 @@ func testInstanceOutboundGuardsAndRelay(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §10.3 steps 2–5: 4xx (except 408/429) and 507 are forwarded with
-	// their status and error; 408, 429, other 5xx, and 15s timeouts map to
-	// 502 relay_unreachable; nothing is stored in sent on failure.
+	// SPEC.md §10.3 steps 2-5.
 	t.Run("RelayErrorMappingAndTimeout", func(t *testing.T) {
 		defer env.mockPeer.SetRelayHandler(nil)
-		remote := mustNewAccount(t, env.mockPeer.Host, "")
+		remote := mustNewAccount(t, env.mockPeer.Host)
 		env.mockPeer.AddAccount(remote)
 
-		// 4xx (other than 408/429) and 507 forwarded unchanged (§10.3 step 4).
-		for _, tc := range []struct {
-			status int
-			code   string
-		}{
-			{http.StatusForbidden, "blocked"},
-			{http.StatusNotFound, "account_not_found"},
-			{http.StatusGone, "account_destroyed"},
-			{http.StatusRequestEntityTooLarge, "envelope_too_large"},
-			{http.StatusInsufficientStorage, "mailbox_full"},
-		} {
-			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
-				writeError(w, tc.status, tc.code, "peer refused")
-			})
-			rawEnv, mailID := SealMail(t, sender, remote, 0, "fwd "+tc.code, "body")
-			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
-				AssertError(t, tc.status, tc.code)
+		// SPEC.md §10.3 step 4.
+		t.Run("forwarded_refusals", func(t *testing.T) {
+			for _, tc := range []struct {
+				status int
+				code   string
+			}{
+				{http.StatusForbidden, "blocked"},
+				{http.StatusNotFound, "account_not_found"},
+				{http.StatusGone, "account_destroyed"},
+				{http.StatusRequestEntityTooLarge, "envelope_too_large"},
+				{http.StatusInsufficientStorage, "mailbox_full"},
+			} {
+				h := func(w http.ResponseWriter, _ *http.Request) {
+					writeError(w, tc.status, tc.code, "peer refused")
+				}
+				env.mockPeer.SetRelayHandler(h)
+				rawEnv, mailID := SealMail(
+					t, sender, remote, 0, "fwd "+tc.code, "body",
+				)
+				c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+					AssertError(t, tc.status, tc.code)
 
-			respCheck, err := c.DoSigned(
-				context.Background(), http.MethodGet,
-				"mail/"+mailID.String(), sender, shyake.KeyIdentity, 0, "", nil,
-			)
-			if err != nil {
-				t.Fatalf("GET unsent mail: %v", err)
-			}
-			respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
-		}
-
-		// 408, 429, and other 5xx -> 502 relay_unreachable (§10.3 step 5).
-		for _, tc := range []struct {
-			status int
-			code   string
-		}{
-			{http.StatusRequestTimeout, "bad_request"},
-			{http.StatusTooManyRequests, "rate_limited"},
-			{http.StatusInternalServerError, "relay_unreachable"},
-		} {
-			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
-				writeError(w, tc.status, tc.code, "transient")
-			})
-			rawEnv, _ := SealMail(t, sender, remote, 0, "map502", "body")
-			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
-				AssertError(t, http.StatusBadGateway, "relay_unreachable")
-		}
-
-		// SPEC.md §10.3 step 4–5: a 403 refusal without an error member or with
-		// an error code not in §9.2 answers 502 relay_unreachable and stores nothing.
-		for _, badBody := range []string{
-			`{"message":"no error member"}`,
-			`{"error":"not_a_spec_code","message":"unknown code"}`,
-		} {
-			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusForbidden)
-				_, _ = w.Write([]byte(badBody))
-			})
-			rawEnv, mailID := SealMail(t, sender, remote, 0, "bad 403 body", "body")
-			c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
-				AssertError(t, http.StatusBadGateway, "relay_unreachable")
-
-			respCheck, err := c.DoSigned(
-				context.Background(), http.MethodGet,
-				"mail/"+mailID.String(), sender, shyake.KeyIdentity, 0, "", nil,
-			)
-			if err != nil {
-				t.Fatalf("GET unsent mail: %v", err)
-			}
-			respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
-		}
-
-		// 15-second relay timeout (§10.3 step 2 & 5).
-		env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, r *http.Request) {
-			timer := time.NewTimer(18 * time.Second)
-			defer timer.Stop()
-			select {
-			case <-timer.C:
-				writeJSON(w, http.StatusCreated, map[string]string{
-					"mail_id": "late",
-				})
-			case <-r.Context().Done():
+				target := "mail/" + mailID.String()
+				respCheck, err := c.DoSigned(
+					context.Background(), http.MethodGet,
+					target, sender, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("GET unsent mail: %v", err)
+				}
+				respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
 			}
 		})
-		start := time.Now()
-		rawSlow, slowID := SealMail(t, sender, remote, 0, "slow peer", "timeout")
-		c.SubmitEnvelope(t, sender, rawSlow, c.PowBits).
-			AssertError(t, http.StatusBadGateway, "relay_unreachable")
-		if elapsed := time.Since(start); elapsed > 18*time.Second {
-			t.Fatalf("relay timeout took %v, expected <= 15s + margin", elapsed)
-		}
-		respSlowCheck, err := c.DoSigned(
-			context.Background(), http.MethodGet,
-			"mail/"+slowID.String(), sender, shyake.KeyIdentity, 0, "", nil,
-		)
-		if err != nil {
-			t.Fatalf("GET timed-out mail: %v", err)
-		}
-		respSlowCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
+
+		// SPEC.md §10.3 step 5.
+		t.Run("transient_errors_mapped_to_502", func(t *testing.T) {
+			for _, tc := range []struct {
+				status int
+				code   string
+			}{
+				{http.StatusRequestTimeout, "bad_request"},
+				{http.StatusTooManyRequests, "rate_limited"},
+				{http.StatusInternalServerError, "relay_unreachable"},
+			} {
+				h := func(w http.ResponseWriter, _ *http.Request) {
+					writeError(w, tc.status, tc.code, "transient")
+				}
+				env.mockPeer.SetRelayHandler(h)
+				rawEnv, _ := SealMail(t, sender, remote, 0, "map502", "body")
+				c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+					AssertError(t, http.StatusBadGateway, "relay_unreachable")
+			}
+		})
+
+		// SPEC.md §10.3 steps 4-5, §9.2.
+		t.Run("malformed_403_body_mapped_to_502", func(t *testing.T) {
+			for _, badBody := range []string{
+				`{"message":"no error member"}`,
+				`{"error":"not_a_spec_code","message":"unknown code"}`,
+			} {
+				h := func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					_, _ = w.Write([]byte(badBody))
+				}
+				env.mockPeer.SetRelayHandler(h)
+				rawEnv, mailID := SealMail(
+					t, sender, remote, 0, "bad 403 body", "body",
+				)
+				c.SubmitEnvelope(t, sender, rawEnv, c.PowBits).
+					AssertError(t, http.StatusBadGateway, "relay_unreachable")
+
+				target := "mail/" + mailID.String()
+				respCheck, err := c.DoSigned(
+					context.Background(), http.MethodGet,
+					target, sender, shyake.KeyIdentity, 0, "", nil,
+				)
+				if err != nil {
+					t.Fatalf("GET unsent mail: %v", err)
+				}
+				respCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
+			}
+		})
+
+		// SPEC.md §10.3 steps 2, 5.
+		t.Run("relay_timeout_15s", func(t *testing.T) {
+			env.mockPeer.SetRelayHandler(func(w http.ResponseWriter, r *http.Request) {
+				timer := time.NewTimer(18 * time.Second)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+					writeJSON(w, http.StatusCreated, map[string]string{
+						"mail_id": "late",
+					})
+				case <-r.Context().Done():
+				}
+			})
+			start := time.Now()
+			rawSlow, slowID := SealMail(t, sender, remote, 0, "slow peer", "timeout")
+			c.SubmitEnvelope(t, sender, rawSlow, c.PowBits).
+				AssertError(t, http.StatusBadGateway, "relay_unreachable")
+			if elapsed := time.Since(start); elapsed > 18*time.Second {
+				t.Fatalf("relay timeout took %v, expected <= 15s + margin", elapsed)
+			}
+			respSlowCheck, err := c.DoSigned(
+				context.Background(), http.MethodGet,
+				"mail/"+slowID.String(), sender, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET timed-out mail: %v", err)
+			}
+			respSlowCheck.AssertError(t, http.StatusNotFound, "mail_not_found")
+		})
 	})
 }
 

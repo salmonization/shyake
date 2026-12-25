@@ -24,7 +24,7 @@ type Client struct {
 }
 
 func ProbeClientLoopbackIP() bool {
-	ln, err := net.Listen("tcp", clientLoopbackIP+":0")
+	ln, err := net.Listen("tcp", clientSourceLoopbackIP+":0")
 	if err != nil {
 		return false
 	}

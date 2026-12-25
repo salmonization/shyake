@@ -21,11 +21,12 @@ import (
 )
 
 const (
-	notifyCloseBadMessage   websocket.StatusCode = 4000
-	notifyCloseLoginFailed  websocket.StatusCode = 4001
-	notifyCloseAccountGone  websocket.StatusCode = 4002
-	notifyCloseTooManyConns websocket.StatusCode = 4003
-	notifyMaxMessageBytes                        = 8192
+	notifyCloseBadMessage         websocket.StatusCode = 4000
+	notifyCloseLoginFailed        websocket.StatusCode = 4001
+	notifyCloseAccountGone        websocket.StatusCode = 4002
+	notifyCloseTooManyConns       websocket.StatusCode = 4003
+	notifyMaxMessageBytes                              = 8192
+	defaultChannelLimitPerAccount                      = 8
 )
 
 func fetchDescriptor(t *testing.T, c *Client) *shyake.InstanceDescriptor {
@@ -335,7 +336,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("other_origin_allowed", func(t *testing.T) {
-			acct := mustNewAccount(t, env.open.Host, "")
+			acct := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, acct, "")
 			hdrs := http.Header{"Origin": []string{"https://other.example"}}
 			_ = loginNotifyChannel(t, c, acct, hdrs)
@@ -617,8 +618,8 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §9.6 Login, Rules.
 	t.Run("Login", func(t *testing.T) {
-		acct := mustNewAccount(t, env.open.Host, "")
-		other := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
+		other := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 		c.MustRegister(t, other, "")
 
@@ -724,7 +725,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			})
 
 			t.Run("unknown_account", func(t *testing.T) {
-				ghost := mustNewAccount(t, env.open.Host, "")
+				ghost := mustNewAccount(t, env.open.Host)
 				conn, chal := openNotifyChannel(t, c, nil)
 				payload := buildNotifyLoginJSON(t, c, ghost, chal)
 				writeAndExpectClose(
@@ -751,7 +752,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			})
 
 			t.Run("destroyed_account", func(t *testing.T) {
-				doomed := mustNewAccount(t, env.open.Host, "")
+				doomed := mustNewAccount(t, env.open.Host)
 				c.MustRegister(t, doomed, "")
 				respDel, err := c.DoSigned(
 					context.Background(), http.MethodDelete,
@@ -881,7 +882,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §9.6 Keeping the channel open.
 	t.Run("Ping", func(t *testing.T) {
-		acct := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 
 		t.Run("text_ping_before_and_after_login", func(t *testing.T) {
@@ -923,8 +924,8 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.6 Notifications.
 	t.Run("Notifications", func(t *testing.T) {
 		t.Run("sender_and_recipient", func(t *testing.T) {
-			flatWhite := mustNewAccount(t, env.open.Host, "")
-			salmon := mustNewAccount(t, env.open.Host, "")
+			flatWhite := mustNewAccount(t, env.open.Host)
+			salmon := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, flatWhite, "")
 			c.MustRegister(t, salmon, "")
 
@@ -942,7 +943,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("self_mail", func(t *testing.T) {
-			selfAcct := mustNewAccount(t, env.open.Host, "")
+			selfAcct := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, selfAcct, "")
 			ch := loginNotifyChannel(t, c, selfAcct, nil)
 
@@ -961,11 +962,11 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 		t.Run("no_cross_account_leak", func(t *testing.T) {
 			env.mockPeer.SetRelayHandler(nil)
-			acctA := mustNewAccount(t, env.open.Host, "")
-			acctB := mustNewAccount(t, env.open.Host, "")
+			acctA := mustNewAccount(t, env.open.Host)
+			acctB := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, acctA, "")
 			c.MustRegister(t, acctB, "")
-			remote := mustNewAccount(t, env.mockPeer.Host, "")
+			remote := mustNewAccount(t, env.mockPeer.Host)
 			env.mockPeer.AddAccount(remote)
 
 			chB := loginNotifyChannel(t, c, acctB, nil)
@@ -996,8 +997,8 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.6 Rules.
 	t.Run("CloseOnReplaceAndDestroy", func(t *testing.T) {
 		t.Run("identity_replacement", func(t *testing.T) {
-			acct := mustNewAccount(t, env.open.Host, "")
-			bystander := mustNewAccount(t, env.open.Host, "")
+			acct := mustNewAccount(t, env.open.Host)
+			bystander := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, acct, "")
 			c.MustRegister(t, bystander, "")
 
@@ -1052,8 +1053,8 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("account_destruction", func(t *testing.T) {
-			doomed := mustNewAccount(t, env.open.Host, "")
-			bystander := mustNewAccount(t, env.open.Host, "")
+			doomed := mustNewAccount(t, env.open.Host)
+			bystander := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, doomed, "")
 			c.MustRegister(t, bystander, "")
 
@@ -1079,11 +1080,11 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §9.6 Rules.
 	t.Run("ChannelLimit", func(t *testing.T) {
-		acct := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 
-		conns := make([]*websocket.Conn, 0, 8)
-		for range 8 {
+		conns := make([]*websocket.Conn, 0, defaultChannelLimitPerAccount)
+		for range defaultChannelLimitPerAccount {
 			conns = append(conns, loginNotifyChannel(t, c, acct, nil))
 		}
 		defer func() {
@@ -1102,7 +1103,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §9.6 Rules, §13.4.
 	t.Run("Logging", func(t *testing.T) {
-		logAcct := mustNewAccount(t, env.open.Host, "")
+		logAcct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, logAcct, "")
 
 		before := len(env.open.Logs())
@@ -1117,25 +1118,9 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		assertTextPingPong(t, conn)
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 
-		var delta string
-		if strings.Contains(env.open.Logs(), "GET ") {
-			deadline := time.Now().Add(2 * time.Second)
-			for time.Now().Before(deadline) {
-				all := env.open.Logs()
-				if len(all) > before {
-					delta = all[before:]
-					if strings.Contains(delta, "GET notify") {
-						break
-					}
-				}
-				time.Sleep(50 * time.Millisecond)
-			}
-		}
-		time.Sleep(150 * time.Millisecond)
-		allLogs := env.open.Logs()
-		if len(allLogs) >= before {
-			delta = allLogs[before:]
-		}
+		allLogs, delta := waitForLogDelta(
+			env.open, before, "GET notify", 2*time.Second,
+		)
 
 		var notifyLines []string
 		for _, line := range strings.Split(delta, "\n") {
@@ -1174,7 +1159,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 		t.Run("LateLogin", func(t *testing.T) {
 			t.Parallel()
-			acct := mustNewAccount(t, env.open.Host, "")
+			acct := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, acct, "")
 			conn, chal := openNotifyChannel(t, c, nil)
 			time.Sleep(10500 * time.Millisecond)
@@ -1287,4 +1272,28 @@ func readRawWSTextFrame(t *testing.T, br *bufio.Reader) []byte {
 		t.Fatalf("read WS frame payload (%d bytes): %v", n, err)
 	}
 	return payload
+}
+
+func waitForLogDelta(
+	inst *Instance,
+	before int,
+	needle string,
+	timeout time.Duration,
+) (string, string) {
+	if strings.Contains(inst.Logs(), "GET ") {
+		deadline := time.Now().Add(timeout)
+		for time.Now().Before(deadline) {
+			all := inst.Logs()
+			if len(all) > before && strings.Contains(all[before:], needle) {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	time.Sleep(150 * time.Millisecond)
+	allLogs := inst.Logs()
+	if len(allLogs) < before {
+		return allLogs, ""
+	}
+	return allLogs, allLogs[before:]
 }

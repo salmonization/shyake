@@ -38,9 +38,7 @@ type exportSnapshot struct {
 }
 
 func testInstanceDataExport(t *testing.T, env *instanceEnv) {
-	// SPEC.md §16.3, §19.3: populate an instance, export, import into a new
-	// empty data_dir on the same host, verify API state and re-export, then
-	// test all 8 import rejection rules, non-empty data_dir, and smaller limits.
+	// SPEC.md §16.3, §19.3.
 	port, err := AllocPort()
 	if err != nil {
 		t.Fatalf("AllocPort: %v", err)
@@ -66,9 +64,8 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 		)
 	})
 
+	// SPEC.md §16.3.
 	t.Run("ImportIgnoresSmallerLimits", func(t *testing.T) {
-		// SPEC.md §16.3: import stores every envelope and entry even above the
-		// destination instance's max_envelope_size or mailbox quota.
 		importAndVerify(
 			t, env.serverCmd, host, port, env.clientIP,
 			peerOK, snap, defaultMaxEnvelopeSize, 1024,
@@ -79,13 +76,12 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 		testRejectNonEmptyDataDir(t, env.serverCmd, host, port, env.clientIP, snap)
 	})
 
+	// SPEC.md §16.3.
 	t.Run("RejectionChecks", func(t *testing.T) {
 		testExportRejectionChecks(t, env.serverCmd, host, port, env.clientIP, snap)
 	})
 
-	// SPEC.md §16.3 check 1: times inside endorsements and statements are not
-	// bounded by 2^53 - 1, so an endorsement with not_before and not_after
-	// above 2^53 - 1 MUST import cleanly.
+	// SPEC.md §16.3 check 1.
 	t.Run("EndorsementTimesAbove2_53", func(t *testing.T) {
 		e, err := ParseInstanceExport(snap.exportBytes, host)
 		if err != nil {
@@ -234,11 +230,11 @@ func populateAndExport(
 	cl := NewClient(inst.Host, defaultPowBits)
 	cl.SetLocalIP(clientIP)
 
-	acctA := mustNewAccount(t, host, "")
-	acctB := mustNewAccount(t, host, "")
-	destroyed := mustNewAccount(t, host, "")
-	remoteOK := mustNewAccount(t, peerOK.Host, "")
-	remoteFail := mustNewAccount(t, peerFail.Host, "")
+	acctA := mustNewAccount(t, host)
+	acctB := mustNewAccount(t, host)
+	destroyed := mustNewAccount(t, host)
+	remoteOK := mustNewAccount(t, peerOK.Host)
+	remoteFail := mustNewAccount(t, peerFail.Host)
 	peerOK.AddAccount(remoteOK)
 	peerFail.AddAccount(remoteFail)
 
@@ -246,7 +242,6 @@ func populateAndExport(
 	cl.MustRegister(t, acctB, "")
 	cl.MustRegister(t, destroyed, "")
 
-	// Identity replacement on acctA so statements and replaced_keys are populated.
 	origID, origRec := acctA.Identity, acctA.Recovery
 	now := NowUnix()
 	newID, _ := shyake.NewSigningKey()
@@ -282,11 +277,8 @@ func populateAndExport(
 	acctA.KEM = newKEM
 	acctA.Endorsement = newEnd
 
-	// SPEC.md §9.5.12, §16.3: attach 4 links (each with an 8192-byte
-	// openpgp_signature, mixing old and current identities) in an unsorted
-	// order across text, fingerprint, and identity_key so GET, export, and
-	// import must preserve the request and export order.
-	acctALinks := []shyake.Link{
+	// SPEC.md §9.5.12, §16.3.
+	unsortedAcctALinks := []shyake.Link{
 		mustBuildLink(
 			t, acctA.Address, acctA.Identity, acctA.Recovery,
 			32, shyake.MaxOpenPGPSignatureLen, 0xf0,
@@ -304,16 +296,14 @@ func populateAndExport(
 			32, shyake.MaxOpenPGPSignatureLen, 0x60,
 		),
 	}
-	putLinks(t, cl, acctA, acctALinks).AssertStatus(t, http.StatusOK)
+	putLinks(t, cl, acctA, unsortedAcctALinks).AssertStatus(t, http.StatusOK)
 
-	// SPEC.md §9.5.12: store a link on the account to be destroyed, then
-	// destroy it and check that the link never appears in the export.
+	// SPEC.md §9.5.12.
 	destroyedLink := mustBuildLink(
 		t, destroyed.Address, destroyed.Identity, destroyed.Recovery, 20, 128, 85,
 	)
 	putLinks(t, cl, destroyed, []shyake.Link{destroyedLink}).AssertStatus(t, http.StatusOK)
 
-	// Destroy one account.
 	respDel, err := cl.DoSigned(
 		context.Background(), http.MethodDelete,
 		"accounts/"+destroyed.Address.String(),
@@ -324,8 +314,6 @@ func populateAndExport(
 	}
 	respDel.AssertStatus(t, http.StatusOK)
 
-	// Store local mails (including one > 65536 bytes for smaller-limit import
-	// test) and a remote mail to peerOK.
 	envelopes := make(map[string][]byte)
 	raw1, id1 := cl.MustSubmitMail(t, acctB, acctA, "local 1", "hello one")
 	envelopes[id1.String()] = raw1
@@ -346,7 +334,6 @@ func populateAndExport(
 	rawSelf, idSelf := cl.MustSubmitMail(t, acctA, acctA, "note to self", "self mail body")
 	envelopes[idSelf.String()] = rawSelf
 
-	// Blocks: one by address, one by host.
 	for _, target := range []string{remoteOK.Address.String(), "eee.coffee"} {
 		respBlk, err := cl.DoSigned(
 			context.Background(), http.MethodPut,
@@ -358,7 +345,6 @@ func populateAndExport(
 		respBlk.AssertStatus(t, http.StatusOK)
 	}
 
-	// Three burn records covering relay=0 (local), relay=2 (done), relay=1 (failed).
 	postBurn := func(actor *Account, mailID shyake.MailID, wantRelay string) {
 		stmt, err := shyake.SignBurn(actor.Identity, mailID, actor.Address, NowUnix())
 		if err != nil {
@@ -394,7 +380,6 @@ func populateAndExport(
 	})
 	postBurn(acctA, idBurn1, "failed")
 
-	// Capture pre-export API snapshot.
 	idA := fetchIdentity(t, cl, acctA.Address)
 	idB := fetchIdentity(t, cl, acctB.Address)
 	inboxAList := fetchMailboxList(t, cl, acctA, "inbox")
@@ -432,7 +417,7 @@ func populateAndExport(
 	foundAcctALinks := false
 	for _, a := range parsed.Accounts {
 		if a.Address == acctA.Address {
-			assertLinksEqual(t, a.Links, acctALinks)
+			assertLinksEqual(t, a.Links, unsortedAcctALinks)
 			foundAcctALinks = true
 		}
 	}
@@ -440,7 +425,6 @@ func populateAndExport(
 		t.Fatalf("export missing account %s", acctA.Address)
 	}
 
-	// Verify the export contains all expected kinds and all three burn relay states.
 	seenRelays := make(map[uint8]bool)
 	for _, br := range parsed.Burns {
 		seenRelays[br.Relay] = true
@@ -550,159 +534,173 @@ func importAndVerifyOrSkip(
 	cl := NewClient(inst.Host, defaultPowBits)
 	cl.SetLocalIP(clientIP)
 
-	// Compare identities.
-	assertIdentityEqual(t, fetchIdentity(t, cl, snap.acctA.Address), snap.idA)
-	assertIdentityEqual(t, fetchIdentity(t, cl, snap.acctB.Address), snap.idB)
+	t.Run("identities", func(t *testing.T) {
+		assertIdentityEqual(t, fetchIdentity(t, cl, snap.acctA.Address), snap.idA)
+		assertIdentityEqual(t, fetchIdentity(t, cl, snap.acctB.Address), snap.idB)
+	})
 
-	// Compare mailbox lists (Mail ID, received_at, folder, order).
-	gotInboxA := fetchMailboxList(t, cl, snap.acctA, "inbox").Entries
-	gotSentA := fetchMailboxList(t, cl, snap.acctA, "sent").Entries
-	gotInboxB := fetchMailboxList(t, cl, snap.acctB, "inbox").Entries
-	gotSentB := fetchMailboxList(t, cl, snap.acctB, "sent").Entries
-	assertEntriesEqual(t, "acctA inbox", gotInboxA, snap.inboxA)
-	assertEntriesEqual(t, "acctA sent", gotSentA, snap.sentA)
-	assertEntriesEqual(t, "acctB inbox", gotInboxB, snap.inboxB)
-	assertEntriesEqual(t, "acctB sent", gotSentB, snap.sentB)
+	var selfReceivedAt uint64
+	// SPEC.md §16.3 check 5.
+	t.Run("mailbox_lists_and_self_mail", func(t *testing.T) {
+		gotInboxA := fetchMailboxList(t, cl, snap.acctA, "inbox").Entries
+		gotSentA := fetchMailboxList(t, cl, snap.acctA, "sent").Entries
+		gotInboxB := fetchMailboxList(t, cl, snap.acctB, "inbox").Entries
+		gotSentB := fetchMailboxList(t, cl, snap.acctB, "sent").Entries
+		assertEntriesEqual(t, "acctA inbox", gotInboxA, snap.inboxA)
+		assertEntriesEqual(t, "acctA sent", gotSentA, snap.sentA)
+		assertEntriesEqual(t, "acctB inbox", gotInboxB, snap.inboxB)
+		assertEntriesEqual(t, "acctB sent", gotSentB, snap.sentB)
 
-	// SPEC.md §16.3 check 5: mail to oneself appears in both folders with the
-	// same received_at, matching GET mail/<mail_id>.
-	selfInbox, okInbox := findMailboxEntry(gotInboxA, snap.selfMailID.String())
-	selfSent, okSent := findMailboxEntry(gotSentA, snap.selfMailID.String())
-	if !okInbox || !okSent {
-		t.Fatalf(
-			"self-mail %s missing after import (inbox=%v, sent=%v)",
-			snap.selfMailID, okInbox, okSent,
-		)
-	}
-	if selfInbox.ReceivedAt != selfSent.ReceivedAt {
-		t.Fatalf(
-			"self-mail %s received_at differs between inbox (%d) and sent (%d)",
-			snap.selfMailID, selfInbox.ReceivedAt, selfSent.ReceivedAt,
-		)
-	}
-	selfReceivedAt := selfInbox.ReceivedAt
+		selfInbox, okInbox := findMailboxEntry(gotInboxA, snap.selfMailID.String())
+		selfSent, okSent := findMailboxEntry(gotSentA, snap.selfMailID.String())
+		if !okInbox || !okSent {
+			t.Fatalf(
+				"self-mail %s missing after import (inbox=%v, sent=%v)",
+				snap.selfMailID, okInbox, okSent,
+			)
+		}
+		if selfInbox.ReceivedAt != selfSent.ReceivedAt {
+			t.Fatalf(
+				"self-mail %s received_at differs between inbox (%d) and sent (%d)",
+				snap.selfMailID, selfInbox.ReceivedAt, selfSent.ReceivedAt,
+			)
+		}
+		selfReceivedAt = selfInbox.ReceivedAt
+	})
 
-	// Compare fetched envelopes byte-for-byte.
-	for idStr, wantRaw := range snap.envelopes {
-		owner := snap.acctA
-		resp, err := cl.DoSigned(
-			context.Background(), http.MethodGet, "mail/"+idStr,
-			owner, shyake.KeyIdentity, 0, "", nil,
+	t.Run("envelopes_byte_identical", func(t *testing.T) {
+		for idStr, wantRaw := range snap.envelopes {
+			owner := snap.acctA
+			resp, err := cl.DoSigned(
+				context.Background(), http.MethodGet, "mail/"+idStr,
+				owner, shyake.KeyIdentity, 0, "", nil,
+			)
+			if err != nil {
+				t.Fatalf("GET mail/%s: %v", idStr, err)
+			}
+			resp.AssertStatus(t, http.StatusOK)
+			var got MailGetResponse
+			resp.DecodeJSON(t, &got)
+			gotRaw, err := shyake.DecodeBase64(got.Envelope)
+			if err != nil {
+				t.Fatalf("DecodeBase64 envelope %s: %v", idStr, err)
+			}
+			if !bytes.Equal(gotRaw, wantRaw) {
+				t.Fatalf("envelope %s bytes differ after import", idStr)
+			}
+			if idStr == snap.selfMailID.String() {
+				gotFolders := slices.Clone(got.Folders)
+				slices.Sort(gotFolders)
+				if !slices.Equal(gotFolders, []string{"inbox", "sent"}) {
+					t.Fatalf(
+						"self-mail %s folders = %v, want [inbox sent]",
+						idStr, gotFolders,
+					)
+				}
+				if got.ReceivedAt != selfReceivedAt {
+					t.Fatalf(
+						"GET mail/%s received_at = %d, want %d",
+						idStr, got.ReceivedAt, selfReceivedAt,
+					)
+				}
+			}
+		}
+	})
+
+	t.Run("blocks", func(t *testing.T) {
+		gotBlocks := fetchBlocks(t, cl, snap.acctA)
+		slices.Sort(gotBlocks)
+		wantBlocks := slices.Clone(snap.blocksA)
+		slices.Sort(wantBlocks)
+		if !slices.Equal(gotBlocks, wantBlocks) {
+			t.Fatalf("blocks = %v, want %v", gotBlocks, wantBlocks)
+		}
+	})
+
+	t.Run("burned_mails_still_gone", func(t *testing.T) {
+		for i, rawEnv := range snap.burnedEnvs {
+			sender := snap.acctA
+			if i == 0 {
+				sender = snap.acctB
+			}
+			respBurn := cl.SubmitEnvelope(t, sender, rawEnv, cl.PowBits)
+			respBurn.AssertError(t, http.StatusGone, "burned")
+		}
+	})
+
+	t.Run("destroyed_address_tombstone", func(t *testing.T) {
+		respDest, err := cl.DoRaw(
+			context.Background(), http.MethodGet,
+			"accounts/"+snap.destroyed.Address.String(), cl.Host, nil, nil,
 		)
 		if err != nil {
-			t.Fatalf("GET mail/%s: %v", idStr, err)
+			t.Fatalf("GET destroyed account after import: %v", err)
 		}
-		resp.AssertStatus(t, http.StatusOK)
-		var got MailGetResponse
-		resp.DecodeJSON(t, &got)
-		gotRaw, err := shyake.DecodeBase64(got.Envelope)
+		respDest.AssertError(t, http.StatusGone, "account_destroyed")
+		rereg := mustNewNamedAccount(t, host, snap.destroyed.Address.Local())
+		cl.Register(t, rereg, "").AssertError(t, http.StatusConflict, "address_taken")
+	})
+
+	// SPEC.md §16.3, §9.5.8.
+	t.Run("pre_import_cursor_invalid", func(t *testing.T) {
+		respCur, err := cl.DoSigned(
+			context.Background(), http.MethodGet,
+			"mail?folder=inbox&after="+snap.oldCursorA,
+			snap.acctA, shyake.KeyIdentity, 0, "", nil,
+		)
 		if err != nil {
-			t.Fatalf("DecodeBase64 envelope %s: %v", idStr, err)
+			t.Fatalf("GET mail with pre-import cursor: %v", err)
 		}
-		if !bytes.Equal(gotRaw, wantRaw) {
-			t.Fatalf("envelope %s bytes differ after import", idStr)
-		}
-		if idStr == snap.selfMailID.String() {
-			gotFolders := slices.Clone(got.Folders)
-			slices.Sort(gotFolders)
-			if !slices.Equal(gotFolders, []string{"inbox", "sent"}) {
-				t.Fatalf(
-					"self-mail %s folders = %v, want [inbox sent]",
-					idStr, gotFolders,
-				)
-			}
-			if got.ReceivedAt != selfReceivedAt {
-				t.Fatalf(
-					"GET mail/%s received_at = %d, want %d",
-					idStr, got.ReceivedAt, selfReceivedAt,
-				)
-			}
-		}
-	}
+		respCur.AssertError(t, http.StatusBadRequest, "bad_request")
+	})
 
-	// Compare blocks.
-	gotBlocks := fetchBlocks(t, cl, snap.acctA)
-	slices.Sort(gotBlocks)
-	wantBlocks := slices.Clone(snap.blocksA)
-	slices.Sort(wantBlocks)
-	if !slices.Equal(gotBlocks, wantBlocks) {
-		t.Fatalf("blocks = %v, want %v", gotBlocks, wantBlocks)
-	}
-
-	// Burned mails still answer 410 burned.
-	for i, rawEnv := range snap.burnedEnvs {
-		sender := snap.acctA
-		if i == 0 {
-			sender = snap.acctB
-		}
-		respBurn := cl.SubmitEnvelope(t, sender, rawEnv, cl.PowBits)
-		respBurn.AssertError(t, http.StatusGone, "burned")
-	}
-
-	// Destroyed address answers 410 account_destroyed and cannot be re-registered.
-	respDest, err := cl.DoRaw(
-		context.Background(), http.MethodGet,
-		"accounts/"+snap.destroyed.Address.String(), cl.Host, nil, nil,
-	)
-	if err != nil {
-		t.Fatalf("GET destroyed account after import: %v", err)
-	}
-	respDest.AssertError(t, http.StatusGone, "account_destroyed")
-	rereg := mustNewAccount(t, host, snap.destroyed.Address.Local())
-	cl.Register(t, rereg, "").AssertError(t, http.StatusConflict, "address_taken")
-
-	// Pre-import cursor is invalid (SPEC.md §16.3, §9.5.8 -> 400 bad_request).
-	respCur, err := cl.DoSigned(
-		context.Background(), http.MethodGet,
-		"mail?folder=inbox&after="+snap.oldCursorA,
-		snap.acctA, shyake.KeyIdentity, 0, "", nil,
-	)
-	if err != nil {
-		t.Fatalf("GET mail with pre-import cursor: %v", err)
-	}
-	respCur.AssertError(t, http.StatusBadRequest, "bad_request")
-
-	// Stop and re-export; compare with first export ignoring exported_at.
 	if err := inst.Stop(); err != nil {
 		t.Fatalf("stop imported instance: %v", err)
 	}
 	stopped = true
 
-	reExportPath := filepath.Join(workDir, "export2.shyi")
-	code2, out2, err2 := RunAction(context.Background(), cmd, "export", reExportPath, cfg)
-	if err2 != nil || code2 != 0 {
-		t.Fatalf("re-export failed: code=%d err=%v\noutput:\n%s", code2, err2, out2)
-	}
-	reRaw, err := os.ReadFile(reExportPath)
-	if err != nil {
-		t.Fatalf("read re-export: %v", err)
-	}
-	reParsed, err := ParseInstanceExport(reRaw, host)
-	if err != nil {
-		t.Fatalf("ParseInstanceExport (re-export): %v", err)
-	}
-	if err := CompareInstanceExports(snap.parsedExport, reParsed); err != nil {
-		t.Fatalf("re-export differs from original export: %v", err)
-	}
-	var reInboxAt, reSentAt uint64
-	var sawReInbox, sawReSent bool
-	for _, ent := range reParsed.Entries {
-		if ent.Address != snap.acctA.Address || ent.MailID != snap.selfMailID {
-			continue
-		}
-		if ent.Folder == ExportFolderInbox {
-			reInboxAt, sawReInbox = ent.ReceivedAt, true
-		}
-		if ent.Folder == ExportFolderSent {
-			reSentAt, sawReSent = ent.ReceivedAt, true
-		}
-	}
-	if !sawReInbox || !sawReSent || reInboxAt != reSentAt || reInboxAt != selfReceivedAt {
-		t.Fatalf(
-			"re-export self-mail received_at: inbox=(%v,%d) sent=(%v,%d) want %d",
-			sawReInbox, reInboxAt, sawReSent, reSentAt, selfReceivedAt,
+	t.Run("re_export_matches_original", func(t *testing.T) {
+		reExportPath := filepath.Join(workDir, "export2.shyi")
+		code2, out2, err2 := RunAction(
+			context.Background(), cmd, "export", reExportPath, cfg,
 		)
-	}
+		if err2 != nil || code2 != 0 {
+			t.Fatalf("re-export failed: code=%d err=%v\noutput:\n%s", code2, err2, out2)
+		}
+		reRaw, err := os.ReadFile(reExportPath)
+		if err != nil {
+			t.Fatalf("read re-export: %v", err)
+		}
+		reParsed, err := ParseInstanceExport(reRaw, host)
+		if err != nil {
+			t.Fatalf("ParseInstanceExport (re-export): %v", err)
+		}
+		err = CompareInstanceExportsIgnoringExportedAt(snap.parsedExport, reParsed)
+		if err != nil {
+			t.Fatalf("re-export differs from original export: %v", err)
+		}
+		var reInboxAt, reSentAt uint64
+		var sawReInbox, sawReSent bool
+		for _, ent := range reParsed.Entries {
+			if ent.Address != snap.acctA.Address || ent.MailID != snap.selfMailID {
+				continue
+			}
+			if ent.Folder == ExportFolderInbox {
+				reInboxAt, sawReInbox = ent.ReceivedAt, true
+			}
+			if ent.Folder == ExportFolderSent {
+				reSentAt, sawReSent = ent.ReceivedAt, true
+			}
+		}
+		if !sawReInbox || !sawReSent ||
+			reInboxAt != reSentAt || reInboxAt != selfReceivedAt {
+			t.Fatalf(
+				"re-export self-mail received_at: inbox=(%v,%d) sent=(%v,%d) "+
+					"want %d",
+				sawReInbox, reInboxAt, sawReSent, reSentAt, selfReceivedAt,
+			)
+		}
+	})
 	return true
 }
 
@@ -731,7 +729,7 @@ func testRejectNonEmptyDataDir(
 	}
 	cl1 := NewClient(inst1.Host, defaultPowBits)
 	cl1.SetLocalIP(clientIP)
-	existing := mustNewAccount(t, host, "")
+	existing := mustNewAccount(t, host)
 	cl1.MustRegister(t, existing, "")
 	if err := inst1.Stop(); err != nil {
 		t.Fatalf("stop non-empty instance: %v", err)
@@ -813,7 +811,7 @@ func testExportRejectionChecks(
 		if code == 0 || code == ExitUnsupported {
 			t.Fatalf("expected import rejection, got code=%d\noutput:\n%s", code, out)
 		}
-		// SPEC.md §16.3: after a failed import, the instance MUST stay empty.
+		// SPEC.md §16.3.
 		inst, err := StartInstance(context.Background(), cmd, cfg)
 		if err != nil {
 			t.Fatalf("start instance after rejected import: %v", err)
@@ -837,17 +835,15 @@ func testExportRejectionChecks(
 		}
 	}
 
-	// Check 1: wrong header host.
 	t.Run("Check1_WrongHeaderHost", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Host = "other.example"
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 1: account address has wrong host.
 	t.Run("Check1_AccountWrongHost", func(t *testing.T) {
 		e := cloneBase(t)
-		foreign := mustNewAccount(t, "other.example", "")
+		foreign := mustNewAccount(t, "other.example")
 		e.Accounts = append(e.Accounts, ExportAccount{
 			Address:     foreign.Address,
 			IdentityKey: foreign.Identity.PublicKey(),
@@ -857,14 +853,13 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 1: malformed binary object inside envelope record.
 	t.Run("Check1_MalformedEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Envelopes[0].Raw = []byte("not-a-valid-envelope")
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 1: envelope created_at is 2^53 (above 2^53 - 1, SPEC.md §16.3).
+	// SPEC.md §16.3.
 	t.Run("Check1_EnvelopeCreatedAtTooLarge", func(t *testing.T) {
 		e := cloneBase(t)
 		rawEnv, err := CraftEnvelope(
@@ -899,29 +894,26 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 2: duplicate address in kind 1.
 	t.Run("Check2_DuplicateAccount", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Accounts = append(e.Accounts, e.Accounts[0])
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 2: address appears in both kind 1 and kind 2.
 	t.Run("Check2_AccountAndDestroyedOverlap", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Destroyed = append(e.Destroyed, e.Accounts[0].Address)
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: account endorsement signed by wrong key.
 	t.Run("Check3_BadEndorsementSig", func(t *testing.T) {
 		e := cloneBase(t)
-		other := mustNewAccount(t, host, "")
+		other := mustNewAccount(t, host)
 		e.Accounts[0].Endorsement = other.Endorsement.Marshal()
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: account endorsement validity exceeds 90 days (SPEC.md §6.4, §16.3).
+	// SPEC.md §6.4, §16.3.
 	t.Run("Check3_EndorsementValidityTooLong", func(t *testing.T) {
 		e := cloneBase(t)
 		now := NowUnix()
@@ -946,7 +938,6 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: replaced_keys length does not match statements length.
 	t.Run("Check3_ReplacedKeysMismatch", func(t *testing.T) {
 		e := cloneBase(t)
 		for i := range e.Accounts {
@@ -958,7 +949,6 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: identity_key repeated in replaced_keys.
 	t.Run("Check3_RepeatedIdentityKey", func(t *testing.T) {
 		e := cloneBase(t)
 		for i := range e.Accounts {
@@ -970,8 +960,7 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: link fingerprint does not belong to the account
-	// (SPEC.md §16.3 check 3, §9.5.12).
+	// SPEC.md §16.3 check 3, §9.5.12.
 	t.Run("Check3_LinkBadFingerprint", func(t *testing.T) {
 		e := cloneBase(t)
 		badLink := mustBuildLink(
@@ -992,8 +981,7 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: link text fingerprint does not match the link's keys
-	// (SPEC.md §16.3 check 3, §8.7 check 2).
+	// SPEC.md §16.3 check 3, §8.7 check 2.
 	t.Run("Check3_LinkKeysFingerprintMismatch", func(t *testing.T) {
 		e := cloneBase(t)
 		replaced := false
@@ -1011,7 +999,7 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 3: account has more than 4 links (SPEC.md §16.3 check 3).
+	// SPEC.md §16.3 check 3.
 	t.Run("Check3_TooManyLinks", func(t *testing.T) {
 		e := cloneBase(t)
 		extra := mustBuildLink(
@@ -1032,14 +1020,12 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 4: duplicate envelope with same Mail ID.
 	t.Run("Check4_DuplicateEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Envelopes = append(e.Envelopes, e.Envelopes[0])
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 4: orphan envelope with no entry referencing it.
 	t.Run("Check4_OrphanEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
 		orphanRaw, orphanID := SealMail(t, snap.acctB, snap.acctA, 0, "orphan", "none")
@@ -1047,10 +1033,9 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 5: entry names an account not in the export.
 	t.Run("Check5_EntryUnknownAccount", func(t *testing.T) {
 		e := cloneBase(t)
-		ghost := mustNewAccount(t, host, "")
+		ghost := mustNewAccount(t, host)
 		e.Entries = append(e.Entries, ExportEntry{
 			Address:    ghost.Address,
 			Folder:     ExportFolderInbox,
@@ -1060,7 +1045,6 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 5: entry names an envelope not in kind 3.
 	t.Run("Check5_EntryUnknownEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
 		var missingID shyake.MailID
@@ -1074,7 +1058,6 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 5: inbox entry where account is sender rather than recipient.
 	t.Run("Check5_EntryWrongFolderParty", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Entries = append(e.Entries, ExportEntry{
@@ -1086,15 +1069,13 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 5: duplicate entry.
 	t.Run("Check5_DuplicateEntry", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Entries = append(e.Entries, e.Entries[0])
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 5: mail to oneself with different received_at in inbox and sent
-	// (SPEC.md §16.3 check 5).
+	// SPEC.md §16.3 check 5.
 	t.Run("Check5_SelfMailDifferentReceivedAt", func(t *testing.T) {
 		e := cloneBase(t)
 		mutated := false
@@ -1113,10 +1094,9 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 6: block names an unknown account.
 	t.Run("Check6_BlockUnknownAccount", func(t *testing.T) {
 		e := cloneBase(t)
-		ghost := mustNewAccount(t, host, "")
+		ghost := mustNewAccount(t, host)
 		e.Blocks = append(e.Blocks, ExportBlock{
 			Address: ghost.Address,
 			Target:  "eee.coffee",
@@ -1124,21 +1104,18 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 6: duplicate block.
 	t.Run("Check6_DuplicateBlock", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Blocks = append(e.Blocks, e.Blocks[0])
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 7: duplicate burn record.
 	t.Run("Check7_DuplicateBurnRecord", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Burns = append(e.Burns, e.Burns[0])
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 7: burn record Mail ID collides with stored envelope.
 	t.Run("Check7_BurnConflictsWithEnvelope", func(t *testing.T) {
 		e := cloneBase(t)
 		e.Burns = append(e.Burns, ExportBurn{
@@ -1152,13 +1129,12 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 7: burn record with neither sender nor recipient on this host.
 	t.Run("Check7_BurnWrongHost", func(t *testing.T) {
 		e := cloneBase(t)
 		var id shyake.MailID
 		id[0] = 0x7c
-		f1 := mustNewAccount(t, "other1.example", "")
-		f2 := mustNewAccount(t, "other2.example", "")
+		f1 := mustNewAccount(t, "other1.example")
+		f2 := mustNewAccount(t, "other2.example")
 		e.Burns = append(e.Burns, ExportBurn{
 			MailID:    id,
 			Sender:    f1.Address,
@@ -1170,12 +1146,11 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 7: burn statement actor is neither sender nor recipient.
 	t.Run("Check7_BurnStatementWrongActor", func(t *testing.T) {
 		e := cloneBase(t)
 		for i := range e.Burns {
 			if e.Burns[i].HasStatement {
-				third := mustNewAccount(t, host, "")
+				third := mustNewAccount(t, host)
 				badStmt, err := shyake.SignBurn(
 					third.Identity, e.Burns[i].MailID, third.Address, NowUnix(),
 				)
@@ -1190,7 +1165,6 @@ func testExportRejectionChecks(
 		assertRejected(t, mustMarshal(t, e))
 	})
 
-	// Check 8: wrong end record count.
 	t.Run("Check8_WrongEndRecordCount", func(t *testing.T) {
 		e := cloneBase(t)
 		recs, err := e.RawRecords()
@@ -1207,7 +1181,6 @@ func testExportRejectionChecks(
 		assertRejected(t, raw)
 	})
 
-	// Check 8: wrong end record hash.
 	t.Run("Check8_WrongEndHash", func(t *testing.T) {
 		e := cloneBase(t)
 		recs, err := e.RawRecords()
@@ -1225,7 +1198,6 @@ func testExportRejectionChecks(
 		assertRejected(t, raw)
 	})
 
-	// Check 8 / framing: trailing byte after end record.
 	t.Run("Check8_TrailingBytesAfterEnd", func(t *testing.T) {
 		raw := append(bytes.Clone(snap.exportBytes), 0x00)
 		assertRejected(t, raw)

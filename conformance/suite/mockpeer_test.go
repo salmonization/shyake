@@ -14,9 +14,9 @@ func TestMockPeerEndpointsAndOverrides(t *testing.T) {
 	mp := NewMockPeer()
 	defer mp.Close()
 
-	acct, err := NewAccount(mp.Host, "salmon")
+	acct, err := NewNamedAccount(mp.Host, "salmon")
 	if err != nil {
-		t.Fatalf("NewAccount: %v", err)
+		t.Fatalf("NewNamedAccount: %v", err)
 	}
 	mp.AddAccount(acct)
 

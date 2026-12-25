@@ -10,10 +10,10 @@ func buildSampleExport(t *testing.T, host string) *InstanceExport {
 	t.Helper()
 	now := NowUnix()
 
-	acct1 := mustNewAccount(t, host, "salmon")
-	acct2 := mustNewAccount(t, host, "flat_white")
-	destroyed := mustNewAccount(t, host, "destroyed_user")
-	remote := mustNewAccount(t, "127.0.0.1:19999", "espresso")
+	acct1 := mustNewNamedAccount(t, host, "salmon")
+	acct2 := mustNewNamedAccount(t, host, "flat_white")
+	destroyed := mustNewNamedAccount(t, host, "destroyed_user")
+	remote := mustNewNamedAccount(t, "127.0.0.1:19999", "espresso")
 
 	origID := acct1.Identity.PublicKey()
 	newID, _ := shyake.NewSigningKey()
@@ -149,88 +149,108 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	parsed, err := ParseInstanceExport(raw, host)
-	if err != nil {
-		t.Fatalf("ParseInstanceExport: %v", err)
-	}
-	if err := CompareInstanceExports(sample, parsed); err != nil {
-		t.Fatalf("CompareInstanceExports: %v", err)
-	}
-
-	parsed.ExportedAt += 100
-	if err := CompareInstanceExports(sample, parsed); err != nil {
-		t.Fatalf("CompareInstanceExports different exported_at: %v", err)
-	}
-
-	if _, err := ParseInstanceExport(raw, "127.0.0.1:19999"); err == nil {
-		t.Fatal("expected wrong host to fail")
-	}
-
-	badMagic := append([]byte(nil), raw...)
-	badMagic[0] = 'X'
-	if _, err := ParseInstanceExport(badMagic, host); err == nil {
-		t.Fatal("expected bad magic to fail")
-	}
-
-	trailing := append(append([]byte(nil), raw...), 0x00)
-	if _, err := ParseInstanceExport(trailing, host); err == nil {
-		t.Fatal("expected trailing bytes to fail")
-	}
-
 	recs, err := sample.RawRecords()
 	if err != nil {
 		t.Fatalf("RawRecords: %v", err)
 	}
-	swapped := append([]RawExportRecord(nil), recs...)
-	swapped[0], swapped[len(swapped)-1] = swapped[len(swapped)-1], swapped[0]
-	badOrderRaw, err := MarshalRawExport(host, sample.ExportedAt, swapped, nil)
-	if err != nil {
-		t.Fatalf("MarshalRawExport swapped: %v", err)
-	}
-	if _, err := ParseInstanceExport(badOrderRaw, host); err == nil {
-		t.Fatal("expected decreasing kind order to fail")
-	}
 
-	dirtyBody := append([]RawExportRecord(nil), recs...)
-	dirtyBody[0].Body = append(append([]byte(nil), dirtyBody[0].Body...), 0x00)
-	dirtyRaw, err := MarshalRawExport(host, sample.ExportedAt, dirtyBody, nil)
-	if err != nil {
-		t.Fatalf("MarshalRawExport dirty body: %v", err)
-	}
-	if _, err := ParseInstanceExport(dirtyRaw, host); err == nil {
-		t.Fatal("expected trailing bytes in record body to fail")
-	}
+	t.Run("round_trip_and_exported_at_ignored", func(t *testing.T) {
+		parsed, err := ParseInstanceExport(raw, host)
+		if err != nil {
+			t.Fatalf("ParseInstanceExport: %v", err)
+		}
+		if err := CompareInstanceExportsIgnoringExportedAt(sample, parsed); err != nil {
+			t.Fatalf("CompareInstanceExportsIgnoringExportedAt: %v", err)
+		}
 
-	badEntries := buildSampleExport(t, host)
-	badEntries.Entries[0], badEntries.Entries[1] = badEntries.Entries[1], badEntries.Entries[0]
-	badEntriesRaw, err := badEntries.Marshal()
-	if err != nil {
-		t.Fatalf("Marshal bad entries: %v", err)
-	}
-	if _, err := ParseInstanceExport(badEntriesRaw, host); err == nil {
-		t.Fatal("expected descending received_at in same folder to fail")
-	}
+		parsed.ExportedAt += 100
+		if err := CompareInstanceExportsIgnoringExportedAt(sample, parsed); err != nil {
+			t.Fatalf("different exported_at: %v", err)
+		}
+	})
 
-	wrongCount := uint64(len(recs) + 1)
-	badCountRaw, err := MarshalRawExport(
-		host, sample.ExportedAt, recs, &EndRecordOverride{Records: &wrongCount},
-	)
-	if err != nil {
-		t.Fatalf("MarshalRawExport wrong count: %v", err)
-	}
-	if _, err := ParseInstanceExport(badCountRaw, host); err == nil {
-		t.Fatal("expected wrong end record count to fail")
-	}
+	t.Run("wrong_host", func(t *testing.T) {
+		if _, err := ParseInstanceExport(raw, "127.0.0.1:19999"); err == nil {
+			t.Fatal("expected wrong host to fail")
+		}
+	})
 
-	var wrongHash [32]byte
-	wrongHash[0] = 0xff
-	badHashRaw, err := MarshalRawExport(
-		host, sample.ExportedAt, recs, &EndRecordOverride{Hash: &wrongHash},
-	)
-	if err != nil {
-		t.Fatalf("MarshalRawExport wrong hash: %v", err)
-	}
-	if _, err := ParseInstanceExport(badHashRaw, host); err == nil {
-		t.Fatal("expected wrong end hash to fail")
-	}
+	t.Run("bad_magic", func(t *testing.T) {
+		badMagic := append([]byte(nil), raw...)
+		badMagic[0] = 'X'
+		if _, err := ParseInstanceExport(badMagic, host); err == nil {
+			t.Fatal("expected bad magic to fail")
+		}
+	})
+
+	t.Run("trailing_bytes", func(t *testing.T) {
+		trailing := append(append([]byte(nil), raw...), 0x00)
+		if _, err := ParseInstanceExport(trailing, host); err == nil {
+			t.Fatal("expected trailing bytes to fail")
+		}
+	})
+
+	t.Run("decreasing_kind_order", func(t *testing.T) {
+		swapped := append([]RawExportRecord(nil), recs...)
+		swapped[0], swapped[len(swapped)-1] = swapped[len(swapped)-1], swapped[0]
+		badOrderRaw, err := MarshalRawExport(host, sample.ExportedAt, swapped, nil)
+		if err != nil {
+			t.Fatalf("MarshalRawExport swapped: %v", err)
+		}
+		if _, err := ParseInstanceExport(badOrderRaw, host); err == nil {
+			t.Fatal("expected decreasing kind order to fail")
+		}
+	})
+
+	t.Run("trailing_bytes_in_record_body", func(t *testing.T) {
+		dirtyBody := append([]RawExportRecord(nil), recs...)
+		dirtyBody[0].Body = append(append([]byte(nil), dirtyBody[0].Body...), 0x00)
+		dirtyRaw, err := MarshalRawExport(host, sample.ExportedAt, dirtyBody, nil)
+		if err != nil {
+			t.Fatalf("MarshalRawExport dirty body: %v", err)
+		}
+		if _, err := ParseInstanceExport(dirtyRaw, host); err == nil {
+			t.Fatal("expected trailing bytes in record body to fail")
+		}
+	})
+
+	t.Run("descending_received_at_in_folder", func(t *testing.T) {
+		badEntries := buildSampleExport(t, host)
+		badEntries.Entries[0], badEntries.Entries[1] =
+			badEntries.Entries[1], badEntries.Entries[0]
+		badEntriesRaw, err := badEntries.Marshal()
+		if err != nil {
+			t.Fatalf("Marshal bad entries: %v", err)
+		}
+		if _, err := ParseInstanceExport(badEntriesRaw, host); err == nil {
+			t.Fatal("expected descending received_at in same folder to fail")
+		}
+	})
+
+	t.Run("wrong_end_record_count", func(t *testing.T) {
+		wrongCount := uint64(len(recs) + 1)
+		badCountRaw, err := MarshalRawExport(
+			host, sample.ExportedAt, recs, &EndRecordOverride{Records: &wrongCount},
+		)
+		if err != nil {
+			t.Fatalf("MarshalRawExport wrong count: %v", err)
+		}
+		if _, err := ParseInstanceExport(badCountRaw, host); err == nil {
+			t.Fatal("expected wrong end record count to fail")
+		}
+	})
+
+	t.Run("wrong_end_hash", func(t *testing.T) {
+		var wrongHash [32]byte
+		wrongHash[0] = 0xff
+		badHashRaw, err := MarshalRawExport(
+			host, sample.ExportedAt, recs, &EndRecordOverride{Hash: &wrongHash},
+		)
+		if err != nil {
+			t.Fatalf("MarshalRawExport wrong hash: %v", err)
+		}
+		if _, err := ParseInstanceExport(badHashRaw, host); err == nil {
+			t.Fatal("expected wrong end hash to fail")
+		}
+	})
 }

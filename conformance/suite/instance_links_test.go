@@ -133,7 +133,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.1, §9.5.12, §9.3.
 	t.Run("RequestBody", func(t *testing.T) {
 		vecs := loadLinksBodyVectors(t)
-		acct := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 		target := "accounts/" + acct.Address.String() + "/links"
 
@@ -295,7 +295,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 	// SPEC.md §9.1.
 	t.Run("BodySizeLimit", func(t *testing.T) {
 		const maxLinksBody = 131072
-		acct := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 		target := "accounts/" + acct.Address.String() + "/links"
 
@@ -356,7 +356,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §8.7, §9.4, §9.5.2, §9.5.12.
 	t.Run("StorageAndReplace", func(t *testing.T) {
-		acct := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 
 		t.Run("one_link", func(t *testing.T) {
@@ -469,8 +469,8 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 
 	// SPEC.md §8.7, §9.3, §9.5.12.
 	t.Run("ValidationErrors", func(t *testing.T) {
-		acct := mustNewAccount(t, env.open.Host, "")
-		other := mustNewAccount(t, env.open.Host, "")
+		acct := mustNewAccount(t, env.open.Host)
+		other := mustNewAccount(t, env.open.Host)
 		c.MustRegister(t, acct, "")
 		c.MustRegister(t, other, "")
 		target := "accounts/" + acct.Address.String() + "/links"
@@ -632,7 +632,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 	// SPEC.md §8.7, §9.5.5, §9.5.6, §9.5.12.
 	t.Run("IdentityReplacementAndDestruction", func(t *testing.T) {
 		t.Run("kept_across_replacement_and_old_and_new_accepted", func(t *testing.T) {
-			acct := mustNewAccount(t, env.open.Host, "")
+			acct := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, acct, "")
 			origID, origRec := acct.Identity, acct.Recovery
 
@@ -709,7 +709,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 		})
 
 		t.Run("deleted_on_destruction", func(t *testing.T) {
-			doomed := mustNewAccount(t, env.open.Host, "")
+			doomed := mustNewAccount(t, env.open.Host)
 			c.MustRegister(t, doomed, "")
 
 			l := mustBuildLink(
@@ -767,7 +767,7 @@ func TestLinksBodyVectorsLoad(t *testing.T) {
 }
 
 func TestBuildLinkMatchesLib(t *testing.T) {
-	acct := mustNewAccount(t, "127.0.0.1:18080", "salmon")
+	acct := mustNewNamedAccount(t, "127.0.0.1:18080", "salmon")
 	l := mustBuildLink(t, acct.Address, acct.Identity, acct.Recovery, 20, 128, 1)
 	if err := shyake.CheckLinkToStore(
 		acct.Address, &l, acct.Fingerprint(), nil,

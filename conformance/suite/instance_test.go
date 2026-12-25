@@ -49,12 +49,12 @@ func TestInstance(t *testing.T) {
 	auditor := NewLogAuditor()
 	clientIP := ""
 	if ProbeClientLoopbackIP() {
-		clientIP = clientLoopbackIP
+		clientIP = clientSourceLoopbackIP
 		auditor.SetClientIP(clientIP)
 	} else {
 		t.Logf(
 			"%s is not bindable on this host; unported client IP log check skipped",
-			clientLoopbackIP,
+			clientSourceLoopbackIP,
 		)
 	}
 
@@ -180,11 +180,20 @@ func TestInstance(t *testing.T) {
 	})
 }
 
-func mustNewAccount(t *testing.T, host, local string) *Account {
+func mustNewAccount(t *testing.T, host string) *Account {
 	t.Helper()
-	acct, err := NewAccount(host, local)
+	acct, err := NewAccount(host)
 	if err != nil {
-		t.Fatalf("NewAccount(%q, %q): %v", host, local, err)
+		t.Fatalf("NewAccount(%q): %v", host, err)
+	}
+	return acct
+}
+
+func mustNewNamedAccount(t *testing.T, host, local string) *Account {
+	t.Helper()
+	acct, err := NewNamedAccount(host, local)
+	if err != nil {
+		t.Fatalf("NewNamedAccount(%q, %q): %v", host, local, err)
 	}
 	return acct
 }
