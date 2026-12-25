@@ -94,8 +94,7 @@ func ParseContent(b []byte) (*Content, error) {
 		return nil, malformed(ReasonContentType, "content_type")
 	}
 	r.fixed(c.MessageID[:], "message_id")
-	c.To = r.recipients("to", 0)
-	c.Cc = r.recipients("cc", len(c.To))
+	c.To, c.Cc = r.recipientLists()
 	if r.err == nil {
 		if reason := recipientsReason(c.To, c.Cc); reason != "" {
 			return nil, malformed(reason, "recipients")
@@ -142,12 +141,18 @@ func ParseContent(b []byte) (*Content, error) {
 // recipients reads a list of to or cc. before is the number of addresses
 // read already, and the two lists hold at most MaxRecipients together
 // (SPEC.md §6.6).
-func (r *reader) recipients(field string, before int) []Address {
+func (r *reader) recipientLists() (to, cc []Address) {
+	to = r.recipientList("to", MaxRecipients)
+	cc = r.recipientList("cc", MaxRecipients-len(to))
+	return to, cc
+}
+
+func (r *reader) recipientList(field string, room int) []Address {
 	n := r.u16(field)
 	if r.err != nil {
 		return nil
 	}
-	if before+int(n) > MaxRecipients {
+	if int(n) > room {
 		r.fail(ReasonListLength, field)
 		return nil
 	}
