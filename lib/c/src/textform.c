@@ -2,10 +2,10 @@
 
 #include "internal.h"
 
-static const char b64_enc[64] =
+static const char b64_enc[65] =
 	"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-static const char hex_enc[16] = "0123456789abcdef";
+static const char hex_enc[17] = "0123456789abcdef";
 
 static int b64_val(u8 c)
 {
