@@ -69,7 +69,6 @@ const (
 	ReasonPhraseWord        = "unknown_word"
 	ReasonPhraseChecksum    = "bad_checksum"
 	ReasonPhraseLength      = "word_count"
-	ReasonNonceLength       = "nonce_length"
 	ReasonVerificationURI   = "verification_uri"
 	ReasonJSONSyntax        = "json_syntax"
 	ReasonJSONDuplicate     = "json_duplicate_name"

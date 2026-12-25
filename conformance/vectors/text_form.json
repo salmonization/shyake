@@ -1,7 +1,7 @@
 {
   "topic": "text_form",
   "spec": "SPEC.md §6.2",
-  "description": "Text forms. base64url is RFC 4648 Section 5 without padding. hex is lowercase. A hex vector with a length gives the byte length the decoder expects.",
+  "description": "Text forms. base64url is RFC 4648 Section 5 without padding. hex is lowercase. A hex vector with a length gives the byte length the decoder expects. Every invalid vector fails with reason text_form, hex of the wrong length included.",
   "source": "Written by hand.",
   "base64url_valid": [
     {
@@ -45,47 +45,56 @@
     {
       "name": "padding",
       "description": "Padding characters.",
-      "text": "AA=="
+      "text": "AA==",
+      "reason": "text_form"
     },
     {
       "name": "padding_one",
       "description": "One padding character.",
-      "text": "AAE="
+      "text": "AAE=",
+      "reason": "text_form"
     },
     {
       "name": "std_alphabet_plus",
       "description": "The standard alphabet's +.",
-      "text": "+_8"
+      "text": "+_8",
+      "reason": "text_form"
     },
     {
       "name": "std_alphabet_slash",
       "description": "The standard alphabet's /.",
-      "text": "-/8"
+      "text": "-/8",
+      "reason": "text_form"
     },
     {
       "name": "one_char",
       "description": "A length of 1 mod 4 cannot occur.",
-      "text": "A"
+      "text": "A",
+      "reason": "text_form"
     },
     {
       "name": "newline",
       "description": "A line break.",
-      "text": "AA\nAA"
+      "text": "AA\nAA",
+      "reason": "text_form"
     },
     {
       "name": "space",
       "description": "A space.",
-      "text": "AA AA"
+      "text": "AA AA",
+      "reason": "text_form"
     },
     {
       "name": "trailing_bits_two_chars",
       "description": "AB: the 4 unused bits of the last character are not zero. AA is the only text form of the byte 0x00.",
-      "text": "AB"
+      "text": "AB",
+      "reason": "text_form"
     },
     {
       "name": "trailing_bits_three_chars",
       "description": "AAF: the 2 unused bits of the last character are not zero.",
-      "text": "AAF"
+      "text": "AAF",
+      "reason": "text_form"
     }
   ],
   "hex_valid": [
@@ -107,43 +116,50 @@
       "name": "uppercase",
       "description": "Uppercase digits.",
       "text": "00FF",
-      "length": 2
+      "length": 2,
+      "reason": "text_form"
     },
     {
       "name": "mixed_case",
       "description": "One uppercase digit.",
       "text": "00fF",
-      "length": 2
+      "length": 2,
+      "reason": "text_form"
     },
     {
       "name": "not_hex",
       "description": "A character outside the alphabet.",
       "text": "0g",
-      "length": 1
+      "length": 1,
+      "reason": "text_form"
     },
     {
       "name": "odd",
       "description": "An odd number of digits.",
       "text": "0ff",
-      "length": 2
+      "length": 2,
+      "reason": "text_form"
     },
     {
       "name": "short",
       "description": "Fewer bytes than expected.",
       "text": "00ff",
-      "length": 3
+      "length": 3,
+      "reason": "text_form"
     },
     {
       "name": "long",
       "description": "More bytes than expected.",
       "text": "00ff00",
-      "length": 2
+      "length": 2,
+      "reason": "text_form"
     },
     {
       "name": "prefix",
       "description": "A 0x prefix.",
       "text": "0x00ff",
-      "length": 3
+      "length": 3,
+      "reason": "text_form"
     }
   ]
 }

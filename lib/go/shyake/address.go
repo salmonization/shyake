@@ -11,8 +11,11 @@ import (
 // (SPEC.md §4.1.1).
 var ErrAddress = errors.New("shyake: address invalid")
 
-// MaxAddressLen is the largest address, in bytes (SPEC.md §4.1.1).
-const MaxAddressLen = 255
+// Largest address and host, in bytes (SPEC.md §4.1.1).
+const (
+	MaxAddressLen = 255
+	MaxHostLen    = 250
+)
 
 // Address is a canonical address (SPEC.md §4.1.1). Only ParseAddress and
 // CanonicalizeAddress make one. The zero Address does not encode.
@@ -60,7 +63,7 @@ func (a Address) Host() string {
 
 // ParseHost accepts a host only in canonical form (SPEC.md §4.1.1).
 func ParseHost(s string) (string, error) {
-	if len(s) > MaxAddressLen || !validHost(s) {
+	if !validHost(s) {
 		return "", ErrAddress
 	}
 	return s, nil
@@ -94,6 +97,9 @@ func validLocal(s string) bool {
 }
 
 func validHost(s string) bool {
+	if len(s) > MaxHostLen {
+		return false
+	}
 	name, port, hasPort := strings.Cut(s, ":")
 	if hasPort && !validPort(port) {
 		return false

@@ -123,6 +123,11 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 Every invalid vector breaks exactly one rule, so an implementation that checks the rules in another
 order still gets the same reason.
 
+The invalid vectors of `text_form.json`, `nonce_text_invalid` of `pow.json`, and
+`verification_uri_invalid` of `fingerprint.json` carry a `reason` too. The address of a
+verification URI is the text between `shyake:` and the first `?fp=`, and its hex is the rest, so a
+`?` in the address gives `noncanonical_address` and anything after the hex gives `text_form`.
+
 Other failures:
 
 | Reason | Meaning |

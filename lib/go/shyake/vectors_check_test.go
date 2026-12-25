@@ -269,8 +269,8 @@ func checkTextForm(t *testing.T) {
 		}
 	}
 	for _, v := range f.Base64Invalid {
-		if _, err := DecodeBase64(v.Text); err == nil {
-			t.Errorf("%s: base64url %q accepted", v.Name, v.Text)
+		if _, err := DecodeBase64(v.Text); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: base64url %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 	for _, v := range f.HexValid {
@@ -280,8 +280,8 @@ func checkTextForm(t *testing.T) {
 		}
 	}
 	for _, v := range f.HexInvalid {
-		if _, err := DecodeHex(v.Text, v.Length); err == nil {
-			t.Errorf("%s: hex %q accepted", v.Name, v.Text)
+		if _, err := DecodeHex(v.Text, v.Length); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: hex %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 }
@@ -803,8 +803,8 @@ func checkFingerprint(t *testing.T, keys *vkeys) {
 		}
 	}
 	for _, v := range f.URIInvalid {
-		if _, _, err := ParseVerificationURI(v.URI); err == nil {
-			t.Errorf("%s: %q accepted", v.Name, v.URI)
+		if _, _, err := ParseVerificationURI(v.URI); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: %q: %v, want %s", v.Name, v.URI, err, v.Reason)
 		}
 	}
 }
@@ -944,8 +944,8 @@ func checkPow(t *testing.T) {
 		}
 	}
 	for _, v := range f.NonceInvalid {
-		if _, err := ParsePowNonce(v.Text); err == nil {
-			t.Errorf("%s: %q accepted", v.Name, v.Text)
+		if _, err := ParsePowNonce(v.Text); ReasonOf(err) != v.Reason {
+			t.Errorf("%s: %q: %v, want %s", v.Name, v.Text, err, v.Reason)
 		}
 	}
 }

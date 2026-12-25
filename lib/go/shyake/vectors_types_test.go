@@ -177,6 +177,7 @@ type textInvalid struct {
 	Description string `json:"description"`
 	Text        string `json:"text"`
 	Length      int    `json:"length,omitempty"`
+	Reason      string `json:"reason"`
 }
 
 type padmeFile struct {
@@ -475,6 +476,7 @@ type uriInvalid struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	URI         string `json:"uri"`
+	Reason      string `json:"reason"`
 }
 
 type fingerprintFile struct {
@@ -590,6 +592,7 @@ type powNonceText struct {
 	Description string `json:"description"`
 	Text        string `json:"text"`
 	Nonce       hexb   `json:"nonce,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 type powFile struct {

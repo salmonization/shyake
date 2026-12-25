@@ -341,6 +341,7 @@ func (g *gen) genAddress() addressFile {
 	)}
 	long63 := strings.Repeat("a", 63)
 	host222 := long63 + "." + long63 + "." + long63 + "." + strings.Repeat("b", 30)
+	host250 := host222 + strings.Repeat("b", 28)
 	local32 := "abcdefghijklmnopqrstuvwxyz012345"
 	valid := []struct{ name, desc, in string }{
 		{"salmon", "An ordinary address.", addrSalmon},
@@ -443,6 +444,10 @@ func (g *gen) genAddress() addressFile {
 			"Labels of digits only before a last label that is not: a domain name.",
 			"1.2.3.example", "1.2.3.example",
 		},
+		{
+			"host_250_bytes", "A host of 250 bytes, the longest (§4.1.1).",
+			host250, host250,
+		},
 	}
 	ipv4Valid := []struct{ name, desc, in string }{
 		{"host_ipv4_127", "In 127.0.0.0/8.", "127.0.0.1"},
@@ -477,17 +482,20 @@ func (g *gen) genAddress() addressFile {
 		{"host_digits", "One label of digits only.", "1234"},
 		{"host_digit_last_label", "A last label of digits only.", "example.123"},
 		{"host_ipv4_public_port", "Public, with a port.", "8.8.8.8:8787"},
+		{"host_251_bytes", "A host of 251 bytes: at most 250 (§4.1.1).", host250 + "b"},
 	}
 	return f
 }
 
 func (g *gen) genTextForm() textFormFile {
+	const tf = ReasonTextForm
 	return textFormFile{
 		fileHeader: header(
 			"text_form", "SPEC.md §6.2",
 			"Text forms. base64url is RFC 4648 Section 5 without padding. "+
 				"hex is lowercase. A hex vector with a length gives the "+
-				"byte length the decoder expects.",
+				"byte length the decoder expects. Every invalid vector fails "+
+				"with reason text_form, hex of the wrong length included.",
 			"Written by hand.",
 		),
 		Base64Valid: []textValid{
@@ -499,23 +507,23 @@ func (g *gen) genTextForm() textFormFile {
 			{"letter", "One byte with zero trailing bits.", "Zg", []byte("f")},
 		},
 		Base64Invalid: []textInvalid{
-			{"padding", "Padding characters.", "AA==", 0},
-			{"padding_one", "One padding character.", "AAE=", 0},
-			{"std_alphabet_plus", "The standard alphabet's +.", "+_8", 0},
-			{"std_alphabet_slash", "The standard alphabet's /.", "-/8", 0},
-			{"one_char", "A length of 1 mod 4 cannot occur.", "A", 0},
-			{"newline", "A line break.", "AA\nAA", 0},
-			{"space", "A space.", "AA AA", 0},
+			{"padding", "Padding characters.", "AA==", 0, tf},
+			{"padding_one", "One padding character.", "AAE=", 0, tf},
+			{"std_alphabet_plus", "The standard alphabet's +.", "+_8", 0, tf},
+			{"std_alphabet_slash", "The standard alphabet's /.", "-/8", 0, tf},
+			{"one_char", "A length of 1 mod 4 cannot occur.", "A", 0, tf},
+			{"newline", "A line break.", "AA\nAA", 0, tf},
+			{"space", "A space.", "AA AA", 0, tf},
 			{
 				"trailing_bits_two_chars",
 				"AB: the 4 unused bits of the last character are not zero. " +
 					"AA is the only text form of the byte 0x00.",
-				"AB", 0,
+				"AB", 0, tf,
 			},
 			{
 				"trailing_bits_three_chars",
 				"AAF: the 2 unused bits of the last character are not zero.",
-				"AAF", 0,
+				"AAF", 0, tf,
 			},
 		},
 		HexValid: []textValid{
@@ -526,13 +534,13 @@ func (g *gen) genTextForm() textFormFile {
 			},
 		},
 		HexInvalid: []textInvalid{
-			{"uppercase", "Uppercase digits.", "00FF", 2},
-			{"mixed_case", "One uppercase digit.", "00fF", 2},
-			{"not_hex", "A character outside the alphabet.", "0g", 1},
-			{"odd", "An odd number of digits.", "0ff", 2},
-			{"short", "Fewer bytes than expected.", "00ff", 3},
-			{"long", "More bytes than expected.", "00ff00", 2},
-			{"prefix", "A 0x prefix.", "0x00ff", 3},
+			{"uppercase", "Uppercase digits.", "00FF", 2, tf},
+			{"mixed_case", "One uppercase digit.", "00fF", 2, tf},
+			{"not_hex", "A character outside the alphabet.", "0g", 1, tf},
+			{"odd", "An odd number of digits.", "0ff", 2, tf},
+			{"short", "Fewer bytes than expected.", "00ff", 3, tf},
+			{"long", "More bytes than expected.", "00ff00", 2, tf},
+			{"prefix", "A 0x prefix.", "0x00ff", 3, tf},
 		},
 	}
 }
@@ -2187,7 +2195,9 @@ func (g *gen) genFingerprint() fingerprintFile {
 			"SHA-256(\"shyake/v1/fingerprint\" ‖ identity_key ‖ recovery_key), "+
 			"its display form, and the verification URI for address. display: "+
 			"the display form of a given fingerprint, computed by hand. "+
-			"verification_uri_invalid: a strict parser rejects the URI.",
+			"verification_uri_invalid: a strict parser rejects the URI, for reason. "+
+			"The address is the text between shyake: and the first ?fp=, and the "+
+			"hex is the rest.",
 		generated+" The display vectors are computed by hand.",
 	)}
 	for _, v := range []struct{ name, desc, id, rec, address string }{
@@ -2230,26 +2240,55 @@ func (g *gen) genFingerprint() fingerprintFile {
 		},
 	}
 	fp := f.Valid[0].Fingerprint
-	for _, v := range []struct{ name, desc, uri string }{
+	pre := "shyake:" + addrSalmon
+	const (
+		uriReason  = ReasonVerificationURI
+		addrReason = ReasonAddress
+		hexReason  = ReasonTextForm
+	)
+	https := "https:" + addrSalmon
+	for _, v := range []struct{ name, desc, uri, reason string }{
 		{
 			"uppercase_address", "The address is not canonical.",
-			"shyake:Salmon@eee.coffee?fp=" + fp,
+			"shyake:Salmon@eee.coffee?fp=" + fp, addrReason,
 		},
 		{
 			"uppercase_hex", "The fingerprint is in uppercase hex.",
-			"shyake:" + addrSalmon + "?fp=" + strings.ToUpper(fp),
+			pre + "?fp=" + strings.ToUpper(fp), hexReason,
 		},
-		{"short_fp", "63 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp[:63]},
-		{"long_fp", "66 hex digits.", "shyake:" + addrSalmon + "?fp=" + fp + "00"},
-		{"no_fp", "No fp parameter.", "shyake:" + addrSalmon},
-		{"other_scheme", "The scheme is https.", "https:" + addrSalmon + "?fp=" + fp},
-		{"slashes", "shyake:// is not the form.", "shyake://" + addrSalmon + "?fp=" + fp},
+		{"short_fp", "63 hex digits.", pre + "?fp=" + fp[:63], hexReason},
+		{"long_fp", "66 hex digits.", pre + "?fp=" + fp + "00", hexReason},
+		{"no_fp", "No fp parameter.", pre, uriReason},
+		{"other_scheme", "The scheme is https.", https + "?fp=" + fp, uriReason},
 		{
-			"extra_parameter", "A second parameter after fp.",
-			"shyake:" + addrSalmon + "?fp=" + fp + "&x=1",
+			"uppercase_scheme", "The scheme is written Shyake: (§8.6: one form).",
+			"Shyake:" + addrSalmon + "?fp=" + fp, uriReason,
+		},
+		{
+			"slashes",
+			"shyake:// is not the form. The address is the text between shyake: " +
+				"and the first ?fp=, //salmon@eee.coffee.",
+			"shyake://" + addrSalmon + "?fp=" + fp, addrReason,
+		},
+		{
+			"extra_parameter",
+			"A second parameter after fp: the hex is followed by &x=1.",
+			pre + "?fp=" + fp + "&x=1", hexReason,
+		},
+		{
+			"question_in_address",
+			"A ? before ?fp=. The address is the text between shyake: and the " +
+				"first ?fp=, salmon@eee.coffee?x.",
+			pre + "?x?fp=" + fp, addrReason,
+		},
+		{
+			"fp_twice",
+			"?fp= twice. The address ends at the first ?fp=, and the hex is ?fp= and " +
+				"the fingerprint.",
+			pre + "?fp=?fp=" + fp, hexReason,
 		},
 	} {
-		f.URIInvalid = append(f.URIInvalid, uriInvalid{v.name, v.desc, v.uri})
+		f.URIInvalid = append(f.URIInvalid, uriInvalid{v.name, v.desc, v.uri, v.reason})
 	}
 	return f
 }
@@ -2608,7 +2647,8 @@ func (g *gen) genPow() powFile {
 			"check: whether nonce meets pow_bits for challenge. "+
 			"registration_challenge: the fingerprint followed by the canonical "+
 			"address in ASCII. nonce_text_valid and nonce_text_invalid: the "+
-			"base64url nonce must decode to exactly 16 bytes.",
+			"base64url nonce must decode to exactly 16 bytes: length when it "+
+			"decodes to another length, text_form when it is not base64url.",
 		generated+" Nonces were found by counting up from zero.",
 	)}
 	fp := FingerprintOf(g.dsaPub("salmon_identity"), g.dsaPub("salmon_recovery"))
@@ -2671,15 +2711,16 @@ func (g *gen) genPow() powFile {
 		mail, zero[:], h[:], LeadingZeroBits(h),
 	})
 	f.NonceValid = []powNonceText{
-		{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16)},
+		{"zeros", "16 zero bytes.", "AAAAAAAAAAAAAAAAAAAAAA", make([]byte, 16), ""},
 	}
+	const ln, tf = ReasonLength, ReasonTextForm
 	f.NonceInvalid = []powNonceText{
-		{"bytes_15", "15 bytes.", "AAAAAAAAAAAAAAAAAAAA", nil},
-		{"bytes_17", "17 bytes.", "AAAAAAAAAAAAAAAAAAAAAAA", nil},
-		{"bytes_32", "32 bytes.", strings.Repeat("A", 43), nil},
-		{"empty", "No bytes.", "", nil},
-		{"padded", "Padding characters.", "AAAAAAAAAAAAAAAAAAAAAA==", nil},
-		{"std_alphabet", "The standard alphabet's +.", "+AAAAAAAAAAAAAAAAAAAAA", nil},
+		{"bytes_15", "15 bytes.", "AAAAAAAAAAAAAAAAAAAA", nil, ln},
+		{"bytes_17", "17 bytes.", "AAAAAAAAAAAAAAAAAAAAAAA", nil, ln},
+		{"bytes_32", "32 bytes.", strings.Repeat("A", 43), nil, ln},
+		{"empty", "No bytes.", "", nil, ln},
+		{"padded", "Padding characters.", "AAAAAAAAAAAAAAAAAAAAAA==", nil, tf},
+		{"std_alphabet", "The standard alphabet's +.", "+AAAAAAAAAAAAAAAAAAAAA", nil, tf},
 	}
 	return f
 }
