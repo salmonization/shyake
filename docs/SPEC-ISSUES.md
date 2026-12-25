@@ -18,45 +18,35 @@ Template:
 
 ## Open
 
+None yet.
+
+## Resolved
+
 ### No reason code for a text form or a verification URI
 
 - Section: SPEC.md §6.2, §8.6, and the tables of conformance/README.md
 - Found by: lib/c, round 2
-- Question: the tables have no reason for base64url or hex with a character outside the alphabet,
-  padding, or unused bits that are not zero, nor for a verification URI with another scheme or no
-  `fp`. The vectors of `text_form.json` and `verification_uri_invalid` have no `reason`, so nothing
-  fails. lib/go reports `text_form` and `verification_uri`, which the tables do not have. The two
-  libraries also differ on hex of the wrong length: `text_form` in lib/go, and `length` in lib/c.
-- Options:
-  - (a) Add `text_form` for §6.2 and `verification_uri` for §8.6 to the tables, say which one hex of
-    the wrong length gives, and add `reason` to those vectors.
-  - (b) Say that these failures have no reason. lib/go then keeps its two names as its own.
-- Blocks: nothing. lib/c returns `SHYAKE_ERR_TEXT_FORM`, for which `shyake_reason` gives `NULL`.
+- Resolution: (a), as lib/go already answers. `text_form` is any base64url or hex text that is not
+  the one text form of §6.2, hex of the wrong length included: the length of a Mail ID, a
+  fingerprint, or a key ID is part of its text form. `verification_uri` is a URI without the scheme
+  `shyake:` or without `?fp=`. The address of a URI gives `noncanonical_address`, and its hex gives
+  `text_form`. The invalid vectors of `text_form.json` and `verification_uri_invalid` get a
+  `reason`. lib/go also named a proof-of-work nonce of the wrong length `nonce_length`. It is a
+  binary value of the wrong length, so it gives `length`.
 
 ### The longest host without a local part
 
 - Section: SPEC.md §4.1.1
 - Found by: lib/c, round 2
-- Question: an address has at most 255 bytes, so its host has at most 250. No rule limits a host on
-  its own, as in a block target or `instance.host`. A host of 251 to 255 bytes can name no account.
-- Options:
-  - (a) A host has at most 250 bytes everywhere.
-  - (b) A host on its own has at most 255 bytes, as lib/go and lib/c accept now.
-- Blocks: nothing. No vector covers it.
+- Resolution: (a). A host is at most 250 bytes everywhere, the longest that fits in an address. A
+  host of 251 to 255 bytes could name no account, and DNS resolves no name above 253 bytes.
 
 ### The case of the scheme in a verification URI
 
 - Section: SPEC.md §8.6
 - Found by: lib/c, round 2
-- Question: §8.6 gives the scheme in lowercase. RFC 3986, Section 3.1, says that schemes are
-  case-insensitive and that a reader should accept uppercase. `Shyake:` can come from software that
-  capitalizes the start of a line. Is it a valid verification URI?
-- Options:
-  - (a) No. The URI has one form, as every other text form does. lib/go and lib/c do this.
-  - (b) Yes, for the scheme only.
-- Blocks: nothing. No vector covers it.
-
-## Resolved
+- Resolution: (a). The URI has one form, as every text form of §6.2 has. §8.6 now says so. A
+  verification URI is copied or scanned, not typed. How a client reads one stays its own choice.
 
 ### Whether an ML-DSA secret key with a wrong `t0` belongs to its public key
 

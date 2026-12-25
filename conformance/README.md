@@ -117,6 +117,8 @@ Decoding failures (SPEC.md §6.1 and the rules of each object):
 | `descriptor_value` | An Instance Descriptor value outside the rules of §4.1.10 |
 | `address_mismatch` | An identity answer for another address than the one asked for, or whose `instance.host` is not that address's host (§9.5.2) |
 | `length` | A binary value of the wrong length |
+| `text_form` | A base64url or hex text that is not the one text form of SPEC.md §6.2: padding, a character outside the alphabet, unused bits that are not zero, uppercase hex, or hex of the wrong length |
+| `verification_uri` | A verification URI without the scheme `shyake:` or without `?fp=` (§8.6). Its address and its hex give `noncanonical_address` and `text_form` |
 
 Every invalid vector breaks exactly one rule, so an implementation that checks the rules in another
 order still gets the same reason.

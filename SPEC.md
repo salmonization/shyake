@@ -2,7 +2,7 @@
 
 - Status: Draft
 - Version: 1
-- Updated: 2026-12-24
+- Updated: 2026-12-25
 
 Purpose: Define a post-quantum, end-to-end encrypted mail system: a network of federated instances
 and the clients that use it. Any client and any instance can be implemented independently from this
@@ -265,7 +265,9 @@ lc      = %x61-7A
 
 Rules the grammar does not express:
 
-- The whole address is at most 255 bytes.
+- The whole address is at most 255 bytes. A `host` is at most 250 bytes, the longest that fits in an
+  address. This holds also where a host stands alone, as in an Instance Descriptor (Section 4.1.10)
+  or a block target (Section 9.5.10).
 - `local` contains at least one letter.
 - A `label` does not start or end with `-`. A `name` has no trailing dot.
 - `port` is 1 to 65535 and is never `443`.
@@ -1209,6 +1211,9 @@ shyake:<address>?fp=<lowercase hex of all 32 bytes of fp>
 ```
 
 Example: `shyake:salmon@eee.coffee?fp=9c1e…`
+
+The URI has this one form: the scheme `shyake:` in lowercase, the canonical address, and lowercase
+hex. Any other text, such as one that starts with `Shyake:`, is not a verification URI.
 
 - Users publish their verification URI or the display form of their fingerprint where they are
   already known, for example on a personal site or a social profile. A channel run by the same
