@@ -61,19 +61,20 @@ func pathAddress(seg string) (shyake.Address, error) {
 // SPEC.md §9.5.4.
 func checkEndorsement(
 	raw []byte, identity shyake.DSAPublicKey, now uint64,
-) (*shyake.Endorsement, error) {
+) (*shyake.VerifiedEndorsement, error) {
 	e, err := shyake.ParseEndorsement(raw)
 	if err != nil {
 		return nil, malformed("The endorsement does not decode.")
 	}
-	if _, err := e.Verify(identity); err != nil {
+	verified, err := e.Verify(identity)
+	if err != nil {
 		return nil, malformed("The endorsement does not verify with the identity key.")
 	}
 	if (now > e.NotAfter && now-e.NotAfter > shyake.ClockSkew) ||
 		(e.NotBefore > now && e.NotBefore-now > shyake.ClockSkew) {
 		return nil, timeOutOfWindow("The endorsement is expired or not valid yet.")
 	}
-	return e, nil
+	return verified, nil
 }
 
 func (s *Server) getAccount(q *request) (*reply, error) {
@@ -210,10 +211,8 @@ func (s *Server) register(q *request) (*reply, error) {
 	if h.addr != addr || h.key != shyake.KeyIdentity {
 		return nil, authFailed()
 	}
-	if err := s.verifySignature(q, h, idKey); err != nil {
-		return nil, err
-	}
-	if err := s.limitAccount(addr); err != nil {
+	signer, err := s.verifySignature(q, h, idKey)
+	if err != nil {
 		return nil, err
 	}
 	e, err := checkEndorsement(endRaw, idKey, q.now)
@@ -224,15 +223,11 @@ func (s *Server) register(q *request) (*reply, error) {
 	if inv, found := s.invites[invite]; found {
 		p.Invite = &inv
 	}
-	_, err = s.st.Register(store.Registration{
-		Address:     addr.String(),
-		IdentityKey: idKey[:],
-		RecoveryKey: recKey[:],
-		Endorsement: endRaw,
-		NotBefore:   e.NotBefore,
-		Invite:      invite,
-	}, p, q.now)
+	r, err := store.NewRegistration(signer, recKey, e, invite)
 	if err != nil {
+		return nil, err
+	}
+	if _, err = s.st.Register(r, p, q.now); err != nil {
 		return nil, storeError(err)
 	}
 	return &reply{status: http.StatusCreated, body: empty{}}, nil
@@ -255,11 +250,11 @@ func (s *Server) putEndorsement(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	e, err := checkEndorsement(raw, p.identity, q.now)
+	e, err := checkEndorsement(raw, p.keys.Identity(), q.now)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.st.PutEndorsement(addr.String(), p.keys, raw, e.NotBefore); err != nil {
+	if err := s.st.PutEndorsement(p.keys, e); err != nil {
 		return nil, storeError(err)
 	}
 	return ok(empty{})
@@ -286,31 +281,19 @@ func (s *Server) replace(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := shyake.ParseReplacementStatement(stRaw)
+	st, err := p.keys.VerifyStatement(stRaw)
 	if err != nil {
-		return nil, malformed("The statement does not decode.")
+		return nil, storeError(err)
 	}
-	if st.Address != addr {
-		return nil, malformed("The statement is for another address.")
-	}
-	if st.OldFingerprint != shyake.FingerprintOf(p.identity, p.recovery) {
-		return nil, malformed("The statement does not replace the current identity.")
-	}
-	if st.Verify(p.recovery) != nil {
-		return nil, malformed("The statement does not verify with the recovery key.")
-	}
-	e, err := checkEndorsement(endRaw, st.NewIdentityKey, q.now)
+	e, err := checkEndorsement(endRaw, st.NewIdentityKey(), q.now)
 	if err != nil {
 		return nil, err
 	}
-	err = s.st.Replace(addr.String(), p.keys, store.Replacement{
-		Statement:      stRaw,
-		NewIdentityKey: st.NewIdentityKey[:],
-		NewRecoveryKey: st.NewRecoveryKey[:],
-		Endorsement:    endRaw,
-		NotBefore:      e.NotBefore,
-	})
+	r, err := store.NewReplacement(st, e)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.st.Replace(r); err != nil {
 		return nil, storeError(err)
 	}
 	s.identityChanged(addr.String())
@@ -326,7 +309,7 @@ func (s *Server) destroy(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.st.Destroy(addr.String(), p.keys); err != nil {
+	if err := s.st.Destroy(p.keys); err != nil {
 		return nil, storeError(err)
 	}
 	s.identityChanged(addr.String())
@@ -356,7 +339,7 @@ func (s *Server) putLinks(q *request) (*reply, error) {
 			return nil, err
 		}
 	}
-	current := shyake.FingerprintOf(p.identity, p.recovery)
+	current := shyake.FingerprintOf(p.keys.Identity(), p.keys.Recovery())
 	stored := make([]store.Link, len(links))
 	for i := range links {
 		l := &links[i]
@@ -371,7 +354,7 @@ func (s *Server) putLinks(q *request) (*reply, error) {
 			OpenPGPSignature: l.OpenPGPSignature,
 		}
 	}
-	if err := s.st.PutLinks(addr.String(), p.keys, stored); err != nil {
+	if err := s.st.PutLinks(p.keys, stored); err != nil {
 		return nil, storeError(err)
 	}
 	return ok(empty{})

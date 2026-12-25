@@ -84,8 +84,8 @@ func decodeAll(b []byte) ([]byte, error) {
 		switch r := rec.(type) {
 		case *Account:
 			err = x.Account(r)
-		case string:
-			err = x.Destroyed(r)
+		case *Destroyed:
+			err = x.Destroyed(r.Address.String())
 		case *Envelope:
 			err = x.Envelope(r.Raw)
 		case *Entry:

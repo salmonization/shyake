@@ -53,7 +53,7 @@ func toJSON(l *shyake.Link) linkJSON {
 	}
 }
 
-func linksBody(t testing.TB, links ...shyake.Link) []byte {
+func encodeLinks(t testing.TB, links ...shyake.Link) []byte {
 	t.Helper()
 	list := make([]linkJSON, len(links))
 	for i := range links {
@@ -173,7 +173,7 @@ func TestLinksFiveWithBadEntry(t *testing.T) {
 	a := newAccount(t, in.host, "")
 	in.mustRegister(t, a)
 	l := a.link(t, 1)
-	body := linksBody(t, l, l, l, l, l)
+	body := encodeLinks(t, l, l, l, l, l)
 	body = bytes.Replace(body, []byte(`"text":"`), []byte(`"text":1,"x":"`), 1)
 	ans := in.do(t, http.MethodPut, linksTarget(a), nil, body)
 	if ans.code() != "malformed_object" {
@@ -194,14 +194,14 @@ func TestLinksStoredAndAnswered(t *testing.T) {
 	in.mustRegister(t, a)
 	sameLinks(t, in.links(t, a))
 	four := []shyake.Link{a.link(t, 4), a.link(t, 1), a.link(t, 8192), a.link(t, 2)}
-	if ans := in.putLinks(t, a, linksBody(t, four...)); ans.status != http.StatusOK {
+	if ans := in.putLinks(t, a, encodeLinks(t, four...)); ans.status != http.StatusOK {
 		t.Fatalf("four links: %d %s", ans.status, ans.body)
 	}
-	if ans := in.putLinks(t, a, linksBody(t, four...)); string(ans.body) != "{}" {
+	if ans := in.putLinks(t, a, encodeLinks(t, four...)); string(ans.body) != "{}" {
 		t.Fatalf("answer: %d %s", ans.status, ans.body)
 	}
 	sameLinks(t, in.links(t, a), four...)
-	if ans := in.putLinks(t, a, linksBody(t, four[2])); ans.status != http.StatusOK {
+	if ans := in.putLinks(t, a, encodeLinks(t, four[2])); ans.status != http.StatusOK {
 		t.Fatalf("one link: %d %s", ans.status, ans.body)
 	}
 	sameLinks(t, in.links(t, a), four[2])
@@ -219,7 +219,7 @@ func TestLinkChecks(t *testing.T) {
 	in.mustRegister(t, a)
 	in.mustRegister(t, b)
 	kept := a.link(t, 1)
-	if ans := in.putLinks(t, a, linksBody(t, kept)); ans.status != http.StatusOK {
+	if ans := in.putLinks(t, a, encodeLinks(t, kept)); ans.status != http.StatusOK {
 		t.Fatalf("first link: %d %s", ans.status, ans.body)
 	}
 	stranger := newAccount(t, in.host, "")
@@ -245,7 +245,7 @@ func TestLinkChecks(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			body := linksBody(t, a.link(t, 3), tc.link)
+			body := encodeLinks(t, a.link(t, 3), tc.link)
 			ans := in.putLinks(t, a, body)
 			if ans.status != http.StatusBadRequest || ans.code() != "malformed_object" {
 				t.Fatalf("%d %s", ans.status, ans.body)
@@ -254,7 +254,7 @@ func TestLinkChecks(t *testing.T) {
 		})
 	}
 	t.Run("signed by another account", func(t *testing.T) {
-		body := linksBody(t, a.link(t, 1))
+		body := encodeLinks(t, a.link(t, 1))
 		ans := in.signed(t, http.MethodPut, linksTarget(a), b, shyake.KeyIdentity, "", body)
 		if ans.status != http.StatusUnauthorized || ans.code() != "auth_failed" {
 			t.Fatalf("%d %s", ans.status, ans.body)
@@ -262,7 +262,7 @@ func TestLinkChecks(t *testing.T) {
 		sameLinks(t, in.links(t, a), kept)
 	})
 	t.Run("recovery key", func(t *testing.T) {
-		body := linksBody(t, a.link(t, 1))
+		body := encodeLinks(t, a.link(t, 1))
 		ans := in.signed(t, http.MethodPut, linksTarget(a), a, shyake.KeyRecovery, "", body)
 		if ans.status != http.StatusUnauthorized || ans.code() != "auth_failed" {
 			t.Fatalf("%d %s", ans.status, ans.body)
@@ -298,14 +298,14 @@ func TestLinksThroughReplacementAndDestruction(t *testing.T) {
 	a := newAccount(t, in.host, "")
 	in.mustRegister(t, a)
 	old := a.link(t, 1)
-	if ans := in.putLinks(t, a, linksBody(t, old)); ans.status != http.StatusOK {
+	if ans := in.putLinks(t, a, encodeLinks(t, old)); ans.status != http.StatusOK {
 		t.Fatalf("link: %d %s", ans.status, ans.body)
 	}
 	oldKey := a.identity
-	a.identity = newIdentity(t, in, a)
+	a.identity = postReplacement(t, in, a)
 	sameLinks(t, in.links(t, a), old)
 	both := []shyake.Link{linkFor(t, a.addr, oldKey, a.recovery, 2), a.link(t, 3)}
-	if ans := in.putLinks(t, a, linksBody(t, both...)); ans.status != http.StatusOK {
+	if ans := in.putLinks(t, a, encodeLinks(t, both...)); ans.status != http.StatusOK {
 		t.Fatalf("old and new identity: %d %s", ans.status, ans.body)
 	}
 	sameLinks(t, in.links(t, a), both...)
@@ -322,7 +322,7 @@ func TestConcurrentLinksAndIdentityChange(t *testing.T) {
 	for i := range 12 {
 		a := newAccount(t, in.host, "")
 		in.mustRegister(t, a)
-		body := linksBody(t, a.link(t, 1), a.link(t, 2))
+		body := encodeLinks(t, a.link(t, 1), a.link(t, 2))
 		var wg sync.WaitGroup
 		wg.Go(func() {
 			ans := in.putLinks(t, a, body)
@@ -387,7 +387,7 @@ func BenchmarkPutLinksLargest(b *testing.B) {
 	for i := range links {
 		links[i] = a.link(b, shyake.MaxOpenPGPSignatureLen)
 	}
-	body := linksBody(b, links...)
+	body := encodeLinks(b, links...)
 	b.ReportAllocs()
 	for b.Loop() {
 		target := linksTarget(a)

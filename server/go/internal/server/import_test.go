@@ -20,7 +20,7 @@ func TestImportServesTheSameState(t *testing.T) {
 		old.mustRegister(t, a)
 	}
 	links := []shyake.Link{salmon.link(t, 8192), salmon.link(t, 1)}
-	if ans := old.putLinks(t, salmon, linksBody(t, links...)); ans.status != http.StatusOK {
+	if ans := old.putLinks(t, salmon, encodeLinks(t, links...)); ans.status != http.StatusOK {
 		t.Fatalf("links: %d %s", ans.status, ans.body)
 	}
 	kept, keptID := seal(t, salmon, flat, "kept")

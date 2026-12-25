@@ -3,8 +3,8 @@ package store
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 
+	"github.com/salmonization/shyake/lib/go/shyake"
 	bolt "go.etcd.io/bbolt"
 )
 
@@ -24,7 +24,7 @@ type BurnRecord struct {
 	Relayed   bool   `json:"relayed,omitempty"`
 }
 
-func (r *BurnRecord) Other(actor string) string {
+func (r *BurnRecord) other(actor string) string {
 	if actor == r.Sender {
 		return r.Recipient
 	}
@@ -33,9 +33,11 @@ func (r *BurnRecord) Other(actor string) string {
 
 func (r *BurnRecord) party(actor string) bool { return actor == r.Sender || actor == r.Recipient }
 
-func hostOf(addr string) string {
-	_, host, _ := strings.Cut(addr, "@")
-	return host
+// OtherHost returns the host of the party that is not actor (SPEC.md §11.1
+// step 6).
+func (r *BurnRecord) OtherHost(actor string) (string, error) {
+	a, err := shyake.ParseAddress(r.other(actor))
+	return a.Host(), err
 }
 
 func (s *Store) MailParties(id []byte) (sender, recipient string, ok bool, err error) {
@@ -68,11 +70,12 @@ func burnHeld(tx *bolt.Tx, id []byte, m *mail, now uint64) (*BurnRecord, error) 
 
 // SPEC.md §11.1 steps 4 and 5.
 func (s *Store) Burn(
-	id []byte, actor string, k Keys, statement []byte, now uint64,
+	id []byte, k KeysAtAuth, statement []byte, now uint64,
 ) (*BurnRecord, error) {
+	actor := k.addr
 	var rec *BurnRecord
 	err := s.db.Update(func(tx *bolt.Tx) error {
-		if _, err := authorized(tx, actor, k); err != nil {
+		if _, err := authorized(tx, k); err != nil {
 			return err
 		}
 		bb := tx.Bucket(bucketBurns)
@@ -100,7 +103,11 @@ func (s *Store) Burn(
 				return ErrNotAParty
 			}
 		}
-		if rec.Statement == nil && hostOf(rec.Other(actor)) != s.host {
+		other, err := rec.OtherHost(actor)
+		if err != nil {
+			return err
+		}
+		if rec.Statement == nil && other != s.host {
 			rec.Statement = statement
 		}
 		return putJSON(bb, id, rec)

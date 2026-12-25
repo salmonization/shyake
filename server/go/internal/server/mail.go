@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -51,30 +52,26 @@ func (s *Server) submit(q *request) (*reply, error) {
 			"created_at is more than 300 seconds from the instance's clock.",
 		)
 	}
-	if _, err := env.Verify(p.identity); err != nil {
+	verified, err := env.Verify(p.keys.Identity())
+	if err != nil {
 		return nil, malformed("The envelope signature does not verify.")
 	}
-	e := &store.Envelope{
-		ID:         id[:],
-		Raw:        raw,
-		Sender:     h.Sender.String(),
-		SenderHost: h.Sender.Host(),
-		Recipient:  h.Recipient.String(),
-		CreatedAt:  h.CreatedAt,
+	e, err := store.NewEnvelope(verified)
+	if err != nil {
+		return nil, err
+	}
+	if h.Recipient.Host() != s.host {
+		return s.relayOut(q, e, p.keys, nonce)
 	}
 	answer := mailIDAnswer{id.String()}
-	if h.Recipient.Host() != s.host {
-		return s.relayOut(q, e, p.keys, nonce, answer)
-	}
-	held, err := s.st.DeliverLocal(e, p.keys, s.cfg.MaxMailboxBytes, q.now)
+	added, err := s.st.DeliverLocal(e, p.keys, s.cfg.MaxMailboxBytes, q.now)
 	if err != nil {
 		return nil, storeError(err)
 	}
-	if held {
+	if len(added) == 0 {
 		return ok(answer)
 	}
-	s.newEntry(e.Sender, store.FolderSent)
-	s.newEntry(e.Recipient, store.FolderInbox)
+	s.newEntries(added)
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
@@ -179,38 +176,23 @@ func (s *Server) list(q *request) (*reply, error) {
 		}
 	}
 	addr := p.addr.String()
-	read := func() (*reply, error) {
-		entries, cursor, err := s.st.List(addr, l.folder, after, l.hasAfter, l.limit)
-		if err != nil {
-			return nil, storeError(err)
-		}
-		return ok(s.makeList(entries, cursor))
+	var entries []store.Entry
+	var cursor uint64
+	read := func() (bool, error) {
+		var err error
+		entries, cursor, err = s.st.List(addr, l.folder, after, l.hasAfter, l.limit)
+		return len(entries) > 0, err
 	}
 	if l.wait == 0 {
-		return read()
+		_, err = read()
+	} else {
+		timeout := time.Duration(l.wait) * time.Second
+		err = s.waiters.readUntil(q.r.Context(), timeout, mailbox{addr, l.folder}, read)
 	}
-	deadline := time.NewTimer(time.Duration(l.wait) * time.Second)
-	defer deadline.Stop()
-	for {
-		changed, stop := s.waiters.wait(addr, l.folder)
-		entries, cursor, err := s.st.List(addr, l.folder, after, l.hasAfter, l.limit)
-		if err != nil || len(entries) > 0 {
-			stop()
-			if err != nil {
-				return nil, storeError(err)
-			}
-			return ok(s.makeList(entries, cursor))
-		}
-		select {
-		case <-changed:
-		case <-deadline.C:
-			stop()
-			return read()
-		case <-q.r.Context().Done():
-			stop()
-			return ok(s.makeList(entries, cursor))
-		}
+	if err != nil {
+		return nil, storeError(err)
 	}
+	return ok(s.makeList(entries, cursor))
 }
 
 func (s *Server) makeList(entries []store.Entry, cursor uint64) listAnswer {
@@ -279,16 +261,19 @@ func (s *Server) burn(q *request) (*reply, error) {
 	if st.Actor != p.addr {
 		return nil, malformed("The statement's actor is not the account.")
 	}
-	if st.Verify(p.identity) != nil {
+	if st.Verify(p.keys.Identity()) != nil {
 		return nil, malformed(
 			"The statement does not verify with the actor's identity key.",
 		)
 	}
-	rec, err := s.st.Burn(st.MailID[:], p.addr.String(), p.keys, raw, q.now)
+	rec, err := s.st.Burn(st.MailID[:], p.keys, raw, q.now)
 	if err != nil {
 		return nil, storeError(err)
 	}
-	other := hostOf(rec.Other(p.addr.String()))
+	other, err := rec.OtherHost(p.addr.String())
+	if err != nil {
+		return nil, err
+	}
 	if other == s.host {
 		return ok(burnAnswer{"none"})
 	}
@@ -369,26 +354,56 @@ type notifier struct {
 
 type mailbox struct{ addr, folder string }
 
-// wait adds a waiter for the folder of addr. stop removes it, if notify has
-// not, and must be called when the waiter gives up.
-func (n *notifier) wait(addr, folder string) (changed <-chan struct{}, stop func()) {
-	k := mailbox{addr, folder}
-	c := make(chan struct{})
+// readUntil calls read until it reports a find, timeout passes, or ctx ends
+// (SPEC.md §9.5.8).
+func (n *notifier) readUntil(
+	ctx context.Context, timeout time.Duration, k mailbox, read func() (found bool, err error),
+) error {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		again, err := n.readOrWait(ctx, deadline.C, k, read)
+		if err != nil || !again {
+			return err
+		}
+	}
+}
+
+func (n *notifier) readOrWait(
+	ctx context.Context, deadline <-chan time.Time, k mailbox, read func() (bool, error),
+) (again bool, err error) {
+	changed := make(chan struct{})
+	n.add(k, changed)
+	defer n.remove(k, changed)
+	if found, err := read(); found || err != nil {
+		return false, err
+	}
+	select {
+	case <-changed:
+		return true, nil
+	case <-deadline:
+		_, err := read()
+		return false, err
+	case <-ctx.Done():
+		return false, nil
+	}
+}
+
+func (n *notifier) add(k mailbox, c chan struct{}) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.m[k] == nil {
 		n.m[k] = map[chan struct{}]struct{}{}
 	}
 	n.m[k][c] = struct{}{}
-	return c, func() {
-		n.mu.Lock()
-		defer n.mu.Unlock()
-		if set := n.m[k]; set != nil {
-			delete(set, c)
-			if len(set) == 0 {
-				delete(n.m, k)
-			}
-		}
+}
+
+func (n *notifier) remove(k mailbox, c chan struct{}) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	delete(n.m[k], c)
+	if len(n.m[k]) == 0 {
+		delete(n.m, k)
 	}
 }
 

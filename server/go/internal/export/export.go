@@ -66,6 +66,16 @@ func CheckOf(err error) int {
 	return 0
 }
 
+// Record is one record of kind 1 to 6 (SPEC.md §16.3).
+type Record interface{ record() }
+
+func (*Account) record()   {}
+func (*Destroyed) record() {}
+func (*Envelope) record()  {}
+func (*Entry) record()     {}
+func (*Block) record()     {}
+func (*Burn) record()      {}
+
 type Account struct {
 	Address      shyake.Address
 	IdentityKey  shyake.DSAPublicKey
@@ -76,6 +86,8 @@ type Account struct {
 	ReplacedKeys []shyake.DSAPublicKey
 	Links        []shyake.Link
 }
+
+type Destroyed struct{ Address shyake.Address }
 
 type Envelope struct {
 	Raw    []byte

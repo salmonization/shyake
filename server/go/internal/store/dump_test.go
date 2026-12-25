@@ -349,10 +349,7 @@ func TestImportNeedsEmptyStorage(t *testing.T) {
 		t.Fatalf("second import: %v", err)
 	}
 	other := openStore(t)
-	reg := Registration{Address: "x@" + dumpHost}
-	if _, err := other.Register(reg, Policy{Mode: "open"}, 1); err != nil {
-		t.Fatal(err)
-	}
+	registered(t, other, newParty(t, "salmon@"+dumpHost))
 	if err := other.Import(bytes.NewReader(raw)); !errors.Is(err, ErrNotEmpty) {
 		t.Fatalf("import over an account: %v", err)
 	}

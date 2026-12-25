@@ -235,10 +235,11 @@ Login:
   signature that does not decode or does not verify, and a login more than 10 seconds after the
   channel opened close it with `4001`. A timer closes a channel that has not logged in after 10
   seconds with `4001`.
-- Once the signature verifies, the channel joins its account under the lock that replacement and
-  destruction also take, after the account is read again. An identity replaced while the signature
-  was checked gives `4001`. The `notify_channels` limit is checked there, and a channel over it
-  closes with `4003`.
+- Once the signature verifies, the channel joins its account in one step (`joinIfStillCurrent`):
+  under the lock that replacement and destruction also take to close channels, it reads the
+  account again and joins only when the identity key is still the one that verified. An identity
+  replaced while the signature was checked gives `4001`. The `notify_channels` limit is checked
+  there, and a channel over it closes with `4003`.
 - coder/websocket closes a message over its read limit with `1009` by itself. The server reads at
   most 8193 bytes of each message through an `io.LimitReader`, closes with `4000` when it got all
   8193, and sets the library's limit to 8193, so the library's own limit is never reached.
@@ -246,8 +247,9 @@ Login:
 Notifications:
 
 - `POST mail`, `POST relay`, and the store of a sent copy after a relay notify after the store
-  commits, from the same place that wakes a waiting `GET mail`. A transaction that fails notifies
-  nobody.
+  commits, from the same place that wakes a waiting `GET mail`. The store returns the entries that
+  a committed write added, and only those notify. A transaction that fails notifies nobody, and
+  neither does a mail that the instance already holds.
 - Each channel has a set of pending folders (two bits) and a wake signal with room for one. A new
   entry sets the bit and tries to send the signal without blocking. If the signal is already there,
   the entries merge, as §9.6 allows. The channel's own goroutine takes the bits and writes one
@@ -405,6 +407,7 @@ Packages:
 - `internal/config`: the configuration file and its checks.
 - `internal/server`: the HTTP API. It checks the raw request target, then routes. It does not use
   `http.ServeMux`, which cleans paths and redirects before a handler could check them.
+- `internal/auth`: the signature check of a request, and the value that proves it passed.
 - `internal/store`: all persistent state, in one bbolt file, and the export and import of it.
 - `internal/export`: the encoding of the instance data export, and the import checks that one
   record can show on its own.
@@ -415,6 +418,13 @@ key-value store with ACID transactions. It is the one dependency besides the sta
 lib/go. It gives atomic multi-key writes and crash safety in one file without cgo, which a
 hand-written file format would need much more code to match. A pure-Go SQLite brings in a much
 larger dependency tree for the same guarantees.
+
+Verified values: `internal/store` takes the results of checks as types with unexported fields, so
+that no other package can fill them in. `auth.Verify` makes an `auth.Signer`. `Account.AtAuth`
+turns it into `KeysAtAuth`, the keys that every signed write depends on. `Registration`,
+`Replacement`, and `Envelope` come only from constructors that take lib/go's verified types.
+`verifySignature` also counts the request against its account's rate limit, so nothing can count a
+request whose signature did not verify.
 
 Concurrency: each request that changes state runs in one bbolt write transaction, and bbolt runs
 write transactions one at a time. Every check that a write depends on runs again inside that
@@ -429,12 +439,12 @@ Cursors: a cursor is a random value of the state file and a position in the acco
 The random value is chosen when the state file is created and again at each import. A cursor with
 another value answers `400 bad_request` (SPEC.md §9.5.8).
 
-Long polling: `GET mail` with `wait` above 0 registers a channel of its own for the account and
-folder, reads the mailbox, and, when the list is empty, waits on that channel, the `wait` timer,
-or the end of the request. A delivery closes the channels of the sender's `sent` folder and the
-recipient's `inbox` after its transaction commits, so sending does not wake a wait on the inbox.
-Because a waiter registers before it reads, a delivery that commits after the read still wakes it.
-A wait that ends any other way removes its channel. `wait=0` registers none.
+Long polling: `GET mail` with `wait` above 0 (`notifier.readUntil`) registers a channel of its own
+for the account and folder, reads the mailbox, and, when the list is empty, waits on that channel,
+the `wait` timer, or the end of the request. A delivery closes the channels of the sender's `sent`
+folder and the recipient's `inbox` after its transaction commits, so sending does not wake a wait
+on the inbox. Because a waiter registers before it reads, a delivery that commits after the read
+still wakes it. A wait that ends any other way removes its channel. `wait=0` registers none.
 
 ## Dependencies
 
