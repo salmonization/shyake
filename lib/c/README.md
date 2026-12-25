@@ -17,7 +17,7 @@ The library does no I/O and never prints. It does not set `errno` to report an e
   [conformance/README.md](../../conformance/README.md). The status is the whole record of an error:
   nothing is kept in the thread or in the handle, so it cannot be out of date.
 - **Statuses without a reason.** `shyake_reason` gives `NULL` for a wrong argument, no random bytes,
-  no memory, an internal error, and `SHYAKE_ERR_TEXT_FORM`, for which that table has no code.
+  no memory, and an internal error. These are below 100, and a status with a reason is 100 or more.
 - **Parsed once.** Only a decoder, or the function that signs, makes an object, so an object always
   follows the rules of its section. Decoding computes the key ID and the new fingerprint, and the
   accessors cannot fail. Verifying a Key Endorsement gives another type,

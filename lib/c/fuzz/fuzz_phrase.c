@@ -8,7 +8,6 @@ static bool is_phrase_error(enum shyake_status status)
 	       status == SHYAKE_ERR_BAD_CHECKSUM;
 }
 
-/* That text is phrase with some words cut to four letters. */
 static bool is_short_form(const char *text, usize len, const char *phrase)
 {
 	usize i = 0;

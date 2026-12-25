@@ -7,7 +7,7 @@
 #define MAGIC	       "SHYB"
 #define MAIL_ID_OFFSET SHY_HEADER_LEN
 
-/* The size around the text of the actor (SPEC.md §6.7). */
+/* SPEC.md §6.7. */
 #define FIXED_LEN \
 	(SHY_HEADER_LEN + SHYAKE_MAIL_ID_LEN + 1 + 8 + SHY_MLDSA_SIG_LEN)
 

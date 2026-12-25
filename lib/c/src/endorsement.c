@@ -9,7 +9,7 @@
 #define ENDORSEMENT_LEN 6216
 #define KEM_KEY_OFFSET	SHY_HEADER_LEN
 
-/* max_validity and the clock difference, in seconds (SPEC.md §7.2). */
+/* SPEC.md §7.2, in seconds. */
 #define MAX_VALIDITY 7776000
 #define CLOCK_SKEW   300
 

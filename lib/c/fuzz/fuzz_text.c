@@ -1,6 +1,5 @@
 #include "object.h"
 
-/* Base64url, hex, and a public key, each from the same input. */
 int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 {
 	static u8		  bytes[12288];
@@ -26,9 +25,8 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 	REQUIRE(n == len && memcmp(bytes, data, len) == 0);
 
 	status = shyake_hex_decode(bytes, len / 2, (const char *)data, len);
-	REQUIRE(len % 2 == 0 || status == SHYAKE_ERR_LENGTH);
-	if (len % 2 == 0)
-		REQUIRE(status == SHYAKE_OK || status == SHYAKE_ERR_TEXT_FORM);
+	REQUIRE(status == SHYAKE_OK || status == SHYAKE_ERR_TEXT_FORM);
+	REQUIRE(len % 2 == 0 || status);
 	if (!status) {
 		REQUIRE(shyake_hex_encode(text, sizeof(text), bytes, len / 2) ==
 			SHYAKE_OK);

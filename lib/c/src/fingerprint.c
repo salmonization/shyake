@@ -10,19 +10,19 @@
 
 #define LABEL_LEN (sizeof(SHY_LABEL_FINGERPRINT) - 1)
 
-/* The display form (SPEC.md §8.5). */
+/* SPEC.md §8.5. */
 #define GROUPS	     6
 #define GROUP_BYTES  5
 #define GROUP_DIGITS 5
 #define GROUP_MOD    100000
 
-/* The verification URI (SPEC.md §8.6). */
+/* SPEC.md §8.6. */
 #define SCHEME	   "shyake:"
 #define SCHEME_LEN (sizeof(SCHEME) - 1)
 #define QUERY	   "?fp="
 #define QUERY_LEN  (sizeof(QUERY) - 1)
 
-/* Appendix A. */
+/* SPEC.md Appendix A. */
 #define MAX_COUNT 14
 #define START_X	  8
 #define START_Y	  4
@@ -128,6 +128,14 @@ void shyake_verification_uri_encode(
 	out[2 * SHYAKE_FINGERPRINT_LEN] = '\0';
 }
 
+static const char *find_query(const char *text, usize len)
+{
+	for (; len >= QUERY_LEN; text++, len--)
+		if (memcmp(text, QUERY, QUERY_LEN) == 0)
+			return text;
+	return NULL;
+}
+
 static enum shyake_status read_uri(struct shyake_address *address,
 				   u8 *fingerprint, const char *text, usize len)
 {
@@ -136,21 +144,18 @@ static enum shyake_status read_uri(struct shyake_address *address,
 	enum shyake_status status;
 
 	if (len < SCHEME_LEN || memcmp(text, SCHEME, SCHEME_LEN) != 0)
-		return SHYAKE_ERR_TEXT_FORM;
+		return SHYAKE_ERR_VERIFICATION_URI;
 	text += SCHEME_LEN;
 	len -= SCHEME_LEN;
-	query = len ? memchr(text, QUERY[0], len) : NULL;
+	query = find_query(text, len);
 	if (!query)
-		return SHYAKE_ERR_TEXT_FORM;
+		return SHYAKE_ERR_VERIFICATION_URI;
 	address_len = (usize)(query - text);
-	len -= address_len;
-	if (len < QUERY_LEN || memcmp(query, QUERY, QUERY_LEN) != 0)
-		return SHYAKE_ERR_TEXT_FORM;
 	status = shy_address_read(address, (const u8 *)text, address_len);
 	if (status)
 		return status;
 	return shy_hex_read(fingerprint, SHYAKE_FINGERPRINT_LEN,
-			    query + QUERY_LEN, len - QUERY_LEN);
+			    query + QUERY_LEN, len - address_len - QUERY_LEN);
 }
 
 enum shyake_status

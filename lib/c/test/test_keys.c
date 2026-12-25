@@ -26,10 +26,7 @@ static const struct json *named(const struct json *file, const char *list,
 	return v;
 }
 
-/*
- * Adds q to the first coefficient of a ByteEncode12 polynomial that leaves
- * room for it, so that only the encoding changes.
- */
+/* FIPS 203: a coefficient has 12 bits and q is 3329, so c + q may fit. */
 static void add_q(u8 *poly)
 {
 	usize i;
@@ -152,7 +149,6 @@ static void mlkem_secret_keys(const struct json *keys)
 	CHECK_ERR(shy_mlkem_check_sk(bad), SHY_ERR_KEY);
 	CHECK_ERR(shy_mlkem_check_pair(bad, bad + KEM_EK), SHY_ERR_KEY);
 	CHECK_ERR(shy_mlkem_encaps(ct, ss, bad + KEM_EK), SHY_ERR_KEY);
-	/* Decaps has only the hash check, so hash above is right. */
 	CHECK_OK(shy_mlkem_decaps(ss2, ct, bad));
 
 	check_case("ml-kem hash");

@@ -64,9 +64,6 @@ enum shyake_status {
 	SHYAKE_ERR_MEMORY = 3,
 	/* A dependency failed in a way that its documents rule out. */
 	SHYAKE_ERR_INTERNAL = 4,
-	/* A base64url or hex text (SPEC.md §6.2), or a verification URI (§8.6),
-	 * is not in its one valid form. */
-	SHYAKE_ERR_TEXT_FORM = 5,
 
 	/* The reasons of conformance/README.md. */
 	SHYAKE_ERR_TRAILING_BYTES = 100,
@@ -82,7 +79,9 @@ enum shyake_status {
 	SHYAKE_ERR_BAD_CHECKSUM = 110,
 	SHYAKE_ERR_WORD_COUNT = 111,
 	SHYAKE_ERR_SIGNATURE_INVALID = 112,
-	SHYAKE_ERR_VALIDITY_TOO_LONG = 113
+	SHYAKE_ERR_VALIDITY_TOO_LONG = 113,
+	SHYAKE_ERR_TEXT_FORM = 114,
+	SHYAKE_ERR_VERIFICATION_URI = 115
 };
 
 /* A canonical address (SPEC.md §4.1.1). */

@@ -6,7 +6,6 @@ static const char base64url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 				"abcdefghijklmnopqrstuvwxyz0123456789-_";
 static const char hex[] = "0123456789abcdef";
 
-/* The place of c among the first n characters of alphabet, or -1. */
 static int digit(const char *alphabet, usize n, char c)
 {
 	const char *at = memchr(alphabet, c, n);
@@ -103,7 +102,7 @@ enum shyake_status shy_hex_read(u8 *out, usize out_len, const char *text,
 	if (out_len)
 		memset(out, 0, out_len);
 	if (len % 2 != 0 || len / 2 != out_len)
-		return SHYAKE_ERR_LENGTH;
+		return SHYAKE_ERR_TEXT_FORM;
 	for (i = 0; i < out_len; i++) {
 		high = digit(hex, 16, text[2 * i]);
 		low = digit(hex, 16, text[2 * i + 1]);

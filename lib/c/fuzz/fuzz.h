@@ -7,7 +7,6 @@
 
 int LLVMFuzzerTestOneInput(const u8 *data, usize len);
 
-/* A property that no input may break. */
 #define REQUIRE(expr)            \
 	do {                     \
 		if (!(expr))     \

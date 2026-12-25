@@ -5,7 +5,7 @@
 #include "crypto.h"
 #include "hex.h"
 
-/* The longest padded plaintext of an envelope (SPEC.md §12.4). */
+/* SPEC.md §12.4. */
 #define PLAINTEXT_MAX 770048
 
 #if SIZE_MAX > UINT32_MAX

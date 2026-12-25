@@ -6,13 +6,14 @@
 #define LOCAL_MIN 4
 #define LOCAL_MAX 32
 #define LABEL_MAX 63
+#define HOST_MAX  250
 #define PORT_MAX  5
 
 #define DEFAULT_PORT	 ":443"
 #define DEFAULT_PORT_LEN 4
 
 struct shyake_host {
-	char text[SHYAKE_ADDRESS_MAX + 1];
+	char text[HOST_MAX + 1];
 };
 
 static bool is_lower(u8 c)
@@ -25,7 +26,6 @@ static bool is_digit(u8 c)
 	return c >= '0' && c <= '9';
 }
 
-/* The number of bytes before the first c, or len. */
 static usize until(const u8 *s, usize len, u8 c)
 {
 	const u8 *at = len ? memchr(s, c, len) : NULL;
@@ -49,7 +49,6 @@ static bool local_ok(const u8 *s, usize len)
 	return letter;
 }
 
-/* A decimal number of at most max_len digits, without leading zeros. */
 static bool number(u32 *value, const u8 *s, usize len, usize max_len)
 {
 	usize i;
@@ -138,7 +137,7 @@ static bool host_ok(const u8 *s, usize len)
 {
 	usize n = until(s, len, ':');
 
-	if (len > SHYAKE_ADDRESS_MAX)
+	if (len > HOST_MAX)
 		return false;
 	if (n < len && !port_ok(s + n + 1, len - n - 1))
 		return false;
@@ -153,10 +152,7 @@ static bool address_ok(const u8 *s, usize len)
 	       host_ok(s + n + 1, len - n - 1);
 }
 
-/*
- * Maps A to Z and nothing else to lowercase, and drops port 443 (SPEC.md
- * §4.1.1, §4.2). It gives the length, or 0 when text is too long.
- */
+/* SPEC.md §4.1.1, §4.2. */
 static usize canonicalize(u8 out[SHYAKE_ADDRESS_MAX + DEFAULT_PORT_LEN],
 			  const char *text, usize len)
 {

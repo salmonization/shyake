@@ -47,12 +47,15 @@ const char *shyake_reason(enum shyake_status status)
 		return "signature_invalid";
 	case SHYAKE_ERR_VALIDITY_TOO_LONG:
 		return "validity_too_long";
+	case SHYAKE_ERR_TEXT_FORM:
+		return "text_form";
+	case SHYAKE_ERR_VERIFICATION_URI:
+		return "verification_uri";
 	case SHYAKE_OK:
 	case SHYAKE_ERR_ARGUMENT:
 	case SHYAKE_ERR_RANDOM:
 	case SHYAKE_ERR_MEMORY:
 	case SHYAKE_ERR_INTERNAL:
-	case SHYAKE_ERR_TEXT_FORM:
 		break;
 	}
 	return NULL;

@@ -16,20 +16,18 @@ struct shy_reader {
 };
 
 #define SHY_HEADER_LEN 5
-/* The longest field that shy_read_bytes() reads. */
-#define SHY_FIELD_MAX 4627
+#define SHY_FIELD_MAX  4627
 
-/* The magic number and version 1 (SPEC.md §6.3). */
+/* SPEC.md §6.3. */
 void shy_read_header(struct shy_reader *r, const char *magic);
 
-/* bytes[N]. The result points into the input. */
+/* The result points into the input. */
 const u8 *shy_read_bytes(struct shy_reader *r, usize len);
 
 u64 shy_read_u64(struct shy_reader *r);
 
 void shy_read_address(struct shy_reader *r, struct shyake_address *address);
 
-/* That no byte is left. It returns the status of the whole object. */
 enum shyake_status shy_read_end(struct shy_reader *r);
 
 /* Each writer returns the byte after the ones it wrote. */
