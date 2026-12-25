@@ -191,12 +191,10 @@ var ErrJoin = errors.New("shyake: file parts do not join")
 
 // Reasons of a JoinError. conformance/README.md uses the same names.
 const (
-	JoinNotParts     = "not_parts"
-	JoinDisagree     = "parts_disagree"
-	JoinMissing      = "part_missing"
-	JoinFileSize     = "file_size"
-	JoinFileHash     = "file_hash"
-	JoinInvalidField = "part_invalid"
+	JoinDisagree = "parts_disagree"
+	JoinMissing  = "part_missing"
+	JoinFileSize = "file_size"
+	JoinFileHash = "file_hash"
 )
 
 // JoinError is a set of parts that a client MUST NOT offer as a file (SPEC.md
@@ -217,7 +215,7 @@ func (e *JoinError) Is(target error) bool { return target == ErrJoin }
 func JoinParts(parts []Attachment) (*Attachment, error) {
 	fail := func(reason string) (*Attachment, error) { return nil, &JoinError{reason} }
 	if len(parts) == 0 || parts[0].Part == nil {
-		return fail(JoinNotParts)
+		return nil, ErrInvalid
 	}
 	first := parts[0]
 	byIndex := make([][]byte, first.Part.Count)
@@ -226,11 +224,8 @@ func JoinParts(parts []Attachment) (*Attachment, error) {
 	var size uint64
 	for i := range parts {
 		a := &parts[i]
-		if a.Part == nil {
-			return fail(JoinNotParts)
-		}
-		if a.reason() != "" {
-			return fail(JoinInvalidField)
+		if a.Part == nil || a.reason() != "" {
+			return nil, ErrInvalid
 		}
 		p, q := a.Part, first.Part
 		if a.Name != first.Name || a.MediaType != first.MediaType || p.FileID != q.FileID ||
