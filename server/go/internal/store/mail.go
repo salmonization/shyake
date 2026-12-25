@@ -8,7 +8,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// Folders of a mailbox entry (SPEC.md §4.1.8).
+// SPEC.md §4.1.8.
 const (
 	FolderInbox = "inbox"
 	FolderSent  = "sent"
@@ -32,8 +32,6 @@ type Envelope struct {
 	CreatedAt  uint64
 }
 
-// mail is the stored record of an envelope that at least one local account
-// holds.
 type mail struct {
 	Sender    string `json:"sender"`
 	Recipient string `json:"recipient"`
@@ -41,7 +39,6 @@ type mail struct {
 	Size      int64  `json:"size"`
 }
 
-// held records which entries one account has for one mail.
 type held struct {
 	Inbox      uint64 `json:"inbox,omitempty"`
 	Sent       uint64 `json:"sent,omitempty"`
@@ -53,7 +50,7 @@ type entry struct {
 	ReceivedAt uint64 `json:"received_at"`
 }
 
-// Entry is one mailbox entry as GET mail lists it (SPEC.md §9.5.8).
+// SPEC.md §9.5.8.
 type Entry struct {
 	MailID     []byte
 	Sender     string
@@ -119,7 +116,6 @@ func addEntry(tx *bolt.Tx, addr, folder string, e *Envelope, now uint64) error {
 	return putAccount(tx, addr, a)
 }
 
-// dropEntries deletes the entries that addr has for mail id.
 func dropEntries(tx *bolt.Tx, addr string, id []byte) error {
 	hb := tx.Bucket(bucketHeld)
 	h := &held{}
@@ -178,10 +174,7 @@ func full(a *Account, size int, quota int64) bool {
 	return quota > 0 && a.InboxBytes+int64(size) > quota
 }
 
-// DeliverLocal stores a submitted mail whose recipient is local: one sent
-// entry and one inbox entry (SPEC.md §10.1 step 8, §10.2). k are the sender's
-// keys that verified the envelope. held is true when the instance already
-// held the mail, which then changes nothing.
+// SPEC.md §10.1 step 8, §10.2.
 func (s *Store) DeliverLocal(e *Envelope, k Keys, quota int64, now uint64) (held bool, err error) {
 	err = s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := authorized(tx, e.Sender, k); err != nil {
@@ -215,9 +208,7 @@ func (s *Store) DeliverLocal(e *Envelope, k Keys, quota int64, now uint64) (held
 	return held, err
 }
 
-// CheckOutbound reports whether a submitted mail for another host is burned
-// (ErrBurned) or already held, before the instance relays it (SPEC.md §10.1
-// step 8).
+// SPEC.md §10.1 step 8.
 func (s *Store) CheckOutbound(id []byte) (held bool, err error) {
 	err = s.db.View(func(tx *bolt.Tx) error {
 		if burned(tx, id) {
@@ -230,8 +221,7 @@ func (s *Store) CheckOutbound(id []byte) (held bool, err error) {
 	return held, err
 }
 
-// StoreSent stores the sent entry of a mail that another instance accepted
-// (SPEC.md §10.3 step 3).
+// SPEC.md §10.3 step 3.
 func (s *Store) StoreSent(e *Envelope, k Keys, now uint64) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := authorized(tx, e.Sender, k); err != nil {
@@ -263,16 +253,12 @@ func checkInbound(tx *bolt.Tx, e *Envelope) error {
 	return nil
 }
 
-// CheckInbound runs the storage checks of SPEC.md §10.4 steps 6 and 7 for a
-// relayed mail: it is not burned, and the recipient has not blocked the
-// sender.
+// SPEC.md §10.4 steps 6 and 7.
 func (s *Store) CheckInbound(e *Envelope) error {
 	return s.db.View(func(tx *bolt.Tx) error { return checkInbound(tx, e) })
 }
 
-// DeliverInbound stores the inbox entry of a relayed mail, unless the
-// instance already holds it (SPEC.md §10.4). It checks again what
-// CheckInbound checked, in the same transaction as the write.
+// SPEC.md §10.4.
 func (s *Store) DeliverInbound(e *Envelope, quota int64, now uint64) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if err := checkInbound(tx, e); err != nil {
@@ -295,9 +281,7 @@ func (s *Store) DeliverInbound(e *Envelope, quota int64, now uint64) error {
 	})
 }
 
-// List returns up to limit entries of a folder after the cursor, oldest first
-// (SPEC.md §9.5.8). The returned cursor is the last entry's, or, with no
-// entries, after when hasAfter is set and the end of the list otherwise.
+// SPEC.md §9.5.8.
 func (s *Store) List(
 	addr, folder string, after uint64, hasAfter bool, limit int,
 ) ([]Entry, uint64, error) {
@@ -339,8 +323,7 @@ func (s *Store) List(
 	return out, cursor, err
 }
 
-// Get returns one envelope that addr holds, its folders, and when it was
-// received (SPEC.md §9.5.9).
+// SPEC.md §9.5.9.
 func (s *Store) Get(
 	addr string, id []byte,
 ) (raw []byte, folders []string, receivedAt uint64, err error) {

@@ -21,7 +21,6 @@ func (n *notifier) waiting() int {
 	return count
 }
 
-// eventually polls cond for up to 5 seconds.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	for range 500 {
@@ -33,8 +32,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("%s did not happen", what)
 }
 
-// SPEC.md §9.5.8: a GET mail without wait does not wait, so it leaves no
-// waiter behind.
+// SPEC.md §9.5.8.
 func TestNoWaiterWithoutWait(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -57,8 +55,7 @@ func TestNoWaiterWithoutWait(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.8: a long poll of the inbox waits for an inbox entry. Mail
-// the account sends adds a sent entry, which does not wake it.
+// SPEC.md §9.5.8.
 func TestSendingDoesNotWakeInbox(t *testing.T) {
 	in := newInstance(t, nil)
 	salmon := newAccount(t, in.host, "")
@@ -89,8 +86,7 @@ func TestSendingDoesNotWakeInbox(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.8: a wait that ends by its timer, by an answer, or by the
-// client leaving removes its waiter.
+// SPEC.md §9.5.8.
 func TestWaitLeavesNoWaiter(t *testing.T) {
 	in := newInstance(t, nil)
 	salmon := newAccount(t, in.host, "")

@@ -35,9 +35,7 @@ func newParty(t testing.TB, addr string) *party {
 	return p
 }
 
-// makeLink is a link from addr to an OpenPGP key, made with the identity of
-// p, and an OpenPGP signature of pgp bytes. The instance does not verify
-// OpenPGP signatures (SPEC.md §9.5.12).
+// SPEC.md §9.5.12.
 func makeLink(t testing.TB, addr shyake.Address, p *party, pgp int) shyake.Link {
 	t.Helper()
 	id, rec := p.identity.PublicKey(), p.recovery.PublicKey()
@@ -76,8 +74,6 @@ func (p *party) endorse(t testing.TB) {
 	}
 }
 
-// replace gives p a new identity, signed with its recovery key, and returns
-// the statement and the identity key it replaced.
 func (p *party) replace(t *testing.T) ([]byte, shyake.DSAPublicKey) {
 	t.Helper()
 	oldID := p.identity.PublicKey()
@@ -144,7 +140,6 @@ type entryRec struct {
 
 type block struct{ addr, target string }
 
-// dump holds the records of an export, in the order they are written.
 type dump struct {
 	host      string
 	accounts  []*export.Account
@@ -196,9 +191,6 @@ type world struct {
 	burnedOut, burnedIn  shyake.MailID
 }
 
-// validDump is an export that passes every check: an account with two
-// replacements, a destroyed address, local and relayed mail, a block, and
-// burn records in each relay state.
 func validDump(t *testing.T) (*dump, *world) {
 	t.Helper()
 	w := &world{
@@ -279,8 +271,7 @@ func exportOf(t *testing.T, s *Store) []byte {
 	return buf.Bytes()
 }
 
-// SPEC.md §16.3: an import holds the same state, and its export is the same
-// bytes.
+// SPEC.md §16.3.
 func TestExportRoundTrip(t *testing.T) {
 	d, w := validDump(t)
 	a := openStore(t)
@@ -331,8 +322,7 @@ func TestExportRoundTrip(t *testing.T) {
 	}
 }
 
-// SPEC.md §16.3: a burn record is kept as §11.3 says, counted from
-// burned_at.
+// SPEC.md §16.3, §11.3.
 func TestImportedBurnRecordsCountFromBurnedAt(t *testing.T) {
 	d, w := validDump(t)
 	s := openStore(t)
@@ -368,8 +358,7 @@ func TestImportNeedsEmptyStorage(t *testing.T) {
 	}
 }
 
-// SPEC.md §16.3: each import check rejects the whole export, and a failed
-// import leaves the storage empty.
+// SPEC.md §16.3.
 func TestImportChecks(t *testing.T) {
 	for _, tc := range importCases {
 		t.Run(tc.name, func(t *testing.T) {

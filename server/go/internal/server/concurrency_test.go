@@ -13,7 +13,6 @@ import (
 
 const racers = 8
 
-// parallel runs f(i) for i in 0..n-1 at the same time and waits for all.
 func parallel(n int, f func(i int)) {
 	var wg sync.WaitGroup
 	start := make(chan struct{})

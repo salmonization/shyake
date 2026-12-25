@@ -27,15 +27,11 @@ type testInstance struct {
 	ts   *httptest.Server
 }
 
-// newInstance starts an instance on a loopback port. edit changes the
-// configuration before the instance starts.
 func newInstance(t testing.TB, edit func(*config.Config)) *testInstance {
 	t.Helper()
 	return newInstanceWith(t, edit, nil)
 }
 
-// newInstanceWith is newInstance, and setup changes the server before it
-// starts.
 func newInstanceWith(
 	t testing.TB, edit func(*config.Config), setup func(*Server),
 ) *testInstance {
@@ -183,7 +179,7 @@ func (in *testInstance) signed(
 	return in.do(t, method, target, h, body)
 }
 
-// signHeaders are the headers of SPEC.md §9.3 for a request signed now.
+// SPEC.md §9.3.
 func (in *testInstance) signHeaders(
 	t testing.TB, method, target string, a *account, key shyake.KeyKind, body []byte,
 ) map[string]string {

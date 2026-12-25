@@ -12,9 +12,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// FuzzServe sends untrusted request targets, headers, and bodies through the
-// whole handler: target check, routing, query and body parsing. Every answer
-// is either 2xx or an error body of SPEC.md §9.2.
+// SPEC.md §9.2.
 func FuzzServe(f *testing.F) {
 	in := newInstance(f, nil)
 	sig := shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize))

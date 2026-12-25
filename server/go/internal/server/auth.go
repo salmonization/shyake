@@ -7,7 +7,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-// signed holds the authentication headers of a request (SPEC.md §9.3).
+// SPEC.md §9.3.
 type signed struct {
 	addr shyake.Address
 	key  shyake.KeyKind
@@ -15,8 +15,6 @@ type signed struct {
 	sig  []byte
 }
 
-// principal is the account that signed a request, with the keys it had when
-// the signature was checked.
 type principal struct {
 	addr         shyake.Address
 	keys         store.Keys
@@ -25,8 +23,7 @@ type principal struct {
 	replacements [][]byte
 }
 
-// signedHeaders reads the headers of a signed request and runs check 1 of
-// SPEC.md §9.3.
+// SPEC.md §9.3 check 1.
 func (s *Server) signedHeaders(q *request) (*signed, error) {
 	addrText, ok1 := q.header("Shyake-Address")
 	keyText, ok2 := q.header("Shyake-Key")
@@ -58,7 +55,7 @@ func (s *Server) signedHeaders(q *request) (*signed, error) {
 	return h, nil
 }
 
-// verifySignature runs check 3 of SPEC.md §9.3 with the key pub.
+// SPEC.md §9.3 check 3.
 func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey) error {
 	req := &shyake.Request{
 		Method:  q.r.Method,
@@ -75,9 +72,7 @@ func (s *Server) verifySignature(q *request, h *signed, pub shyake.DSAPublicKey)
 	return nil
 }
 
-// authenticate runs SPEC.md §9.3 for an endpoint that accepts the key want.
-// pathAddr is the address in the path of the endpoints that act on that
-// account (SPEC.md §9.5.4 to §9.5.6), and nil for every other endpoint.
+// SPEC.md §9.3.
 func (s *Server) authenticate(
 	q *request, want shyake.KeyKind, pathAddr *shyake.Address,
 ) (*principal, error) {
@@ -126,11 +121,10 @@ func inWindow(t, now uint64) bool {
 	return now-t <= shyake.ClockSkew
 }
 
-// maxInteger is the largest integer of SPEC.md §9.1.
+// SPEC.md §9.1.
 const maxInteger = 1<<53 - 1
 
-// parseDecimal reads an integer of SPEC.md §9.1 in decimal: digits only, with
-// no sign and no leading zero, at most maxInteger.
+// SPEC.md §9.1.
 func parseDecimal(s string) (uint64, bool) {
 	if s == "" || len(s) > 16 || (len(s) > 1 && s[0] == '0') {
 		return 0, false
@@ -145,8 +139,7 @@ func parseDecimal(s string) (uint64, bool) {
 	return n, n <= maxInteger
 }
 
-// checkPow checks a proof of work against the instance's pow_bits (SPEC.md
-// §13.1). nonce is the decoded nonce, nil when it is missing.
+// SPEC.md §13.1.
 func (s *Server) checkPow(challenge, nonce []byte) (shyake.PowNonce, error) {
 	var n shyake.PowNonce
 	if len(nonce) == len(n) {
@@ -160,8 +153,6 @@ func (s *Server) checkPow(challenge, nonce []byte) (shyake.PowNonce, error) {
 	)
 }
 
-// powHeader decodes the Shyake-Pow header. A missing or undecodable header
-// gives nil, which checkPow refuses.
 func powHeader(q *request) []byte {
 	text, present := q.header("Shyake-Pow")
 	if !present {

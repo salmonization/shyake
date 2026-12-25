@@ -16,8 +16,7 @@ type mailIDAnswer struct {
 	MailID string `json:"mail_id"`
 }
 
-// submit is POST mail. It runs the checks of SPEC.md §10.1 in their order,
-// then delivers locally (§10.2) or relays (§10.3).
+// SPEC.md §10.1, §10.2, §10.3.
 func (s *Server) submit(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -98,7 +97,6 @@ type listEntry struct {
 	Size       int64  `json:"size"`
 }
 
-// listQuery is the query of GET mail, with the cursor not yet read.
 type listQuery struct {
 	folder      string
 	after       string
@@ -106,9 +104,7 @@ type listQuery struct {
 	limit, wait int
 }
 
-// listParams checks the form of the query of GET mail (SPEC.md §9.5.8). It
-// needs nothing but the request, so it runs before the request
-// authentication (SPEC.md §9.1).
+// SPEC.md §9.1, §9.5.8.
 func listParams(query map[string]string) (*listQuery, error) {
 	l := &listQuery{folder: query["folder"], limit: 100}
 	if l.folder != store.FolderInbox && l.folder != store.FolderSent {
@@ -135,8 +131,7 @@ func listParams(query map[string]string) (*listQuery, error) {
 	return l, nil
 }
 
-// cursorForm reports whether c has the form of a cursor: 1 to 128 characters
-// from A-Z a-z 0-9 . _ ~ - (SPEC.md §9.5.8).
+// SPEC.md §9.5.8.
 func cursorForm(c string) bool {
 	if c == "" || len(c) > 128 {
 		return false
@@ -152,14 +147,12 @@ func cursorForm(c string) bool {
 	return true
 }
 
-// makeCursor encodes a position as the store's random value and the position
-// (SPEC.md §9.5.8). Both parts use only characters that a cursor may hold.
+// SPEC.md §9.5.8.
 func makeCursor(key []byte, pos uint64) string {
 	return shyake.EncodeBase64(key) + "." + strconv.FormatUint(pos, 10)
 }
 
-// parseCursor reads a cursor of makeCursor. It refuses a cursor with another
-// random value, such as one from before an import (SPEC.md §9.5.8, §16.3).
+// SPEC.md §9.5.8, §16.3.
 func parseCursor(c string, key []byte) (uint64, bool) {
 	k, pos, found := strings.Cut(c, ".")
 	if !found || k != shyake.EncodeBase64(key) {
@@ -168,8 +161,7 @@ func parseCursor(c string, key []byte) (uint64, bool) {
 	return parseDecimal(pos)
 }
 
-// list is GET mail. With wait, it holds the request open until a new entry
-// arrives in the account's mailbox or wait seconds pass (SPEC.md §9.5.8).
+// SPEC.md §9.5.8.
 func (s *Server) list(q *request) (*reply, error) {
 	l, err := listParams(q.query)
 	if err != nil {
@@ -245,7 +237,7 @@ type fetchAnswer struct {
 	ReceivedAt uint64   `json:"received_at"`
 }
 
-// fetch is GET mail/<mail_id> (SPEC.md §9.5.9).
+// SPEC.md §9.5.9.
 func (s *Server) fetch(q *request) (*reply, error) {
 	id, err := shyake.ParseMailID(q.segs[1])
 	if err != nil {
@@ -266,7 +258,7 @@ type burnAnswer struct {
 	Relay string `json:"relay"`
 }
 
-// burn is POST burn (SPEC.md §11.1).
+// SPEC.md §11.1.
 func (s *Server) burn(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -309,8 +301,7 @@ func (s *Server) burn(q *request) (*reply, error) {
 	return ok(burnAnswer{"done"})
 }
 
-// relayBurnOut sends POST relay/burn to host and reports whether it answered
-// 2xx (SPEC.md §11.1 step 6).
+// SPEC.md §11.1 step 6.
 func (s *Server) relayBurnOut(q *request, host string, statement []byte) bool {
 	if !s.federates(host) {
 		return false
@@ -339,8 +330,7 @@ func (s *Server) blocks(q *request) (*reply, error) {
 	return ok(blocksAnswer{list})
 }
 
-// blockTarget reads a canonical address or a canonical host (SPEC.md
-// §9.5.10).
+// SPEC.md §9.5.10.
 func blockTarget(seg string) (string, error) {
 	if a, err := shyake.ParseAddress(seg); err == nil {
 		return a.String(), nil
@@ -372,9 +362,6 @@ func (s *Server) changeBlock(q *request, change func(addr, target string) error)
 	return ok(empty{})
 }
 
-// notifier wakes the long polls of one account and folder when that folder
-// gets an entry. A waiter takes its channel before it reads the mailbox, so
-// that an entry stored after the read closes the channel it waits on.
 type notifier struct {
 	mu sync.Mutex
 	m  map[mailbox]map[chan struct{}]struct{}

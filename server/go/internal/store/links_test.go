@@ -29,8 +29,7 @@ func stored(l shyake.Link) Link {
 	}
 }
 
-// SPEC.md §9.5.12: links are written only against the keys they were checked
-// with, kept through a replacement, and deleted with the account.
+// SPEC.md §9.5.12.
 func TestPutLinksFollowsTheAccount(t *testing.T) {
 	s := openStore(t)
 	p := newParty(t, "salmon@"+dumpHost)
@@ -85,8 +84,6 @@ func largestLinksStore(b *testing.B) *Store {
 	return s
 }
 
-// BenchmarkExportLargestLinks exports an account with 4 links, each with an
-// OpenPGP signature of 8192 bytes.
 func BenchmarkExportLargestLinks(b *testing.B) {
 	s := largestLinksStore(b)
 	var buf bytes.Buffer
@@ -100,9 +97,7 @@ func BenchmarkExportLargestLinks(b *testing.B) {
 	b.ReportMetric(float64(buf.Len()), "export_bytes")
 }
 
-// BenchmarkImportLargestLinks imports the export of
-// BenchmarkExportLargestLinks, which checks every link (SPEC.md §16.3
-// check 3).
+// SPEC.md §16.3 check 3.
 func BenchmarkImportLargestLinks(b *testing.B) {
 	var buf bytes.Buffer
 	if err := largestLinksStore(b).Export(&buf, dumpNow); err != nil {

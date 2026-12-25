@@ -1,5 +1,3 @@
-// Package config reads the configuration of shyake-server-go: the operator
-// file, or the conformance suite contract of conformance/suite/README.md.
 package config
 
 import (
@@ -14,7 +12,6 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Defaults for the members an operator leaves out.
 const (
 	DefaultListen          = "127.0.0.1:8080"
 	DefaultPowBits         = 22
@@ -24,16 +21,13 @@ const (
 	DefaultNotifyChannels  = 8
 )
 
-// Invite is one invite code (SPEC.md §12.2). MaxUses counts distinct
-// accounts. ExpiresAt is Unix seconds, and 0 means no expiry.
+// SPEC.md §12.2.
 type Invite struct {
 	Code      string `json:"code"`
 	MaxUses   int    `json:"max_uses"`
 	ExpiresAt uint64 `json:"expires_at"`
 }
 
-// Config is the instance configuration. Every member of the conformance
-// suite contract is here under its contract name.
 type Config struct {
 	Host                string   `json:"host"`
 	Port                int      `json:"port"`
@@ -56,12 +50,9 @@ type Config struct {
 	NotifyChannels      int      `json:"notify_channels"`
 }
 
-// NotifyOn reports whether the instance serves the notification channel
-// (SPEC.md §9.6).
+// SPEC.md §9.6.
 func (c *Config) NotifyOn() bool { return c.Notify == "on" }
 
-// Load reads a configuration file. suite marks a file written by the
-// conformance suite, which turns rate limiting off.
 func Load(path string, suite bool) (*Config, error) {
 	//nolint:gosec // G304: the operator names the configuration file.
 	raw, err := os.ReadFile(path)
@@ -71,7 +62,6 @@ func Load(path string, suite bool) (*Config, error) {
 	return Parse(raw, suite)
 }
 
-// Parse decodes and checks a configuration and fills in the defaults.
 func Parse(raw []byte, suite bool) (*Config, error) {
 	c := &Config{}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -210,8 +200,7 @@ func (c *Config) check() error {
 	return nil
 }
 
-// ValidInvite reports whether s has the form of an invite code: 1 to 64
-// printable ASCII characters, 0x21 to 0x7E as in SPEC.md §6.1 (SPEC.md §12.2).
+// SPEC.md §12.2.
 func ValidInvite(s string) bool {
 	if len(s) < 1 || len(s) > 64 {
 		return false

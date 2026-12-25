@@ -8,14 +8,13 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// Retention of burn records (SPEC.md §11.3).
+// SPEC.md §11.3.
 const (
 	burnWindow       = 300 + 60
 	burnRelayKeepFor = 7 * 24 * 60 * 60
 )
 
-// BurnRecord is the record of a burned mail (SPEC.md §11.3). Statement is
-// set when the other party of the local actor is on another host.
+// SPEC.md §11.3.
 type BurnRecord struct {
 	Sender    string `json:"sender"`
 	Recipient string `json:"recipient"`
@@ -25,7 +24,6 @@ type BurnRecord struct {
 	Relayed   bool   `json:"relayed,omitempty"`
 }
 
-// Other returns the party of the mail that is not actor.
 func (r *BurnRecord) Other(actor string) string {
 	if actor == r.Sender {
 		return r.Recipient
@@ -40,8 +38,6 @@ func hostOf(addr string) string {
 	return host
 }
 
-// MailParties returns the sender and recipient of a mail the instance holds.
-// ok is false when it does not hold the mail.
 func (s *Store) MailParties(id []byte) (sender, recipient string, ok bool, err error) {
 	err = s.db.View(func(tx *bolt.Tx) error {
 		m, err := getMail(tx, id)
@@ -70,10 +66,7 @@ func burnHeld(tx *bolt.Tx, id []byte, m *mail, now uint64) (*BurnRecord, error) 
 	}, nil
 }
 
-// Burn burns a mail for a local actor whose keys k verified the statement
-// (SPEC.md §11.1 steps 4 and 5). It deletes every entry of the mail and keeps
-// a burn record, with the statement when the other party is on another host.
-// Burn returns the record.
+// SPEC.md §11.1 steps 4 and 5.
 func (s *Store) Burn(
 	id []byte, actor string, k Keys, statement []byte, now uint64,
 ) (*BurnRecord, error) {
@@ -115,8 +108,7 @@ func (s *Store) Burn(
 	return rec, err
 }
 
-// MarkRelayed records that the Burn Statement of a record reached the other
-// party's host (SPEC.md §11.1 step 6).
+// SPEC.md §11.1 step 6.
 func (s *Store) MarkRelayed(id []byte) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		bb := tx.Bucket(bucketBurns)
@@ -130,9 +122,7 @@ func (s *Store) MarkRelayed(id []byte) error {
 	})
 }
 
-// BurnRelayed burns a mail for a remote actor whose statement the instance
-// verified (SPEC.md §11.2 step 5). A mail that is gone already changes
-// nothing.
+// SPEC.md §11.2 step 5.
 func (s *Store) BurnRelayed(id []byte, now uint64) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		m, err := getMail(tx, id)
@@ -147,9 +137,7 @@ func (s *Store) BurnRelayed(id []byte, now uint64) error {
 	})
 }
 
-// Prune drops the burn records that SPEC.md §11.3 no longer needs: a record
-// is kept until its mail's created_at is out of the time window, and a record
-// whose relay has not succeeded is kept for 7 days.
+// SPEC.md §11.3.
 func (s *Store) Prune(now uint64) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(bucketBurns)
@@ -178,7 +166,7 @@ func (s *Store) Prune(now uint64) error {
 	})
 }
 
-// Block adds a block of an address or a host (SPEC.md §9.5.10, §13.3).
+// SPEC.md §9.5.10, §13.3.
 func (s *Store) Block(addr, target string) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := activeAccount(tx, addr); err != nil {
@@ -188,7 +176,6 @@ func (s *Store) Block(addr, target string) error {
 	})
 }
 
-// Unblock removes a block.
 func (s *Store) Unblock(addr, target string) error {
 	return s.db.Update(func(tx *bolt.Tx) error {
 		if _, err := activeAccount(tx, addr); err != nil {
@@ -198,7 +185,6 @@ func (s *Store) Unblock(addr, target string) error {
 	})
 }
 
-// Blocks lists an account's blocks in byte order.
 func (s *Store) Blocks(addr string) ([]string, error) {
 	out := []string{}
 	err := s.db.View(func(tx *bolt.Tx) error {

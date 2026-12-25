@@ -14,8 +14,6 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/config"
 )
 
-// peer is a stand-in for another instance. Its handlers answer relays,
-// relayed burns, and identity lookups.
 type peer struct {
 	ts       *httptest.Server
 	host     string
@@ -75,15 +73,13 @@ func (p *peer) setRelay(h http.HandlerFunc) {
 	p.relay = h
 }
 
-// setAll makes h answer every request.
 func (p *peer) setAll(h http.HandlerFunc) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.all = h
 }
 
-// addAccount publishes a's identity at the peer, in the form of SPEC.md
-// §9.5.2.
+// SPEC.md §9.5.2.
 func (p *peer) addAccount(t *testing.T, a *account) {
 	t.Helper()
 	id, rec := a.identity.PublicKey(), a.recovery.PublicKey()
@@ -113,8 +109,7 @@ func (in *testInstance) relay(t *testing.T, raw []byte, pow string) *answer {
 	)
 }
 
-// SPEC.md §13.4: the account limit counts only requests whose signature
-// verified, so forged requests that name an account do not spend its limit.
+// SPEC.md §13.4.
 func TestAccountLimitCountsOnlyVerifiedRequests(t *testing.T) {
 	const perMinute = 5
 	in := newInstance(t, func(c *config.Config) { c.ClientIPHeader = "X-Real-IP" })
@@ -168,7 +163,7 @@ func TestAccountLimitCountsOnlyVerifiedRequests(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.3: the checks of a registration in their order.
+// SPEC.md §9.5.3.
 func TestRegistrationCheckOrder(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -228,8 +223,7 @@ func TestRegistrationCheckOrder(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.5: the endorsement of a replacement passes the time checks of
-// §9.5.4.
+// SPEC.md §9.5.5, §9.5.4.
 func TestReplacementEndorsementTimes(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -282,8 +276,7 @@ func TestReplacementEndorsementTimes(t *testing.T) {
 	}
 }
 
-// SPEC.md §10.3 steps 4 and 5: a refusal is forwarded only with a code of
-// §9.2.
+// SPEC.md §10.3 steps 4 and 5, §9.2.
 func TestRelayRefusalNeedsKnownCode(t *testing.T) {
 	p := newPeer(t)
 	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
@@ -329,8 +322,7 @@ func TestRelayRefusalNeedsKnownCode(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.2: a failure of the instance's own storage is
-// 500 internal_error.
+// SPEC.md §9.2.
 func TestStorageFailureIsInternalError(t *testing.T) {
 	in := newInstance(t, nil)
 	if err := in.srv.st.Close(); err != nil {
@@ -342,8 +334,7 @@ func TestStorageFailureIsInternalError(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.3 check 2: the path address binds only the endpoints of
-// §9.5.4 to §9.5.6. A proxied lookup names another address.
+// SPEC.md §9.3 check 2, §9.5.4 to §9.5.6.
 func TestCheckTwoScope(t *testing.T) {
 	p := newPeer(t)
 	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
@@ -389,9 +380,7 @@ func TestCheckTwoScope(t *testing.T) {
 	}
 }
 
-// SPEC.md §10.4 step 8, §11.1 step 6: a host that Section 10.5 or the policy
-// refuses gets no connection. An inbound relay answers federation_refused,
-// and an outbound burn reports a failed relay.
+// SPEC.md §10.4 step 8, §11.1 step 6, §10.5.
 func TestRefusedHosts(t *testing.T) {
 	listed := newPeer(t)
 	unlisted := newPeer(t)
@@ -430,9 +419,7 @@ func TestRefusedHosts(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.1, §9.5.11, §13.1: pow is a REQUIRED member of a relay. A
-// missing or undecodable one is bad_request, before the size check of §10.4
-// step 1. A nonce that is not 16 bytes is pow_invalid.
+// SPEC.md §9.1, §9.5.11, §13.1, §10.4 step 1.
 func TestRelayPowMember(t *testing.T) {
 	in := newInstance(t, nil)
 	small := []byte("not an envelope")

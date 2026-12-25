@@ -37,7 +37,7 @@ func (in *testInstance) dialChannel(t *testing.T, h http.Header) (*websocket.Con
 	return c, err
 }
 
-// openChannel opens a channel and reads its challenge (SPEC.md §9.6 step 1).
+// SPEC.md §9.6 step 1.
 func (in *testInstance) openChannel(t *testing.T) *testChannel {
 	t.Helper()
 	c, err := in.dialChannel(t, nil)
@@ -71,7 +71,6 @@ func (tc *testChannel) write(typ websocket.MessageType, b []byte) {
 
 func (tc *testChannel) send(s string) { tc.write(websocket.MessageText, []byte(s)) }
 
-// next reads the next message, or "" when the channel closes.
 func (tc *testChannel) next() string {
 	tc.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -83,7 +82,6 @@ func (tc *testChannel) next() string {
 	return string(b)
 }
 
-// closed reads until the channel closes and returns the instance's code.
 func (tc *testChannel) closed() websocket.StatusCode {
 	tc.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -115,8 +113,6 @@ func (tc *testChannel) login(host string, a *account) {
 	}
 }
 
-// pingPong checks that the channel is open and answers ping, and returns
-// the messages that arrived before the pong.
 func (tc *testChannel) pingPong() []string {
 	tc.t.Helper()
 	tc.send("ping")
@@ -138,7 +134,7 @@ const (
 	sentNote  = `{"folder":"sent"}`
 )
 
-// SPEC.md §9.6: the closing codes of a channel.
+// SPEC.md §9.6.
 func TestChannelCloseCodes(t *testing.T) {
 	var skew atomic.Int64
 	in := newInstanceWith(t, nil, func(s *Server) {
@@ -245,8 +241,7 @@ func TestChannelCloseCodes(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: a channel that does not log in within 10 seconds closes with
-// 4001.
+// SPEC.md §9.6.
 func TestChannelLoginTimeout(t *testing.T) {
 	in := newInstanceWith(t, nil, func(s *Server) { s.loginWithin = 300 * time.Millisecond })
 	ch := in.openChannel(t)
@@ -259,8 +254,7 @@ func TestChannelLoginTimeout(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: an instance may limit the logged-in channels of an account.
-// notify_channels is 8 by default, and the 9th closes with 4003.
+// SPEC.md §9.6.
 func TestChannelLimit(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -290,7 +284,7 @@ func TestChannelLimit(t *testing.T) {
 	again.login(in.host, a)
 }
 
-// SPEC.md §9.6: ping is answered pong before and after the login.
+// SPEC.md §9.6.
 func TestChannelPing(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -311,8 +305,6 @@ func TestChannelPing(t *testing.T) {
 	}
 }
 
-// notes collects the notifications that arrive before a pong, and checks
-// that nothing else follows them.
 func notes(t *testing.T, ch *testChannel, want int) map[string]int {
 	t.Helper()
 	got := map[string]int{}
@@ -328,8 +320,7 @@ func notes(t *testing.T, ch *testChannel, want int) map[string]int {
 	return got
 }
 
-// SPEC.md §9.6: a notification goes to the channels of the account whose
-// folder got the entry, and names that folder.
+// SPEC.md §9.6.
 func TestChannelNotifiesFolder(t *testing.T) {
 	in := newInstance(t, nil)
 	salmon := newAccount(t, in.host, "")
@@ -376,7 +367,7 @@ func TestChannelNotifiesFolder(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: mail that arrives by POST relay notifies the recipient.
+// SPEC.md §9.6.
 func TestChannelNotifiesRelayedMail(t *testing.T) {
 	p := newPeer(t)
 	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
@@ -400,8 +391,6 @@ func replaceIdentity(t *testing.T, in *testInstance, a *account) {
 	newIdentity(t, in, a)
 }
 
-// newIdentity replaces the identity key of a and returns the new key. a
-// keeps its old key.
 func newIdentity(t *testing.T, in *testInstance, a *account) *shyake.SigningKey {
 	t.Helper()
 	newID, err := shyake.NewSigningKey()
@@ -446,8 +435,7 @@ func destroyAccount(t *testing.T, in *testInstance, a *account) {
 	}
 }
 
-// SPEC.md §9.6: replacing the identity or destroying the account closes
-// every channel of the account with 4002, and only those.
+// SPEC.md §9.6.
 func TestChannelClosedOnIdentityChange(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -485,9 +473,7 @@ func TestChannelClosedOnIdentityChange(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: a channel whose goroutine does not take its notifications,
-// for example one stuck writing to a slow client, delays neither delivery
-// nor the notifications of other channels.
+// SPEC.md §9.6.
 func TestChannelSlowClient(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -521,7 +507,7 @@ func TestChannelSlowClient(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: a delivery that fails stores nothing and notifies nobody.
+// SPEC.md §9.6.
 func TestChannelNoNoteForRefusedDelivery(t *testing.T) {
 	in := newInstance(t, func(c *config.Config) { c.MaxMailboxBytes = 1 })
 	a := newAccount(t, in.host, "")
@@ -542,7 +528,7 @@ func TestChannelNoNoteForRefusedDelivery(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: opening a channel follows §9.1 and the rate limits of §13.4.
+// SPEC.md §9.6, §9.1, §13.4.
 func TestChannelOpening(t *testing.T) {
 	in := newInstance(t, func(c *config.Config) { c.ClientIPHeader = "X-Real-IP" })
 	var d struct {
@@ -589,8 +575,7 @@ func TestChannelOpening(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: an instance that does not serve the channel has no notify in
-// its descriptor and answers GET notify 400 bad_request.
+// SPEC.md §9.6.
 func TestChannelOff(t *testing.T) {
 	in := newInstance(t, func(c *config.Config) { c.Notify = "off" })
 	if b := in.do(t, http.MethodGet, "instance", nil, nil).body; strings.Contains(
@@ -617,8 +602,6 @@ func channelGoroutines() int {
 	return n
 }
 
-// Shutdown closes every channel with 1001 and leaves none of their
-// goroutines behind.
 func TestChannelShutdown(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -661,9 +644,7 @@ func TestChannelShutdown(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: a login that verified with an identity key that a
-// replacement or destruction removed before the channel joined the account
-// fails, since the 4002 of that change no longer reaches it.
+// SPEC.md §9.6.
 func TestChannelLoginRechecksIdentity(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -695,8 +676,6 @@ func TestChannelLoginRechecksIdentity(t *testing.T) {
 	}
 }
 
-// The instance does not compress: notifications are small, and compression
-// state costs memory on every connection.
 func TestChannelNoCompression(t *testing.T) {
 	in := newInstance(t, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -714,8 +693,7 @@ func TestChannelNoCompression(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6: what counts as a WebSocket upgrade, and the version header of
-// RFC 6455 §4.4 on a 400 answer to another version.
+// SPEC.md §9.6, RFC 6455 §4.4.
 func TestChannelHandshake(t *testing.T) {
 	in := newInstance(t, nil)
 	key := base64.StdEncoding.EncodeToString(make([]byte, 16))
@@ -830,8 +808,7 @@ func TestChannelHandshake(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.6 compares tokens without regard to ASCII case only. "upgrade"
-// has no k or s, so this checks the Connection path with other tokens.
+// SPEC.md §9.6.
 func TestHeaderTokenASCIIFold(t *testing.T) {
 	cases := []struct {
 		value, token string

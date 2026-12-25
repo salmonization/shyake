@@ -24,8 +24,7 @@ func seedExport(t testing.TB, write func(*Writer) error) []byte {
 	return buf.Bytes()
 }
 
-// linkedAccount is an account record of addr with one link to an OpenPGP
-// key (SPEC.md §16.3, §9.5.12).
+// SPEC.md §16.3, §9.5.12.
 func linkedAccount(t testing.TB, addr shyake.Address) *Account {
 	t.Helper()
 	id, err := shyake.NewSigningKey()
@@ -67,8 +66,6 @@ func linkedAccount(t testing.TB, addr shyake.Address) *Account {
 	return a
 }
 
-// decodeAll decodes a whole export and, when it is valid, writes its records
-// again.
 func decodeAll(b []byte) ([]byte, error) {
 	d, err := NewDecoder(bytes.NewReader(b), fuzzHost)
 	if err != nil {
@@ -108,9 +105,7 @@ func decodeAll(b []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// FuzzDecode feeds untrusted bytes to the Decoder. A decoder that accepts an
-// export writes the same bytes again: every export has one encoding (SPEC.md
-// §6.1).
+// SPEC.md §6.1.
 func FuzzDecode(f *testing.F) {
 	actor, err := shyake.ParseAddress("salmon@" + fuzzHost)
 	if err != nil {

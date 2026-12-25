@@ -10,9 +10,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-// SPEC.md §16.3: an instance that imports another's export answers the API
-// from the same state, keeps destroyed addresses reserved, and refuses
-// cursors from before the import (§9.5.8).
+// SPEC.md §16.3, §9.5.8.
 func TestImportServesTheSameState(t *testing.T) {
 	old := newInstance(t, nil)
 	salmon := newAccount(t, old.host, "salmon")

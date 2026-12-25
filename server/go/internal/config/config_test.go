@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// SPEC.md §12.2: an invite code is 1 to 64 characters from 0x21 to 0x7E.
+// SPEC.md §12.2.
 func TestInviteCharacters(t *testing.T) {
 	for _, tc := range []struct {
 		code string

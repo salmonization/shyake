@@ -14,9 +14,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-// linkFor is a link from addr to an OpenPGP key, made with the identity id
-// and rec, with an OpenPGP signature of pgp bytes. The instance does not
-// verify OpenPGP signatures (SPEC.md §9.5.12).
+// SPEC.md §9.5.12.
 func linkFor(
 	t testing.TB, addr shyake.Address, id, rec *shyake.SigningKey, pgp int,
 ) shyake.Link {
@@ -55,8 +53,6 @@ func toJSON(l *shyake.Link) linkJSON {
 	}
 }
 
-// linksBody is the body of PUT accounts/<address>/links. Unlike
-// shyake.LinksRequest, it encodes links that the instance must refuse.
 func linksBody(t testing.TB, links ...shyake.Link) []byte {
 	t.Helper()
 	list := make([]linkJSON, len(links))
@@ -133,10 +129,7 @@ func linksVectors(t *testing.T) (valid, invalid []linksVector) {
 	return f.Valid, f.Invalid
 }
 
-// SPEC.md §9.1, §9.5.12: the body is checked before the request
-// authentication, and the links themselves after it. The vectors' links are
-// for another account, so every valid one but the empty list fails the link
-// checks.
+// SPEC.md §9.1, §9.5.12.
 func TestLinksRequestVectors(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -174,8 +167,7 @@ func TestLinksRequestVectors(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.12: the count comes before the members of each link, so 5
-// links answer malformed_object even when one breaks §9.1.
+// SPEC.md §9.5.12, §9.1.
 func TestLinksFiveWithBadEntry(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -195,8 +187,7 @@ func TestLinksFiveWithBadEntry(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.12, §9.5.2: PUT replaces the whole list, GET answers it in
-// the stored order, and an empty list removes every link.
+// SPEC.md §9.5.12, §9.5.2.
 func TestLinksStoredAndAnswered(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -220,8 +211,7 @@ func TestLinksStoredAndAnswered(t *testing.T) {
 	sameLinks(t, in.links(t, a))
 }
 
-// SPEC.md §9.5.12 checks 1 to 3, and §9.3. A refused request leaves the
-// stored links as they were.
+// SPEC.md §9.5.12 checks 1 to 3, §9.3.
 func TestLinkChecks(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -280,8 +270,7 @@ func TestLinkChecks(t *testing.T) {
 	})
 }
 
-// SPEC.md §9.1: the body limit of this endpoint is 131072 bytes, and 65536
-// for the others.
+// SPEC.md §9.1.
 func TestLinksBodyLimit(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -303,8 +292,7 @@ func TestLinksBodyLimit(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.12: links stay through a replacement, a link may name an
-// identity that a statement replaced, and destruction deletes them.
+// SPEC.md §9.5.12.
 func TestLinksThroughReplacementAndDestruction(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -328,9 +316,7 @@ func TestLinksThroughReplacementAndDestruction(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.12, §7.5, §7.6: PUT links racing a replacement or a
-// destruction never leaves links on a destroyed account, nor a link that
-// fails the checks against the account as it is.
+// SPEC.md §9.5.12, §7.5, §7.6.
 func TestConcurrentLinksAndIdentityChange(t *testing.T) {
 	in := newInstance(t, nil)
 	for i := range 12 {
@@ -367,8 +353,7 @@ func TestConcurrentLinksAndIdentityChange(t *testing.T) {
 	}
 }
 
-// checkStored runs the checks of SPEC.md §9.5.12 on every stored link of an
-// account, against the account as it is.
+// SPEC.md §9.5.12.
 func checkStored(t *testing.T, addr shyake.Address, acc *store.Account) {
 	t.Helper()
 	var id, rec shyake.DSAPublicKey
@@ -394,8 +379,6 @@ func checkStored(t *testing.T, addr shyake.Address, acc *store.Account) {
 	}
 }
 
-// BenchmarkPutLinksLargest is the largest request: 4 links, each with an
-// OpenPGP signature of 8192 bytes.
 func BenchmarkPutLinksLargest(b *testing.B) {
 	in := newInstance(b, nil)
 	a := newAccount(b, in.host, "")

@@ -12,8 +12,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Decoder reads an export as a stream and decodes it strictly (SPEC.md §6.1,
-// §16.3).
+// SPEC.md §6.1, §16.3.
 type Decoder struct {
 	r          *bufio.Reader
 	h          hash.Hash
@@ -24,8 +23,7 @@ type Decoder struct {
 	done       bool
 }
 
-// NewDecoder reads the header of an export from r and checks that it is an
-// export of host (import check 1).
+// SPEC.md §16.3 check 1.
 func NewDecoder(r io.Reader, host string) (*Decoder, error) {
 	d := &Decoder{r: bufio.NewReader(r), h: sha256.New(), host: host}
 	head, err := d.read(5)
@@ -60,7 +58,6 @@ func NewDecoder(r io.Reader, host string) (*Decoder, error) {
 	return d, nil
 }
 
-// read reads n bytes and adds them to the hash.
 func (d *Decoder) read(n int) ([]byte, error) {
 	b := make([]byte, n)
 	if _, err := io.ReadFull(d.r, b); err != nil {
@@ -73,9 +70,7 @@ func (d *Decoder) read(n int) ([]byte, error) {
 	return b, nil
 }
 
-// Next returns the next record: an *Account, an address string of a
-// destroyed account, an *Envelope, an *Entry, a *Block, or a *Burn. After the
-// end record, which it checks (import check 8), it returns io.EOF.
+// SPEC.md §16.3 check 8.
 func (d *Decoder) Next() (any, error) {
 	if d.done {
 		return nil, io.EOF
@@ -152,7 +147,7 @@ func (d *Decoder) end(p *parser, sum []byte) error {
 	return io.EOF
 }
 
-// local reads an address of the instance's host (import check 1).
+// SPEC.md §16.3 check 1.
 func (d *Decoder) local(p *parser) shyake.Address {
 	a := p.address()
 	if p.ok() && a.Host() != d.host {
@@ -220,8 +215,7 @@ func (d *Decoder) account(p *parser) (*Account, error) {
 	return a, nil
 }
 
-// checkLinks is the last part of import check 3: at most 4 links, each
-// passing the checks of SPEC.md §9.5.12.
+// SPEC.md §16.3 check 3, §9.5.12.
 func checkLinks(a *Account, statements []*shyake.ReplacementStatement) error {
 	if len(a.Links) > shyake.MaxLinks {
 		return Reject(3, "an account has more than 4 links")
@@ -315,8 +309,7 @@ func (d *Decoder) burn(p *parser) (*Burn, error) {
 	return r, nil
 }
 
-// parser decodes a record body by the rules of SPEC.md §6.1. The first
-// failure sticks.
+// SPEC.md §6.1.
 type parser struct {
 	b   []byte
 	why string

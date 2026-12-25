@@ -6,10 +6,7 @@ import (
 	"strings"
 )
 
-// route is one endpoint of SPEC.md §9.5. pattern names it in logs. params
-// are the query parameters it defines. envelope marks the endpoints whose
-// body carries an envelope, and bodyMax a body limit other than 65536 bytes
-// (SPEC.md §9.1).
+// SPEC.md §9.1, §9.5.
 type route struct {
 	pattern  string
 	handle   handler
@@ -52,8 +49,7 @@ var routeLinks = &route{
 	pattern: "PUT accounts/{address}/links", handle: (*Server).putLinks, bodyMax: 131072,
 }
 
-// match returns the endpoint for a method and the segments of a path, or nil
-// (SPEC.md §9.1).
+// SPEC.md §9.1.
 func match(method string, segs []string) *route {
 	switch len(segs) {
 	case 1:
@@ -123,9 +119,7 @@ func match3(method string, segs []string) *route {
 	return nil
 }
 
-// parseQuery splits a query that matches the target grammar of SPEC.md §9.1
-// into its parameters. It refuses a parameter that the endpoint does not
-// define and a parameter that appears twice.
+// SPEC.md §9.1.
 func parseQuery(raw string, defined []string) (map[string]string, *apiError) {
 	out := map[string]string{}
 	if raw == "" {

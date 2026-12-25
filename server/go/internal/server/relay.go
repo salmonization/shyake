@@ -16,8 +16,7 @@ var errRelayUnreachable = fail(
 	"The other instance did not answer in time, or answered with an error.",
 )
 
-// relayOut relays a submitted mail to the recipient's host (SPEC.md §10.1
-// step 8, §10.3). k are the sender's keys that verified the envelope.
+// SPEC.md §10.1 step 8, §10.3.
 func (s *Server) relayOut(
 	q *request, e *store.Envelope, k store.Keys, nonce shyake.PowNonce, answer mailIDAnswer,
 ) (*reply, error) {
@@ -62,9 +61,7 @@ func (s *Server) relayOut(
 	return &reply{status: http.StatusCreated, body: answer}, nil
 }
 
-// forwardRefusal reports whether the refusal of a relay is forwarded with
-// its status and code: 4xx other than 408 and 429, or 507 (SPEC.md §10.3
-// step 4).
+// SPEC.md §10.3 step 4.
 func forwardRefusal(status int) bool {
 	return status == http.StatusInsufficientStorage ||
 		(status >= 400 && status < 500 &&
@@ -72,8 +69,7 @@ func forwardRefusal(status int) bool {
 			status != http.StatusTooManyRequests)
 }
 
-// errorCode reads the error code of another instance's error answer. It
-// accepts only a code of SPEC.md §9.2 (SPEC.md §10.3 step 4).
+// SPEC.md §9.2, §10.3 step 4.
 func errorCode(body []byte) (string, bool) {
 	o, err := shyake.ParseJSONObject(body)
 	if err != nil {
@@ -86,7 +82,7 @@ func errorCode(body []byte) (string, bool) {
 	return code, true
 }
 
-// relayIn is POST relay. It runs the checks of SPEC.md §10.4 in their order.
+// SPEC.md §10.4.
 func (s *Server) relayIn(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -157,7 +153,7 @@ func (s *Server) relayIn(q *request) (*reply, error) {
 	return &reply{status: http.StatusCreated, body: mailIDAnswer{id.String()}}, nil
 }
 
-// relayBurnIn is POST relay/burn (SPEC.md §11.2).
+// SPEC.md §11.2.
 func (s *Server) relayBurnIn(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -200,8 +196,7 @@ func (s *Server) relayBurnIn(q *request) (*reply, error) {
 	return ok(empty{})
 }
 
-// fetchIdentity gets the identity key of a remote address from its own host
-// (SPEC.md §10.4 step 8, §11.2 step 4).
+// SPEC.md §10.4 step 8, §11.2 step 4.
 func (s *Server) fetchIdentity(
 	ctx context.Context, addr shyake.Address,
 ) (shyake.DSAPublicKey, error) {

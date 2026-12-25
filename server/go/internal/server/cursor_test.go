@@ -38,8 +38,7 @@ func (in *testInstance) list(t *testing.T, a *account, after string) (*answer, [
 	return ans, ids, body.Cursor
 }
 
-// SPEC.md §9.5.8: a cursor holds a random value of the store, and one with
-// another value answers 400 bad_request.
+// SPEC.md §9.5.8.
 func TestCursor(t *testing.T) {
 	in := newInstance(t, nil)
 	salmon := newAccount(t, in.host, "salmon")

@@ -5,8 +5,7 @@ import (
 	"time"
 )
 
-// limiter is a token bucket per key: rate requests per minute, with bursts
-// of up to one minute's worth (SPEC.md §13.4).
+// SPEC.md §13.4.
 type limiter struct {
 	mu      sync.Mutex
 	rate    float64
@@ -22,8 +21,6 @@ func newLimiter(perMinute int) *limiter {
 	return &limiter{rate: float64(perMinute), buckets: map[string]*bucket{}}
 }
 
-// allow takes one token from the key's bucket, and reports false when the
-// bucket is empty.
 func (l *limiter) allow(key string, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -41,7 +38,6 @@ func (l *limiter) allow(key string, now time.Time) bool {
 	return true
 }
 
-// prune drops the buckets that are full again.
 func (l *limiter) prune(now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

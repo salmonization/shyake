@@ -1,7 +1,4 @@
-// Package fed makes the outbound requests of an instance: relays, relayed
-// burns, and identity lookups (SPEC.md §10.5). It resolves each host before
-// it connects, refuses reserved addresses, connects only to the addresses it
-// checked, never follows redirects, and uses HTTPS.
+// SPEC.md §10.5.
 package fed
 
 import (
@@ -19,26 +16,21 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Timeout is how long the instance waits for another instance (SPEC.md
-// §10.3 step 2, §11.1 step 6).
+// SPEC.md §10.3 step 2, §11.1 step 6.
 const Timeout = 15 * time.Second
 
-// maxAnswer is how much of an answer the instance reads. A longer answer
-// counts as none (SPEC.md §10.5).
+// SPEC.md §10.5.
 const maxAnswer = 1048576
 
-// ErrRefused is a host that SPEC.md §10.5 does not let the instance reach.
+// SPEC.md §10.5.
 var ErrRefused = errors.New("fed: host refused")
 
-// Answer is the status and body of another instance's answer.
 type Answer struct {
 	Status int
 	Body   []byte
 }
 
-// Client makes outbound requests. Dev names the hosts of the development
-// setting of SPEC.md §10.5: only those may resolve to reserved addresses,
-// and only those are reached over plain HTTP.
+// SPEC.md §10.5.
 type Client struct {
 	dev      map[string]bool
 	http     *http.Client
@@ -47,7 +39,6 @@ type Client struct {
 
 type dialKey struct{}
 
-// New returns a Client. dev is the dev_allow_hosts setting.
 func New(dev []string) *Client {
 	c := &Client{dev: map[string]bool{}, resolver: net.DefaultResolver}
 	for _, h := range dev {
@@ -86,10 +77,6 @@ func New(dev []string) *Client {
 	return c
 }
 
-// Do sends a request to path under https://<host>/_shyake/v1/ and returns the
-// answer, a redirect included. It returns ErrRefused, before it connects, for
-// a host that resolves to a reserved address. Any other error means that no
-// answer came, or one longer than maxAnswer, which counts as none.
 func (c *Client) Do(ctx context.Context, method, host, path string, body []byte) (*Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -130,9 +117,6 @@ func (c *Client) Do(ctx context.Context, method, host, path string, body []byte)
 	return &Answer{resp.StatusCode, b}, nil
 }
 
-// resolve returns the addresses of a canonical host, with port 443 when the
-// host names none. It refuses the host when any address is reserved, unless
-// the development setting names the host.
 func (c *Client) resolve(ctx context.Context, host string) ([]netip.AddrPort, error) {
 	name, portText, hasPort := cutPort(host)
 	port := uint16(443)

@@ -13,10 +13,9 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/fed"
 )
 
-// answerLimit is the literal of SPEC.md §10.5.
+// SPEC.md §10.5.
 const answerLimit = 1048576
 
-// padTo appends the whitespace that makes a JSON body n bytes long.
 func padTo(body []byte, n int) []byte {
 	return append(bytes.Clone(body), bytes.Repeat([]byte{' '}, n-len(body))...)
 }
@@ -29,11 +28,10 @@ func respond(status int, body []byte) http.HandlerFunc {
 }
 
 type limitWorld struct {
-	p      *peer
-	in     *testInstance
-	salmon *account
-	remote *account
-	// identity is the remote account's identity answer.
+	p        *peer
+	in       *testInstance
+	salmon   *account
+	remote   *account
 	identity []byte
 }
 
@@ -56,8 +54,7 @@ func expect(t *testing.T, what string, ans *answer, status int, code string) {
 	}
 }
 
-// SPEC.md §9.5.2, §10.5: the identity proxy returns an answer of the limit
-// unchanged, and a longer one of any status is no answer.
+// SPEC.md §9.5.2, §10.5.
 func TestAnswerLimitIdentityProxy(t *testing.T) {
 	w := newLimitWorld(t)
 	get := func() *answer {
@@ -79,8 +76,7 @@ func TestAnswerLimitIdentityProxy(t *testing.T) {
 	}
 }
 
-// SPEC.md §10.3, §10.5: a relay whose answer is too long failed, even when
-// its status says success or refusal, and the sender gets no sent entry.
+// SPEC.md §10.3, §10.5.
 func TestAnswerLimitRelay(t *testing.T) {
 	w := newLimitWorld(t)
 	raw, id := seal(t, w.salmon, w.remote, "long answers")
@@ -104,8 +100,7 @@ func TestAnswerLimitRelay(t *testing.T) {
 	expect(t, "sent entry", fetch(), http.StatusOK, "")
 }
 
-// SPEC.md §11.1 step 6, §10.5: a relayed burn whose answer is too long is
-// marked as failed.
+// SPEC.md §11.1 step 6, §10.5.
 func TestAnswerLimitRelayBurn(t *testing.T) {
 	w := newLimitWorld(t)
 	raw, id := seal(t, w.salmon, w.remote, "burned")
@@ -123,8 +118,7 @@ func TestAnswerLimitRelayBurn(t *testing.T) {
 	}
 }
 
-// SPEC.md §10.4 step 8, §11.2 step 4, §10.5: an inbound relay and relayed
-// burn whose identity lookup gets a too long answer change nothing.
+// SPEC.md §10.4 step 8, §11.2 step 4, §10.5.
 func TestAnswerLimitInbound(t *testing.T) {
 	w := newLimitWorld(t)
 	raw, id := seal(t, w.remote, w.salmon, "inbound")
@@ -162,8 +156,7 @@ func TestAnswerLimitInbound(t *testing.T) {
 	held(0)
 }
 
-// SPEC.md §4.1.10: implementation has at most 128 bytes, also when a release
-// build sets a long version.
+// SPEC.md §4.1.10.
 func TestImplementationLimit(t *testing.T) {
 	in := newInstance(t, nil)
 	for _, tc := range []struct{ text, want string }{

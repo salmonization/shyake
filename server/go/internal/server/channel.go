@@ -20,7 +20,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-// Notification channel limits and closing codes (SPEC.md §9.6).
+// SPEC.md §9.6.
 const (
 	channelMessageMax   = 8192
 	channelLoginWithin  = 10 * time.Second
@@ -37,9 +37,6 @@ const (
 	pendingSent
 )
 
-// channel is one open notification channel. pending holds the folders that
-// got entries since the channel last wrote, and wake tells its goroutine
-// that pending changed. kick carries the code that ends the channel.
 type channel struct {
 	pending atomic.Uint32
 	wake    chan struct{}
@@ -50,7 +47,6 @@ func newChannel() *channel {
 	return &channel{wake: make(chan struct{}, 1), kick: make(chan websocket.StatusCode, 1)}
 }
 
-// channels are the open notification channels of the instance.
 type channels struct {
 	mu       sync.Mutex
 	byAddr   map[string]map[*channel]struct{}
@@ -68,8 +64,6 @@ func newChannels(perAddr int) *channels {
 	}
 }
 
-// start counts a channel that is about to run. It reports false once the
-// server is shutting down.
 func (cs *channels) start() bool {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -128,7 +122,7 @@ func (cs *channels) notify(addr, folder string) {
 	}
 }
 
-// closeAccount ends every channel of addr with code (SPEC.md §9.6).
+// SPEC.md §9.6.
 func (cs *channels) closeAccount(addr string, code websocket.StatusCode) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -141,8 +135,6 @@ func (cs *channels) closeAccount(addr string, code websocket.StatusCode) {
 	delete(cs.byAddr, addr)
 }
 
-// Shutdown closes every notification channel and waits until their
-// goroutines have ended, or until ctx ends.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.chans.mu.Lock()
 	if !s.chans.closed {
@@ -171,14 +163,13 @@ func (s *Server) newEntry(addr, folder string) {
 	s.chans.notify(addr, folder)
 }
 
-// identityChanged ends the notification channels of addr once its identity
-// was replaced or the account destroyed (SPEC.md §9.6).
+// SPEC.md §9.6.
 func (s *Server) identityChanged(addr string) {
 	s.chans.closeAccount(addr, closeReplaced)
 }
 
-// isUpgrade is the WebSocket upgrade test of SPEC.md §9.6. Every request that
-// websocket.Accept would refuse fails it, so none gets Accept's own answer.
+// SPEC.md §9.6. Every request that websocket.Accept would refuse fails it, so
+// none gets Accept's own answer.
 func isUpgrade(r *http.Request) bool {
 	if r.ProtoMajor != 1 || r.ProtoMinor < 1 ||
 		!headerToken(r.Header, "Connection", "upgrade") {
@@ -211,8 +202,7 @@ func headerToken(h http.Header, name, token string) bool {
 	return false
 }
 
-// asciiFold compares without regard to ASCII case only, as SPEC.md §9.6
-// asks. strings.EqualFold also folds U+212A to k and U+017F to s.
+// SPEC.md §9.6. strings.EqualFold also folds U+212A to k and U+017F to s.
 func asciiFold(a, b string) bool {
 	if len(a) != len(b) {
 		return false
@@ -232,8 +222,7 @@ func lowerASCII(c byte) byte {
 	return c
 }
 
-// otherVersion reports a Sec-WebSocket-Version other than 13, which gets
-// the version header with its 400 (SPEC.md §9.6, RFC 6455 §4.4).
+// SPEC.md §9.6, RFC 6455 §4.4.
 func otherVersion(h http.Header) bool {
 	for _, v := range h.Values("Sec-WebSocket-Version") {
 		if v != "13" {
@@ -243,8 +232,7 @@ func otherVersion(h http.Header) bool {
 	return false
 }
 
-// openChannel is GET notify (SPEC.md §9.6). It returns the status for the
-// log once the channel ends.
+// SPEC.md §9.6.
 func (s *Server) openChannel(w http.ResponseWriter, r *http.Request) int {
 	if !isUpgrade(r) {
 		if otherVersion(r.Header) {
@@ -313,9 +301,9 @@ type channelLoop struct {
 	msgs      chan channelMessage
 }
 
-// read passes each message of the client to run. It reads at most one byte
-// more than SPEC.md §9.6 allows, so that run closes a longer message with
-// 4000 before coder/websocket's own read limit closes it with 1009.
+// It reads at most one byte more than SPEC.md §9.6 allows, so that run closes
+// a longer message with 4000 before coder/websocket's own read limit closes
+// it with 1009.
 func (cl *channelLoop) read(ctx context.Context) {
 	for {
 		var m channelMessage
@@ -387,7 +375,7 @@ func (cl *channelLoop) receive(ctx context.Context, m channelMessage) websocket.
 	return cl.login(ctx, m.data)
 }
 
-// login checks a login (SPEC.md §9.6) and answers ready.
+// SPEC.md §9.6.
 func (cl *channelLoop) login(ctx context.Context, data []byte) websocket.StatusCode {
 	o, err := shyake.ParseJSONObject(data)
 	if err != nil {
@@ -447,8 +435,7 @@ func (s *Server) stillCurrent(addr string, identity []byte) bool {
 	return err == nil && !a.Destroyed && bytes.Equal(a.IdentityKey, identity)
 }
 
-// flush writes one notification for each folder that got entries since the
-// last one (SPEC.md §9.6: one message may stand for several entries).
+// SPEC.md §9.6.
 func (cl *channelLoop) flush(ctx context.Context) bool {
 	bits := cl.ch.pending.Swap(0)
 	if bits&pendingInbox != 0 && !cl.send(ctx, map[string]string{"folder": store.FolderInbox}) {
@@ -465,8 +452,8 @@ func (cl *channelLoop) send(ctx context.Context, v any) bool {
 	return err == nil && cl.write(ctx, b)
 }
 
-// write sends a text message. A client that does not take it within
-// channelWriteTimeout loses the connection, and its read then fails.
+// A client that does not take it within channelWriteTimeout loses the
+// connection, and its read then fails.
 func (cl *channelLoop) write(ctx context.Context, b []byte) bool {
 	wctx, cancel := context.WithTimeout(ctx, channelWriteTimeout)
 	defer cancel()

@@ -1,4 +1,4 @@
-// Package server is the HTTP API of a Shyake instance (SPEC.md §9 to §13).
+// SPEC.md §9 to §13.
 package server
 
 import (
@@ -22,7 +22,6 @@ import (
 
 const basePath = "/_shyake/v1/"
 
-// Server answers the Shyake HTTP API for one host.
 type Server struct {
 	cfg      *config.Config
 	host     string
@@ -41,8 +40,7 @@ type Server struct {
 	loginWithin time.Duration
 }
 
-// maxImplementation is the most bytes of the descriptor's implementation
-// (SPEC.md §4.1.10).
+// SPEC.md §4.1.10.
 const maxImplementation = 128
 
 func cutImplementation(s string) string {
@@ -52,8 +50,6 @@ func cutImplementation(s string) string {
 	return s
 }
 
-// New returns a Server. implementation is the descriptor's free text that
-// names the software and its version, cut to 128 bytes (SPEC.md §4.1.10).
 func New(
 	cfg *config.Config, st *store.Store, fc *fed.Client,
 	log *slog.Logger, implementation string,
@@ -101,8 +97,7 @@ func New(
 	return s
 }
 
-// Housekeeping drops burn records that SPEC.md §11.3 no longer needs and
-// idle rate limit state. The caller runs it from time to time.
+// SPEC.md §11.3.
 func (s *Server) Housekeeping() error {
 	if s.limit != nil {
 		s.limit.prune(s.clock())
@@ -123,7 +118,7 @@ type descriptor struct {
 	Notify          bool   `json:"notify,omitempty"`
 }
 
-// apiError is an error answer of SPEC.md §9.2.
+// SPEC.md §9.2.
 type apiError struct {
 	status  int
 	code    string
@@ -203,7 +198,6 @@ var storeErrors = []struct {
 	)},
 }
 
-// storeError gives a store error its answer. Other errors stay internal.
 func storeError(err error) error {
 	for _, e := range storeErrors {
 		if errors.Is(err, e.err) {
@@ -213,8 +207,7 @@ func storeError(err error) error {
 	return err
 }
 
-// reply is a 2xx answer. raw, when set, is sent as it is: an identity
-// answer from another instance (SPEC.md §9.5.2).
+// SPEC.md §9.5.2.
 type reply struct {
 	status int
 	body   any
@@ -225,7 +218,7 @@ func ok(body any) (*reply, error) { return &reply{status: http.StatusOK, body: b
 
 type empty struct{}
 
-// request is a request that passed the checks of SPEC.md §9.1.
+// SPEC.md §9.1.
 type request struct {
 	r      *http.Request
 	target string
@@ -243,9 +236,7 @@ func (q *request) header(name string) (string, bool) {
 	return v[0], true
 }
 
-// ServeHTTP answers one request. It logs the route pattern, the status, and
-// the time taken, and nothing about who asked or what they sent (SPEC.md
-// §13.4).
+// SPEC.md §13.4.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := s.clock()
 	pattern := "-"
@@ -351,8 +342,6 @@ func (s *Server) writeError(w http.ResponseWriter, e *apiError) int {
 	return writeRaw(w, e.status, b)
 }
 
-// clientIP is the client's network address: the peer of the connection, or
-// the last address in client_ip_header when a reverse proxy sets it.
 func (s *Server) clientIP(r *http.Request) string {
 	ip := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
@@ -379,8 +368,6 @@ func (s *Server) limitAccount(addr shyake.Address) error {
 	return nil
 }
 
-// BaseContext returns a function for http.Server.BaseContext that gives
-// every request ctx, so that long polls end when ctx does.
 func BaseContext(ctx context.Context) func(net.Listener) context.Context {
 	return func(net.Listener) context.Context { return ctx }
 }

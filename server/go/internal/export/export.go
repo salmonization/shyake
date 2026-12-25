@@ -1,6 +1,4 @@
-// Package export encodes and decodes the instance data export of SPEC.md
-// §16.3. The Decoder runs every import check that a record can show on its
-// own. The checks that relate records to each other belong to the importer.
+// SPEC.md §16.3.
 package export
 
 import (
@@ -16,7 +14,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Record kinds (SPEC.md §16.3).
+// SPEC.md §16.3.
 const (
 	KindAccount   = 1
 	KindDestroyed = 2
@@ -27,13 +25,11 @@ const (
 	KindEnd       = 7
 )
 
-// Folders of an entry record.
 const (
 	FolderInbox = 1
 	FolderSent  = 2
 )
 
-// Relay states of a burn record.
 const (
 	RelayNone   = 0
 	RelayFailed = 1
@@ -44,18 +40,13 @@ const (
 	magic   = "SHYI"
 	version = 1
 
-	// MaxBody bounds the body of one record. The largest record a
-	// conforming instance can write, an account with 64 statements, is
-	// below 1 MiB (SPEC.md §6.4, §6.8, §8.4).
 	MaxBody = 8 << 20
 
-	// MaxTime is the largest time an export holds, the largest integer of
-	// SPEC.md §9.1 (§16.3 check 1).
+	// SPEC.md §16.3 check 1.
 	MaxTime = 1<<53 - 1
 )
 
-// Error is an import check of SPEC.md §16.3 that failed. Check is its
-// number, from 1 to 8.
+// SPEC.md §16.3.
 type Error struct {
 	Check  int
 	Reason string
@@ -65,10 +56,8 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("export: import check %d: %s", e.Check, e.Reason)
 }
 
-// Reject returns the Error of a failed import check.
 func Reject(check int, reason string) error { return &Error{check, reason} }
 
-// CheckOf returns the number of the failed import check in err's chain, or 0.
 func CheckOf(err error) int {
 	var e *Error
 	if errors.As(err, &e) {
@@ -77,7 +66,6 @@ func CheckOf(err error) int {
 	return 0
 }
 
-// Account is a record of kind 1.
 type Account struct {
 	Address      shyake.Address
 	IdentityKey  shyake.DSAPublicKey
@@ -89,14 +77,12 @@ type Account struct {
 	Links        []shyake.Link
 }
 
-// Envelope is a record of kind 3.
 type Envelope struct {
 	Raw    []byte
 	ID     shyake.MailID
 	Header shyake.Header
 }
 
-// Entry is a record of kind 4.
 type Entry struct {
 	Address    shyake.Address
 	Folder     uint8
@@ -104,14 +90,11 @@ type Entry struct {
 	ReceivedAt uint64
 }
 
-// Block is a record of kind 5. Target is a canonical address or host.
 type Block struct {
 	Address shyake.Address
 	Target  string
 }
 
-// Burn is a record of kind 6. In a valid record, Statement is nil exactly
-// when Relay is RelayNone.
 type Burn struct {
 	MailID    shyake.MailID
 	Sender    shyake.Address
@@ -122,8 +105,6 @@ type Burn struct {
 	Statement []byte
 }
 
-// Writer writes an export as a stream. It counts the records and hashes
-// every byte for the end record.
 type Writer struct {
 	w       *bufio.Writer
 	h       hash.Hash
@@ -131,7 +112,6 @@ type Writer struct {
 	err     error
 }
 
-// NewWriter writes the header of an export of host to w.
 func NewWriter(w io.Writer, host string, exportedAt uint64) *Writer {
 	x := &Writer{w: bufio.NewWriter(w), h: sha256.New()}
 	b := &enc{b: append([]byte(magic), version)}
@@ -162,7 +142,6 @@ func (x *Writer) record(kind uint8, body *enc) error {
 	return x.err
 }
 
-// Account writes a record of kind 1.
 func (x *Writer) Account(a *Account) error {
 	b := &enc{}
 	b.ascii8(a.Address.String())
@@ -189,21 +168,18 @@ func (x *Writer) Account(a *Account) error {
 	return x.record(KindAccount, b)
 }
 
-// Destroyed writes a record of kind 2.
 func (x *Writer) Destroyed(addr string) error {
 	b := &enc{}
 	b.ascii8(addr)
 	return x.record(KindDestroyed, b)
 }
 
-// Envelope writes a record of kind 3.
 func (x *Writer) Envelope(raw []byte) error {
 	b := &enc{}
 	b.var32(raw)
 	return x.record(KindEnvelope, b)
 }
 
-// Entry writes a record of kind 4.
 func (x *Writer) Entry(addr string, folder uint8, id []byte, receivedAt uint64) error {
 	b := &enc{}
 	b.ascii8(addr)
@@ -213,7 +189,6 @@ func (x *Writer) Entry(addr string, folder uint8, id []byte, receivedAt uint64) 
 	return x.record(KindEntry, b)
 }
 
-// Block writes a record of kind 5.
 func (x *Writer) Block(addr, target string) error {
 	b := &enc{}
 	b.ascii8(addr)
@@ -221,7 +196,6 @@ func (x *Writer) Block(addr, target string) error {
 	return x.record(KindBlock, b)
 }
 
-// Burn writes a record of kind 6.
 func (x *Writer) Burn(r *Burn) error {
 	b := &enc{}
 	b.raw(r.MailID[:])
@@ -239,7 +213,6 @@ func (x *Writer) Burn(r *Burn) error {
 	return x.record(KindBurn, b)
 }
 
-// End writes the end record and flushes the stream.
 func (x *Writer) End() error {
 	b := &enc{}
 	b.u64(x.records)
@@ -250,8 +223,7 @@ func (x *Writer) End() error {
 	return x.w.Flush()
 }
 
-// enc builds a record body by the rules of SPEC.md §6.1. A length out of
-// range fails the body.
+// SPEC.md §6.1.
 type enc struct {
 	b   []byte
 	err error

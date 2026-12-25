@@ -11,9 +11,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/config"
 )
 
-// SPEC.md §9.1: a body that nests arrays and objects more than 64 deep is
-// bad_request, before the checks of the endpoint. The body's object is at
-// depth 1.
+// SPEC.md §9.1.
 func TestBodyDepth(t *testing.T) {
 	in := newInstance(t, nil)
 	nonce := shyake.EncodeBase64(make([]byte, len(shyake.PowNonce{})))
@@ -30,10 +28,7 @@ func TestBodyDepth(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.3: every header is present and has its form before check 1. A
-// request that fails this is auth_failed, also when its time is out of the
-// window. Shyake-Time is an integer of §9.1, so a larger value is
-// auth_failed.
+// SPEC.md §9.3, §9.1.
 func TestAuthHeaderForm(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -93,8 +88,7 @@ func TestAuthHeaderForm(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.5.4, §7.2: an uploaded endorsement may have a not_after up to
-// 300 seconds in the past.
+// SPEC.md §9.5.4, §7.2.
 func TestEndorsementNotAfterSkew(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -123,8 +117,7 @@ func TestEndorsementNotAfterSkew(t *testing.T) {
 	}
 }
 
-// SPEC.md §10.4 step 8, §11.2 step 4: a 2xx identity answer that a client
-// would reject is identity_unavailable.
+// SPEC.md §10.4 step 8, §11.2 step 4.
 func TestUnusableIdentityAnswer(t *testing.T) {
 	p := newPeer(t)
 	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
@@ -164,8 +157,7 @@ func TestUnusableIdentityAnswer(t *testing.T) {
 	}
 }
 
-// SPEC.md §11.1: every POST burn sends POST relay/burn, also when the record
-// is already marked as relayed.
+// SPEC.md §11.1.
 func TestBurnRelaysEveryTime(t *testing.T) {
 	p := newPeer(t)
 	in := newInstance(t, func(c *config.Config) { c.DevAllowHosts = []string{p.host} })
@@ -188,9 +180,7 @@ func TestBurnRelaysEveryTime(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.1, §9.3: the body is checked after an address in the path and
-// before the request authentication. A request with a bad body and a bad
-// signature is bad_request.
+// SPEC.md §9.1, §9.3.
 func TestBodyBeforeAuthentication(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")
@@ -224,9 +214,7 @@ func TestBodyBeforeAuthentication(t *testing.T) {
 	}
 }
 
-// SPEC.md §9.1: the form of each value in the path and the query is checked
-// before the request authentication. Whether a cursor is one the instance
-// issued is checked after it.
+// SPEC.md §9.1.
 func TestTargetFormBeforeAuthentication(t *testing.T) {
 	in := newInstance(t, nil)
 	a := newAccount(t, in.host, "")

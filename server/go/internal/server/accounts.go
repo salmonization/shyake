@@ -9,7 +9,7 @@ import (
 	"github.com/salmonization/shyake/server/go/internal/store"
 )
 
-// identityAnswer is the body of GET accounts/<address> (SPEC.md §9.5.2).
+// SPEC.md §9.5.2.
 type identityAnswer struct {
 	Address      string     `json:"address"`
 	IdentityKey  string     `json:"identity_key"`
@@ -20,8 +20,7 @@ type identityAnswer struct {
 	Instance     descriptor `json:"instance"`
 }
 
-// linkJSON is a link to an OpenPGP key as GET accounts carries it (SPEC.md
-// §8.7).
+// SPEC.md §8.7.
 type linkJSON struct {
 	Text             string `json:"text"`
 	IdentityKey      string `json:"identity_key"`
@@ -59,8 +58,7 @@ func pathAddress(seg string) (shyake.Address, error) {
 	return a, nil
 }
 
-// checkEndorsement verifies an uploaded endorsement with an identity key and
-// checks its validity period against the clock (SPEC.md §9.5.4).
+// SPEC.md §9.5.4.
 func checkEndorsement(
 	raw []byte, identity shyake.DSAPublicKey, now uint64,
 ) (*shyake.Endorsement, error) {
@@ -117,8 +115,7 @@ func (s *Server) getAccount(q *request) (*reply, error) {
 	return ok(ans)
 }
 
-// proxyIdentity answers GET accounts/<address> for another host: it fetches
-// the identity there and returns the answer unchanged (SPEC.md §9.5.2).
+// SPEC.md §9.5.2.
 func (s *Server) proxyIdentity(q *request, addr shyake.Address) (*reply, error) {
 	if _, err := s.authenticate(q, shyake.KeyIdentity, nil); err != nil {
 		return nil, err
@@ -143,8 +140,7 @@ var errIdentityUnavailable = fail(
 	"The instance could not fetch an identity it needs from another instance.",
 )
 
-// passOn reports whether an identity answer is returned unchanged: 2xx, or
-// 4xx other than 408 and 429 (SPEC.md §9.5.2).
+// SPEC.md §9.5.2.
 func passOn(status int) bool {
 	return (status >= 200 && status < 300) ||
 		(status >= 400 && status < 500 &&
@@ -152,8 +148,7 @@ func passOn(status int) bool {
 			status != http.StatusTooManyRequests)
 }
 
-// federates reports whether the federation policy allows another host
-// (SPEC.md §12.3). The instance's own host is never another host.
+// SPEC.md §12.3.
 func (s *Server) federates(host string) bool {
 	if host == s.host {
 		return false
@@ -167,8 +162,7 @@ func (s *Server) federates(host string) bool {
 	return false
 }
 
-// register is POST accounts. It runs the checks of SPEC.md §9.5.3 in their
-// order. The store runs steps 6 to 9 in one transaction.
+// SPEC.md §9.5.3.
 func (s *Server) register(q *request) (*reply, error) {
 	o, err := s.object(q)
 	if err != nil {
@@ -339,10 +333,7 @@ func (s *Server) destroy(q *request) (*reply, error) {
 	return ok(empty{})
 }
 
-// putLinks is PUT accounts/<address>/links. It checks the body, then the
-// request authentication, then every link (SPEC.md §9.1, §9.5.12). The store
-// writes the links only if the account still has the keys they were checked
-// against.
+// SPEC.md §9.1, §9.5.12.
 func (s *Server) putLinks(q *request) (*reply, error) {
 	addr, err := pathAddress(q.segs[1])
 	if err != nil {

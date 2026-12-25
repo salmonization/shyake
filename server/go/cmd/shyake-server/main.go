@@ -1,4 +1,4 @@
-// Command shyake-server runs a Shyake instance (SPEC.md §16).
+// SPEC.md §16.
 package main
 
 import (
@@ -38,10 +38,6 @@ func main() {
 	}
 }
 
-// run runs one action. Without -config, the suite contract of
-// conformance/suite/README.md applies: SHYAKE_SUITE_CONFIG names the
-// configuration, SHYAKE_SUITE_ACTION picks export or import, and
-// SHYAKE_SUITE_EXPORT names the export file.
 func run(log *slog.Logger, action string, args []string) error {
 	fs := flag.NewFlagSet("shyake-server "+action, flag.ContinueOnError)
 	path := fs.String("config", "", "configuration file")
@@ -173,8 +169,7 @@ func exportTo(log *slog.Logger, st *store.Store, path string) error {
 	return nil
 }
 
-// importFrom imports an instance data export (SPEC.md §16.3) into empty
-// storage.
+// SPEC.md §16.3.
 func importFrom(log *slog.Logger, st *store.Store, path string) error {
 	if path == "" {
 		return errors.New("no export file")

@@ -11,18 +11,14 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// ErrNotEmpty reports an import into storage that holds state.
 var ErrNotEmpty = errors.New("store: import needs empty storage")
 
-// dataBuckets hold the state of an instance. Storage is empty when they all
-// are.
 var dataBuckets = [][]byte{
 	bucketAccounts, bucketBlocks, bucketBurns, bucketEntries,
 	bucketEnvelopes, bucketHeld, bucketInvites, bucketMail,
 }
 
-// Export writes the instance data export of SPEC.md §16.3 to w, from one read
-// transaction.
+// SPEC.md §16.3.
 func (s *Store) Export(w io.Writer, now uint64) error {
 	return s.db.View(func(tx *bolt.Tx) error {
 		x := export.NewWriter(w, s.host, now)
@@ -142,10 +138,7 @@ func exportBurns(tx *bolt.Tx, x *export.Writer) error {
 	})
 }
 
-// Import reads an export from r into empty storage, in one write
-// transaction (SPEC.md §16.3). If any check fails, nothing is stored. It
-// chooses a new random value for cursors, so that no cursor from before the
-// import is valid (SPEC.md §9.5.8).
+// SPEC.md §16.3, §9.5.8.
 func (s *Store) Import(r io.Reader) error {
 	var cursorKey []byte
 	err := s.db.Update(func(tx *bolt.Tx) error {
@@ -256,8 +249,6 @@ func importAccount(tx *bolt.Tx, addr string, a *Account) error {
 	return putAccount(tx, addr, a)
 }
 
-// exportedAccount checks that addr is an account of the export, not a
-// destroyed address.
 func exportedAccount(tx *bolt.Tx, addr string, check int) error {
 	if _, err := activeAccount(tx, addr); err != nil {
 		return export.Reject(check, "a record names no account of the export")
@@ -318,8 +309,7 @@ func importBurn(tx *bolt.Tx, r *export.Burn) error {
 	})
 }
 
-// checkEnvelopesHeld is the second half of import check 4: an entry names
-// each envelope.
+// SPEC.md §16.3 check 4.
 func checkEnvelopesHeld(tx *bolt.Tx) error {
 	hb := tx.Bucket(bucketHeld)
 	return tx.Bucket(bucketMail).ForEach(func(id, v []byte) error {

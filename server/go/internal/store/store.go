@@ -17,7 +17,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// Errors that the instance answers with a SPEC.md §9.2 code.
+// SPEC.md §9.2.
 var (
 	ErrAccountNotFound    = errors.New("store: account not found")
 	ErrAccountDestroyed   = errors.New("store: account destroyed")
@@ -47,21 +47,17 @@ var (
 	bucketMeta      = []byte("meta")
 )
 
-// cursorKeyName names the random value that every cursor holds (SPEC.md
-// §9.5.8). A new value makes every earlier cursor invalid.
+// SPEC.md §9.5.8.
 var cursorKeyName = []byte("cursor_key")
 
 const cursorKeySize = 16
 
-// Store is an open state file.
 type Store struct {
 	db        *bolt.DB
 	host      string
 	cursorKey []byte
 }
 
-// Open opens or creates the state file in dir. host is the instance's
-// canonical host, which tells local addresses from remote ones.
 func Open(dir, host string) (*Store, error) {
 	db, err := bolt.Open(
 		filepath.Join(dir, "shyake.db"), 0o600, &bolt.Options{Timeout: 5 * time.Second},
@@ -91,7 +87,6 @@ func Open(dir, host string) (*Store, error) {
 	return s, nil
 }
 
-// putCursorKey stores a new random value for cursors.
 func putCursorKey(tx *bolt.Tx) ([]byte, error) {
 	k := make([]byte, cursorKeySize)
 	if _, err := rand.Read(k); err != nil {
@@ -100,11 +95,9 @@ func putCursorKey(tx *bolt.Tx) ([]byte, error) {
 	return k, tx.Bucket(bucketMeta).Put(cursorKeyName, k)
 }
 
-// CursorKey returns the random value that the instance's cursors hold
-// (SPEC.md §9.5.8). Import replaces it.
+// SPEC.md §9.5.8.
 func (s *Store) CursorKey() []byte { return s.cursorKey }
 
-// Close closes the state file.
 func (s *Store) Close() error { return s.db.Close() }
 
 func getJSON(b *bolt.Bucket, key []byte, v any) (bool, error) {
@@ -123,8 +116,7 @@ func putJSON(b *bolt.Bucket, key []byte, v any) error {
 	return b.Put(key, raw)
 }
 
-// key joins an address and the rest of a key with a NUL byte, which no
-// address contains (SPEC.md §4.1.1).
+// SPEC.md §4.1.1.
 func key(addr string, rest ...[]byte) []byte {
 	k := append([]byte(addr), 0)
 	for _, r := range rest {
