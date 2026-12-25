@@ -18,7 +18,43 @@ Template:
 
 ## Open
 
-None yet.
+### No reason code for a text form or a verification URI
+
+- Section: SPEC.md §6.2, §8.6, and the tables of conformance/README.md
+- Found by: lib/c, round 2
+- Question: the tables have no reason for base64url or hex with a character outside the alphabet,
+  padding, or unused bits that are not zero, nor for a verification URI with another scheme or no
+  `fp`. The vectors of `text_form.json` and `verification_uri_invalid` have no `reason`, so nothing
+  fails. lib/go reports `text_form` and `verification_uri`, which the tables do not have. The two
+  libraries also differ on hex of the wrong length: `text_form` in lib/go, and `length` in lib/c.
+- Options:
+  - (a) Add `text_form` for §6.2 and `verification_uri` for §8.6 to the tables, say which one hex of
+    the wrong length gives, and add `reason` to those vectors.
+  - (b) Say that these failures have no reason. lib/go then keeps its two names as its own.
+- Blocks: nothing. lib/c returns `SHYAKE_ERR_TEXT_FORM`, for which `shyake_reason` gives `NULL`.
+
+### The longest host without a local part
+
+- Section: SPEC.md §4.1.1
+- Found by: lib/c, round 2
+- Question: an address has at most 255 bytes, so its host has at most 250. No rule limits a host on
+  its own, as in a block target or `instance.host`. A host of 251 to 255 bytes can name no account.
+- Options:
+  - (a) A host has at most 250 bytes everywhere.
+  - (b) A host on its own has at most 255 bytes, as lib/go and lib/c accept now.
+- Blocks: nothing. No vector covers it.
+
+### The case of the scheme in a verification URI
+
+- Section: SPEC.md §8.6
+- Found by: lib/c, round 2
+- Question: §8.6 gives the scheme in lowercase. RFC 3986, Section 3.1, says that schemes are
+  case-insensitive and that a reader should accept uppercase. `Shyake:` can come from software that
+  capitalizes the start of a line. Is it a valid verification URI?
+- Options:
+  - (a) No. The URI has one form, as every other text form does. lib/go and lib/c do this.
+  - (b) Yes, for the scheme only.
+- Blocks: nothing. No vector covers it.
 
 ## Resolved
 
