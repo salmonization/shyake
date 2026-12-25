@@ -26,8 +26,7 @@ type jsonValue struct {
 
 const maxJSONDepth = 64
 
-// maxJSONInteger is the largest integer that every JSON parser reads exactly
-// (RFC 8259 §6).
+// SPEC.md §9.1.
 const maxJSONInteger = 1<<53 - 1
 
 type jsonParser struct {
@@ -36,10 +35,7 @@ type jsonParser struct {
 	depth int
 }
 
-// parseJSONObject parses a JSON body by the rules of SPEC.md §9.1 and RFC
-// 8259: the whole body is valid UTF-8, no string holds an escaped unpaired
-// surrogate, no object repeats a member name, and the top-level value is an
-// object. A number is checked only against the grammar of RFC 8259 §6.
+// SPEC.md §9.1.
 func parseJSONObject(b []byte) (jsonValue, error) {
 	if !utf8.Valid(b) {
 		return jsonValue{}, jsonError(ReasonJSONSyntax, "")
@@ -266,8 +262,7 @@ func (p *jsonParser) hex4() (rune, bool) {
 	return r, true
 }
 
-// string reads a JSON string. It refuses an escaped unpaired surrogate,
-// which names no Unicode scalar value (SPEC.md §9.1, RFC 8259 §8.2).
+// SPEC.md §9.1.
 func (p *jsonParser) string() (string, error) {
 	bad := jsonError(ReasonJSONSyntax, "")
 	p.i++
@@ -324,8 +319,6 @@ func (p *jsonParser) string() (string, error) {
 	}
 }
 
-// lowSurrogate completes a high surrogate with the escape that follows it.
-// It reports false for an unpaired surrogate.
 func (p *jsonParser) lowSurrogate(hi rune) (rune, bool) {
 	if hi >= 0xdc00 || !p.literal(`\u`) {
 		return 0, false
@@ -358,8 +351,7 @@ func (v jsonValue) str(name string) (string, error) {
 	return m.text, err
 }
 
-// integer reads a member that is an integer: a JSON number without a sign,
-// fraction, or exponent, at most 2^53 - 1.
+// SPEC.md §9.1.
 func (v jsonValue) integer(name string) (uint64, error) {
 	m, err := v.requireKind(name, jsonNumber)
 	if err != nil {

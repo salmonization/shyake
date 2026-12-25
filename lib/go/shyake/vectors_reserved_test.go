@@ -259,8 +259,7 @@ func (r refBlock) holds(b []byte) bool {
 	return true
 }
 
-// refReservedBlock is SPEC.md §10.5 read off the table, bit by bit, for raw
-// address bytes. Any length but 4 and 16 is invalid and reserved.
+// SPEC.md §10.5.
 func refReservedBlock(b []byte) string {
 	mapped := append(make([]byte, 10), 0xff, 0xff)
 	if len(b) == 16 && bytes.Equal(b[:12], mapped) {

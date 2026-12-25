@@ -104,8 +104,7 @@ func (r *reader) attachment() Attachment {
 	return a
 }
 
-// attachmentNameReason checks a name against SPEC.md §6.6: a text16 of 1 to
-// 255 bytes, not "." or "..", without a control character, "/", or "\".
+// SPEC.md §6.6.
 func attachmentNameReason(b []byte) string {
 	if reason := checkText(b); reason != "" {
 		return reason

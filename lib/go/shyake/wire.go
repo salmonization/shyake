@@ -6,8 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-// reader decodes by the rules of SPEC.md §6.1. The first failure sticks,
-// later reads return zero values, and the decoder checks r.err at the end.
+// SPEC.md §6.1.
 type reader struct {
 	b   []byte
 	err error
@@ -143,8 +142,7 @@ func (r *reader) end() error {
 	return r.err
 }
 
-// checkText returns why b is not a valid text16 or text32 (SPEC.md §6.1), or
-// "".
+// SPEC.md §6.1.
 func checkText(b []byte) string {
 	if !utf8.Valid(b) {
 		return ReasonUTF8
@@ -166,8 +164,7 @@ func isPrintableASCII(b []byte) bool {
 	return true
 }
 
-// writer encodes by the rules of SPEC.md §6.1. Every length and count goes
-// through a range check, and the first failure sticks.
+// SPEC.md §6.1.
 type writer struct {
 	b   []byte
 	err error

@@ -95,8 +95,7 @@ func FollowIdentity(pinned Contact, fetched *Identity) (Contact, error) {
 	return c, nil
 }
 
-// replacementChain returns the chain from the pinned fingerprint, checked by
-// rules 1 to 6 of SPEC.md §8.4.
+// SPEC.md §8.4, rules 1 to 6.
 func replacementChain(pinned *Contact, fetched *Identity) ([]*ReplacementStatement, error) {
 	list := fetched.Replacements
 	if len(list) > MaxStatements {

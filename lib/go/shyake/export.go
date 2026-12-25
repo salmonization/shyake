@@ -121,8 +121,7 @@ func (p *ExportPayload) encode() ([]byte, error) {
 	return w.bytes()
 }
 
-// listReason returns the first ordering rule of SPEC.md §14.2 that p breaks,
-// or "".
+// SPEC.md §14.2.
 func (p *ExportPayload) listReason() string {
 	if len(p.KEMKeys) == 0 {
 		return ReasonKEMKeysEmpty
@@ -425,8 +424,7 @@ func parseExportContainer(b []byte) (*exportContainer, error) {
 	return c, nil
 }
 
-// exportKey is the scrypt key of SPEC.md §14.1, over the NFC form of the
-// passphrase.
+// SPEC.md §14.1.
 func exportKey(passphrase string, salt []byte, log2n uint8) ([]byte, error) {
 	if !utf8.ValidString(passphrase) {
 		return nil, ErrInvalid

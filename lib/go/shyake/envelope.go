@@ -143,7 +143,7 @@ func sealEnvelope(
 	return e, nil
 }
 
-// sealSlot creates a key slot as SPEC.md §5.4 says.
+// SPEC.md §5.4.
 func sealSlot(role Role, pub *KEMPublicKey, header, contentKey, m []byte) (KeySlot, error) {
 	slot := KeySlot{KeyID: KeyIDOf(*pub)}
 	ct, ss, err := encapsulate(pub, m)
@@ -172,13 +172,12 @@ func slotWrappingKey(ss []byte, role Role, kid KeyID, ct []byte) [32]byte {
 	info = append(info, ct...)
 	wk, err := hkdf.Key(sha256.New, ss, nil, string(info), 32)
 	if err != nil {
-		// crypto/hkdf fails only for L above 255 × 32 (RFC 5869).
 		panic("shyake: hkdf: " + err.Error())
 	}
 	return [32]byte(wk)
 }
 
-// sealContent is the content encryption of SPEC.md §5.5.
+// SPEC.md §5.5.
 func sealContent(contentKey, header, pt []byte) []byte {
 	aead, err := chacha20poly1305.New(contentKey)
 	if err != nil {

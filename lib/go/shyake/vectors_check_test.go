@@ -893,7 +893,7 @@ func checkRequest(t *testing.T, keys *vkeys) {
 	for _, v := range f.InvalidEncode {
 		q, ok := requestFrom(t, v.Request)
 		if !ok {
-			continue // the address or key does not parse: rejected
+			continue
 		}
 		if _, err := q.SigningBytes(); err == nil {
 			t.Errorf("%s: encoded", v.Name)

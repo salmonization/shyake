@@ -13,7 +13,7 @@ func EncodeBase64(b []byte) string { return base64.RawURLEncoding.EncodeToString
 // character that are not zero.
 func DecodeBase64(s string) ([]byte, error) {
 	// encoding/base64 skips CR and LF even in Strict mode (Go 1.26
-	// documentation), so the alphabet is checked here.
+	// documentation).
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; !isLower(c) && !isDigit(c) && (c < 'A' || c > 'Z') &&
 			c != '-' && c != '_' {

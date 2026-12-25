@@ -13,9 +13,6 @@ import (
 	"testing"
 )
 
-// TestVectorsUpToDate regenerates conformance/vectors in memory and compares
-// it with the committed files. -update rewrites them. conformance/README.md
-// lists the independent sources of the expected values.
 var update = flag.Bool("update", false, "rewrite conformance/vectors")
 
 const (
@@ -626,10 +623,8 @@ func (g *gen) genPadme() padmeFile {
 	return f
 }
 
-// rawFieldsMessageID is the message_id of every content that rawFields builds.
 var rawFieldsMessageID = testMessageID("raw")
 
-// rawFields is content fields with empty to and cc, up to the attachments.
 func rawFields(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
 	w := writer{}
 	w.raw(rawHead(version, ctype))
@@ -639,7 +634,6 @@ func rawFields(version byte, ctype, subject []byte, tag byte, reply, body []byte
 	return w.b
 }
 
-// rawHead is version, content_type, and message_id.
 func rawHead(version byte, ctype []byte) []byte {
 	w := writer{}
 	w.u8(version)
@@ -649,7 +643,6 @@ func rawHead(version byte, ctype []byte) []byte {
 	return w.b
 }
 
-// rawTail is subject, in_reply_to, and body.
 func rawTail(subject []byte, tag byte, reply, body []byte) []byte {
 	w := writer{}
 	w.u16(uint16(len(subject)))
@@ -661,8 +654,6 @@ func rawTail(subject []byte, tag byte, reply, body []byte) []byte {
 	return w.b
 }
 
-// rawContent is content with no attachments, padded to total bytes of padByte,
-// or to its Padmé length when total is negative.
 func rawContent(
 	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
 	total int, padByte byte,
@@ -1154,7 +1145,7 @@ func (g *gen) genEnvelope() envelopeFile {
 	m := g.mail1
 	e := must(ParseEnvelope(m))
 	hdrLen := len(must(e.Header.Marshal()))
-	rest := m[hdrLen-8:] // created_at onwards
+	rest := m[hdrLen-8:]
 	sealedAt := hdrLen + 2*KeySlotSize
 	inv := func(name, desc, reason string, b []byte) {
 		f.InvalidDecode = append(f.InvalidDecode, invalidBytes{name, desc, b, reason})
@@ -1642,8 +1633,6 @@ func stmts(sts ...*ReplacementStatement) []hexb {
 	return out
 }
 
-// badKEMKey is an encapsulation key from primitives.json that fails the
-// FIPS 203 modulus check.
 func badKEMKey() KEMPublicKey {
 	var src struct {
 		EKCheck []struct {
@@ -1662,8 +1651,7 @@ func badKEMKey() KEMPublicKey {
 	panic("no failing key")
 }
 
-// noncanonicalKEMSecret adds q to one coefficient of dk_PKE that stays below
-// 2^12. FIPS 203 ByteDecode_12 reduces it mod q, so the key still works.
+// FIPS 203 ByteDecode_12 reduces a coefficient mod q, so the key still works.
 func noncanonicalKEMSecret(sk []byte) []byte {
 	const q = 3329
 	out := bytes.Clone(sk)

@@ -601,8 +601,7 @@ type powFile struct {
 	NonceInvalid          []powNonceText `json:"nonce_text_invalid"`
 }
 
-// detSigner signs with deterministic ML-DSA (rnd = 32 zero bytes), so that
-// the vectors are reproducible (SPEC.md §19.1). Test code only.
+// SPEC.md §19.1.
 type detSigner struct{ k *SigningKey }
 
 func (d detSigner) PublicKey() DSAPublicKey { return d.k.pub }
@@ -624,8 +623,6 @@ func (c ctxSigner) sign(_ string, msg []byte) (Signature, error) {
 	return detSigner{c.k}.sign(c.ctx, msg)
 }
 
-// testMessageID is the fixed message_id of the vector name, where a client
-// draws one at random.
 func testMessageID(name string) MessageID {
 	return MessageID(testSeed("message id "+name, len(MessageID{})))
 }

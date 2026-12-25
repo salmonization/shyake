@@ -7,7 +7,7 @@ type errorCode struct {
 	status int
 }
 
-// errorCodes is the table of SPEC.md §9.2, in its order.
+// SPEC.md §9.2.
 var errorCodes = []errorCode{
 	{"bad_request", 400},
 	{"malformed_object", 400},

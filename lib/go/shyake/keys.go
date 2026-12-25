@@ -131,8 +131,7 @@ func (k *SigningKey) SecretBytes() []byte {
 // Wipe overwrites the secret key.
 func (k *SigningKey) Wipe() { k.priv = mldsa87.PrivateKey{} }
 
-// signer makes the ML-DSA-87 signatures of SPEC.md §5.6. *SigningKey signs
-// hedged (SPEC.md §5.2). Only test code has a deterministic signer.
+// SPEC.md §5.6.
 type signer interface {
 	sign(ctx string, msg []byte) (Signature, error)
 	PublicKey() DSAPublicKey
@@ -149,7 +148,7 @@ func (k *SigningKey) sign(ctx string, msg []byte) (Signature, error) {
 	return sig, nil
 }
 
-// verifySignature never verifies with an empty context (SPEC.md §5.3).
+// SPEC.md §5.3.
 func verifySignature(pub *DSAPublicKey, ctx string, msg []byte, sig *Signature) bool {
 	if ctx == "" {
 		return false
@@ -253,8 +252,7 @@ func encapsulate(pub *KEMPublicKey, m []byte) (ct [KEMCiphertextSize]byte, ss [3
 	return ct, ss, nil
 }
 
-// checkKEMPair is the second half of SPEC.md §14.3 step 2: k decapsulates
-// what is encapsulated to pub.
+// SPEC.md §14.3 step 2.
 func checkKEMPair(k *KEMKey, pub *KEMPublicKey) error {
 	if subtle.ConstantTimeCompare(k.pub[:], pub[:]) != 1 {
 		return ErrKeyMismatch

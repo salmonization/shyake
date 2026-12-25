@@ -651,12 +651,10 @@ func (g *gen) genJSONBodies() jsonBodiesFile {
 	return f
 }
 
-// maxLinksBody is the request body limit of PUT accounts/<address>/links
-// (SPEC.md §9.1).
+// SPEC.md §9.1.
 const maxLinksBody = 131072
 
-// linksRequests adds the bodies of PUT accounts/<address>/links (SPEC.md
-// §9.5.12) to f.
+// SPEC.md §9.5.12.
 func (g *gen) linksRequests(f *jsonBodiesFile, l linkFields) {
 	body := func(links ...string) string {
 		return `{"links": [` + strings.Join(links, ", ") + `]}`
@@ -811,7 +809,7 @@ func checkJSONBodies(t *testing.T, keys *vkeys) {
 	}
 }
 
-// answerOf is the error code of SPEC.md §9.2 for a body that err refuses.
+// SPEC.md §9.2.
 func answerOf(err error) string {
 	switch {
 	case errors.Is(err, ErrJSON):
@@ -838,7 +836,7 @@ func sameLinks(t *testing.T, keys *vkeys, got []Link, want []linkFields) bool {
 	return true
 }
 
-// linkJSON is a link as GET accounts carries it (SPEC.md §8.7).
+// SPEC.md §8.7.
 func (g *gen) linkJSON(l linkFields) string {
 	ik, rk := g.dsaPub(l.IdentityKey), g.dsaPub(l.RecoveryKey)
 	return `{"text": "` + strings.ReplaceAll(l.Text, "\n", `\n`) +

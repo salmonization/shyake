@@ -16,8 +16,6 @@ var (
 	descBytes  = regexp.MustCompile(`\bholds ([0-9A-F]{2}(?: [0-9A-F]{2})+)\b`)
 )
 
-// TestVectorDescriptionsMatchBodies checks that every \uXXXX escape, "the byte
-// 0xNN", and "holds C0 AF" a vector's description names is in the vector's bytes.
 func TestVectorDescriptionsMatchBodies(t *testing.T) {
 	files, err := generateVectors()
 	if err != nil {
@@ -80,8 +78,6 @@ func checkDescription(t *testing.T, where, desc string, hay []byte) int {
 	return len(named)
 }
 
-// vectorBytes collects the strings of a vector other than its names and
-// descriptions, each also decoded from hex where it is hex.
 func vectorBytes(v any) []byte {
 	var out []byte
 	switch v := v.(type) {

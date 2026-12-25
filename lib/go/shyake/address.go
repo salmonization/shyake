@@ -125,8 +125,7 @@ func validName(s string) bool {
 	return true
 }
 
-// validIPv4Host accepts a name whose last label is all digits only as dotted
-// decimal in the blocks of SPEC.md §4.1.1. net/netip rejects leading zeros.
+// SPEC.md §4.1.1. net/netip rejects leading zeros.
 func validIPv4Host(s string) bool {
 	ip, err := netip.ParseAddr(s)
 	if err != nil || !ip.Is4() {
@@ -156,8 +155,7 @@ func stripDefaultPort(host string) string {
 	return host
 }
 
-// lowerASCII maps A-Z only. Unicode lowercasing would also map letters such
-// as U+212A KELVIN SIGN onto ASCII (SPEC.md §4.1.1 allows ASCII only).
+// Unicode lowercasing maps letters such as U+212A KELVIN SIGN onto ASCII.
 func lowerASCII(s string) string {
 	b := []byte(s)
 	for i, c := range b {

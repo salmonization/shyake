@@ -101,8 +101,6 @@ func rawAttachment(name, mediaType string, tag byte, part, data []byte) []byte {
 	return w.b
 }
 
-// rawContentAttachments is text/plain content with an empty subject and body,
-// a count of n, and the given attachment bytes, padded for its length.
 func rawContentAttachments(n uint16, atts ...[]byte) []byte {
 	w := writer{}
 	w.raw(rawFields(1, []byte(ContentTypeText), nil, 0, nil, nil))

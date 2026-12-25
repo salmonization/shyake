@@ -12,7 +12,6 @@ import (
 )
 
 func TestWordList(t *testing.T) {
-	// SHA-256 of bitcoin/bips bip-0039/english.txt.
 	const want = "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"
 	sum := sha256.Sum256([]byte(wordListText))
 	short := 0

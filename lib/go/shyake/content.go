@@ -80,8 +80,7 @@ func (c *Content) Marshal() ([]byte, error) {
 	return append(b, make([]byte, padded-lenU64(b))...), nil
 }
 
-// maxSealedPlaintext keeps the sealed content, plaintext and tag, inside a
-// var32 (SPEC.md §6.5).
+// SPEC.md §6.5.
 const maxSealedPlaintext = 1<<32 - 1 - tagSize
 
 // ParseContent decodes padded plaintext strictly, padding and content type
@@ -163,8 +162,7 @@ func (r *reader) recipients(field string, before int) []Address {
 	return list
 }
 
-// recipientsReason checks to and cc against SPEC.md §6.6: at most
-// MaxRecipients addresses together, each a canonical address, and none twice.
+// SPEC.md §6.6.
 func recipientsReason(to, cc []Address) string {
 	if len(to)+len(cc) > MaxRecipients {
 		return ReasonListLength

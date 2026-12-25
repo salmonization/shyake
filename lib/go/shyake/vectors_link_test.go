@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The OpenPGP side of the link vectors: a fixed Ed25519 version 4 key made by
-// GnuPG, and its detached signature over salmonLinkText (conformance/README.md).
 const (
 	openpgpDir       = "testdata/openpgp/"
 	openpgpCreatedAt = t0 - 1200
@@ -80,15 +78,12 @@ type linkFile struct {
 	OpenPGP      []openpgpVector   `json:"openpgp"`
 }
 
-// openpgpFP is the fingerprint of the GnuPG test key.
 var openpgpFP = must(DecodeHex(strings.ToLower("FF29A175064D5761402623D22F4C81BE457D8A04"), 20))
 
 func linkTextOf(a string, fp Fingerprint, pgp []byte) []byte {
 	return must((&LinkText{Address: addr(a), Fingerprint: fp, OpenPGP: pgp}).Marshal())
 }
 
-// link returns a link of the identity id and rec, signed by signer with the
-// context label, over text.
 func (g *gen) link(text []byte, id, rec, signer, label string, pgpSig []byte) linkFields {
 	sig := must(g.det(signer).sign(label, text))
 	if label == labelLink {

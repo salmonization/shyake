@@ -160,7 +160,7 @@ func FuzzParseExportPayload(f *testing.F) {
 		if err != nil || !bytes.Equal(out, b) {
 			t.Fatalf("re-encoding differs: %v", err)
 		}
-		_ = p.Check() // must not panic
+		_ = p.Check()
 	})
 }
 
@@ -192,7 +192,7 @@ func FuzzParseKeys(f *testing.F) {
 		if len(b) == DSASecretKeySize {
 			var pub DSAPublicKey
 			copy(pub[:], b[:32])
-			_, _ = ParseSigningKey(b, pub) // must not panic
+			_, _ = ParseSigningKey(b, pub)
 		}
 	})
 }

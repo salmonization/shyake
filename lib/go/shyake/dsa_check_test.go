@@ -8,8 +8,6 @@ import (
 	"golang.org/x/crypto/sha3"
 )
 
-// withField returns sk with the 3-bit field of s1 or s2 at byte at set to v,
-// and its public key, tr, and t0 recomputed from rho, s1, and s2.
 func withField(sk []byte, at int, v byte) (DSAPublicKey, []byte) {
 	out := append([]byte(nil), sk...)
 	out[at] = out[at]&^7 | v

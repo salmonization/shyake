@@ -13,7 +13,6 @@ const (
 	addrMocha   = "mocha@eee.coffee"
 )
 
-// numbered returns n distinct addresses that start with prefix.
 func numbered(prefix string, n int) []Address {
 	out := make([]Address, n)
 	for i := range out {
@@ -22,9 +21,6 @@ func numbered(prefix string, n int) []Address {
 	return out
 }
 
-// rawRecipients is text/plain content with to and cc of the given counts and
-// address bytes, an empty subject and body, and no attachments, padded to its
-// Padmé length. When pad is false it ends after cc.
 func rawRecipients(toN uint16, to []string, ccN uint16, cc []string, pad bool) []byte {
 	w := writer{}
 	w.raw(rawHead(1, []byte(ContentTypeText)))
