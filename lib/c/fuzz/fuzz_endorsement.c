@@ -11,7 +11,7 @@ static bool below_q(const u8 *v)
 	return true;
 }
 
-/* SPEC.md §6.4, written again. Times compare as their big-endian bytes. */
+/* SPEC.md §6.4. */
 static bool is_endorsement(const u8 *data, usize len)
 {
 	return len == 6216 && memcmp(data, "SHYN\1", 5) == 0 &&

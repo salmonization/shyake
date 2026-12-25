@@ -20,7 +20,6 @@
 	BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), \
 		BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM)
 
-/* From here on the kernel refuses getrandom(2) and opening /dev/urandom. */
 static int deny_random(void)
 {
 	struct sock_filter filter[] = {
@@ -67,7 +66,6 @@ static void without_start(void)
 	CHECK_STATUS(shyake_init(), SHYAKE_ERR_RANDOM);
 }
 
-/* What a sandboxed program can do after shyake_init(). */
 static void with_start(void)
 {
 	static u8			    kem_pk[SHY_MLKEM_PK_LEN];
@@ -104,7 +102,7 @@ static void with_start(void)
 	shyake_identity_secret_free(secret);
 }
 
-/* The filter stays for the life of a process, so each case has its own. */
+/* seccomp(2): a filter stays for the life of a process. */
 static int run(const char *name, void (*test)(void))
 {
 	int   status;

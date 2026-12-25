@@ -12,7 +12,6 @@
  */
 void fake_random_set(const u8 *bytes, usize len);
 
-/* Whether the code under test took exactly the bytes of the last set. */
 bool fake_random_used(void);
 
 #endif

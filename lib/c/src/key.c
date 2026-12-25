@@ -71,7 +71,6 @@ void shyake_identity_secret_free(struct shyake_identity_secret *secret)
 	shy_free(secret, sizeof(*secret));
 }
 
-/* Derives the key pair, or frees secret when status is an error. */
 static enum shyake_status finish(struct shyake_recovery_secret **out,
 				 struct shyake_recovery_secret	*secret,
 				 enum shyake_status		 status)

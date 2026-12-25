@@ -3,10 +3,10 @@
 
 #include "types.h"
 
-/* Zeroed memory for a handle, or NULL. */
+/* Zeroed. */
 void *shy_alloc(usize size);
 
-/* Wipes a handle of size bytes and frees it. It does nothing with NULL. */
+/* Wipes p first. It does nothing with NULL. */
 void shy_free(void *p, usize size);
 
 #endif

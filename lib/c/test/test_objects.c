@@ -11,7 +11,6 @@
 static const u8	    zero[32];
 static struct json *keys;
 
-/* That status is an error, and has the reason of the vector if it has one. */
 static void check_reason(const struct json *v, enum shyake_status status)
 {
 	const char	  *reason = shyake_reason(status);
@@ -52,7 +51,6 @@ static struct shyake_public_key *public_key(const struct json *v,
 	return key;
 }
 
-/* The operating system's random bytes are the seed of the named key. */
 static struct shyake_identity_secret *identity(const struct json *v,
 					       const char	 *member)
 {
@@ -683,7 +681,6 @@ static const struct {
 
 #define LISTS (sizeof(lists) / sizeof(lists[0]))
 
-/* Every list of the file has a runner, so that a new one is not missed. */
 static void check_lists(const struct json *file, const char *name)
 {
 	const struct json *m;

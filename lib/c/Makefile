@@ -10,7 +10,6 @@ CFLAGS = -O2 -g
 LDFLAGS =
 WERROR =
 
-# Where a build goes. The sanitizer and fuzz targets use their own.
 B = build/default
 FUZZ_TIME = 60
 VECTORS = ../../conformance/vectors
@@ -207,8 +206,6 @@ test: $(TESTS)
 	$(B)/test_vectors $(VECTORS)
 	$(B)/test_keys $(VECTORS) test/data
 
-# The example of README.md, as a program that has the shared library and the
-# public header only.
 $(B)/example: README.md include/shyake.h $(B)/shared
 	sed -n '/^```c$$/,/^```$$/p' README.md | sed '1d;$$d' >$(B)/example.c
 	$(CC) -std=c11 -pedantic $(WARNINGS) -Iinclude $(CFLAGS) $(LDFLAGS) \
@@ -317,9 +314,7 @@ fuzz:
 	$(MAKE) B=build/fuzz CC='$(CLANG)' FUZZ=-fsanitize=fuzzer \
 		CFLAGS='-O1 -g -fsanitize=fuzzer-no-link $(SAN)' fuzz-run
 
-# The static library defines the functions of the public header and of
-# test/symbols.txt, so none of the deterministic ones that SPEC.md §19.1 keeps
-# out of production. The shared library exports the public ones only.
+# SPEC.md §19.1: no deterministic function is in the static library.
 check-symbols: $(LIB) $(B)/shared
 	sed -n 's/^.*[ *]\(shyake_[a-z0-9_]*\)(.*$$/\1/p; s/^\(shyake_[a-z0-9_]*\)(.*$$/\1/p' \
 		include/shyake.h | LC_ALL=C sort | diff test/exports.txt -
@@ -328,7 +323,6 @@ check-symbols: $(LIB) $(B)/shared
 	LC_ALL=C sort test/symbols.txt test/exports.txt | diff - $(B)/symbols
 	NM='$(NM)' ./shared.sh check $(B) test/exports.txt
 
-# The platform is in three files, which a port replaces.
 check-platform:
 	grep -lE '#[ ]*include <(pthread|sodium|unistd|sys/)|pthread_|sodium_' \
 		src/*.[ch] | tr '\n' ' ' | \

@@ -26,7 +26,6 @@ static bool is_digit(u8 c)
 	return c >= '0' && c <= '9';
 }
 
-/* The number of bytes before the first c, or len. */
 static usize until(const u8 *s, usize len, u8 c)
 {
 	const u8 *at = len ? memchr(s, c, len) : NULL;
@@ -50,7 +49,6 @@ static bool local_ok(const u8 *s, usize len)
 	return letter;
 }
 
-/* A decimal number of at most max_len digits, without leading zeros. */
 static bool number(u32 *value, const u8 *s, usize len, usize max_len)
 {
 	usize i;
@@ -154,10 +152,7 @@ static bool address_ok(const u8 *s, usize len)
 	       host_ok(s + n + 1, len - n - 1);
 }
 
-/*
- * Maps A to Z and nothing else to lowercase, and drops port 443 (SPEC.md
- * §4.1.1, §4.2). It gives the length, or 0 when text is too long.
- */
+/* SPEC.md §4.1.1, §4.2. */
 static usize canonicalize(u8 out[SHYAKE_ADDRESS_MAX + DEFAULT_PORT_LEN],
 			  const char *text, usize len)
 {

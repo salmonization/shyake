@@ -14,7 +14,6 @@
 #include "check.h"
 #include "types.h"
 
-/* What the next calls of the fake system functions give. 0 ends the list. */
 static const int *plan;
 static int	  calls;
 static usize	  largest;

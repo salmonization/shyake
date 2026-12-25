@@ -15,11 +15,6 @@ static bool is_lower_of(const char *lower, const char *text, usize len)
 	return lower[len] == '\0';
 }
 
-/*
- * What holds for every address and every host: the strict parser takes a text
- * exactly when it is its own canonical form, and canonicalizing changes only
- * the case and port 443.
- */
 static void check(const char *text, usize len, enum shyake_status parsed,
 		  enum shyake_status canonicalized, const char *canonical,
 		  usize longest)

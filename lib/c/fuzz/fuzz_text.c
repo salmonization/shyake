@@ -1,6 +1,5 @@
 #include "object.h"
 
-/* Base64url, hex, and a public key, each from the same input. */
 int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 {
 	static u8		  bytes[12288];

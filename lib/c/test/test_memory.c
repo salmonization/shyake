@@ -7,7 +7,6 @@
 
 static const u8 zero[SHYAKE_PUBLIC_KEY_LEN];
 
-/* One call that fails without memory and gives NULL, then the same one. */
 #define NO_MEMORY(out, call)                           \
 	do {                                           \
 		fake_alloc_fail();                     \
@@ -18,7 +17,6 @@ static const u8 zero[SHYAKE_PUBLIC_KEY_LEN];
 		CHECK((out) != NULL);                  \
 	} while (0)
 
-/* One call that fails with 31 random bytes, gives NULL, and frees. */
 #define NO_RANDOM(out, call)                           \
 	do {                                           \
 		fake_random_set(zero, 31);             \
@@ -26,7 +24,6 @@ static const u8 zero[SHYAKE_PUBLIC_KEY_LEN];
 		CHECK(!(out));                         \
 	} while (0)
 
-/* Without random bytes the library does not start, and starts later. */
 static void start(void)
 {
 	struct shyake_public_key      *key;

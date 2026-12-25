@@ -22,10 +22,9 @@ static struct shyake_address	      *salmon;
 static const u8 mail_id[SHYAKE_MAIL_ID_LEN] = { 7 };
 static const u8 fp[SHYAKE_FINGERPRINT_LEN] = { 9 };
 
-/* A key whose coefficients are all zero, which FIPS 203 allows. */
+/* FIPS 203 allows a key whose coefficients are all zero. */
 static const u8 kem_key[SHYAKE_KEM_KEY_LEN];
 
-/* Whether a table of conformance/README.md lists the reason. */
 static bool in_table(const char *path, const char *reason)
 {
 	char  line[2048], want[80];
@@ -136,7 +135,6 @@ static enum shyake_status decode_replacement(const u8 *bytes, usize len)
 	return status;
 }
 
-/* The rules that every object has: header, length, and what each byte gives. */
 static void strict(decode_fn decode, struct bytes *b)
 {
 	usize len;
@@ -228,7 +226,7 @@ static void objects(void)
 	put(&b, "\1", 1);
 	put_zero(&b, SIG_LEN);
 	strict(decode_endorsement, &b);
-	/* The first coefficient is q - 1, and then q = 0xd01. */
+	/* FIPS 203: a coefficient is at most q - 1, and q is 0xd01. */
 	b.buf[5] = 0x00;
 	b.buf[6] = 0x0d;
 	CHECK_STATUS(decode_endorsement(b.buf, b.len), SHYAKE_OK);
@@ -280,7 +278,6 @@ static void validity(void)
 	shyake_verified_endorsement_free(v);
 }
 
-/* A signature is hedged, and holds only for its key and its bytes. */
 static void signatures(void)
 {
 	struct shyake_verified_endorsement *v;
@@ -646,7 +643,6 @@ static void uris(void)
 	CHECK_STATUS(decode_uri(uri, len), SHYAKE_ERR_TEXT_FORM);
 }
 
-/* A NULL pointer gives SHYAKE_ERR_ARGUMENT, and out becomes NULL. */
 #define NULL_ARGUMENT(out, call)                         \
 	do {                                             \
 		CHECK_STATUS(call, SHYAKE_ERR_ARGUMENT); \

@@ -10,10 +10,8 @@ static const u8 ctx[] = "shyake/v1/request";
 
 #define CTX ctx, sizeof(ctx) - 1
 
-/* Output starts as 0xff, so that a zero is one that the library wrote. */
 #define DIRTY(buf) memset(buf, 0xff, sizeof(buf))
 
-/* That the first len bytes are zero, and that no byte after them changed. */
 static bool is_wiped(const u8 *buf, usize size, usize len)
 {
 	usize i;
@@ -26,7 +24,6 @@ static bool is_wiped(const u8 *buf, usize size, usize len)
 
 #define WIPED(buf) is_wiped(buf, sizeof(buf), sizeof(buf))
 
-/* Every operation that takes random bytes gets one byte too few. */
 static void operations(const u8 *kem_pk, const u8 *kem_sk, const u8 *dsa_sk)
 {
 	static const u8 bytes[64] = { 1 };
@@ -60,7 +57,6 @@ static void operations(const u8 *kem_pk, const u8 *kem_sk, const u8 *dsa_sk)
 	CHECK_ERR(shy_mlkem_check_pair(kem_sk, kem_pk), SHY_ERR_RANDOM);
 	fake_random_set(bytes, 32);
 	CHECK_OK(shy_mlkem_check_pair(kem_sk, kem_pk));
-	/* Another ek is refused before the trial encapsulation. */
 	memcpy(kpk, kem_pk, sizeof(kpk));
 	kpk[sizeof(kpk) - 1] ^= 1;
 	fake_random_set(NULL, 0);
@@ -86,7 +82,6 @@ static void operations(const u8 *kem_pk, const u8 *kem_sk, const u8 *dsa_sk)
 	CHECK(fake_random_used());
 }
 
-/* An operation that fails, and the length of its output at buf. */
 #define REFUSED(call, len)                                \
 	do {                                              \
 		DIRTY(buf);                               \
@@ -94,7 +89,6 @@ static void operations(const u8 *kem_pk, const u8 *kem_sk, const u8 *dsa_sk)
 		CHECK(is_wiped(buf, sizeof(buf), (len))); \
 	} while (0)
 
-/* libsodium starts only once it can have random bytes, and then once. */
 static void sodium_start(void)
 {
 	static const u8 one[1], key[32], nonce[12], in[48];

@@ -18,7 +18,6 @@ static FILE *seed(const char *dir, const char *target)
 	return f;
 }
 
-/* Writes one valid input for each fuzz target. */
 int main(int argc, char **argv)
 {
 	static const u8 text[] = "\4test a message";

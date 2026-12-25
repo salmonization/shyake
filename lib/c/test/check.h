@@ -5,10 +5,9 @@
 #include "shyake.h"
 #include "types.h"
 
-/* Names the case that the next checks belong to, for their messages. */
 void check_case(const char *name);
 
-/* Prints the number of checks. Its result is the exit status. */
+/* The result is an exit status. */
 int check_done(const char *program);
 
 void check_true(int ok, const char *expr, const char *file, int line);

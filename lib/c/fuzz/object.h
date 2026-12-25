@@ -8,10 +8,6 @@
 
 #define SIG_LEN 4627
 
-/*
- * An object encoded again from what the accessors return, to compare with the
- * input. It shares no code with src/wire.c.
- */
 struct object {
 	u8    buf[12288];
 	usize len;
@@ -45,7 +41,6 @@ static inline void add_address(struct object		   *o,
 	add(o, text, len);
 }
 
-/* A key pair that signed none of the inputs. */
 static inline const struct shyake_public_key *any_key(void)
 {
 	static struct shyake_identity_secret *secret;
@@ -55,7 +50,6 @@ static inline const struct shyake_public_key *any_key(void)
 	return shyake_identity_secret_public_key(secret);
 }
 
-/* That the object is the input, and that the library kept the same bytes. */
 static inline void require_same(struct object *o, const u8 *kept,
 				usize kept_len, const u8 *data, usize len)
 {
@@ -65,7 +59,7 @@ static inline void require_same(struct object *o, const u8 *kept,
 	REQUIRE(o->len == len && memcmp(o->buf, data, len) == 0);
 }
 
-/* The errors of the rules that every object has (SPEC.md §6.1, §6.3). */
+/* SPEC.md §6.1, §6.3. */
 static inline bool is_decode_error(enum shyake_status status)
 {
 	return status == SHYAKE_ERR_TRUNCATED ||

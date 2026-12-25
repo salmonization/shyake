@@ -6,7 +6,6 @@ static const char base64url[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 				"abcdefghijklmnopqrstuvwxyz0123456789-_";
 static const char hex[] = "0123456789abcdef";
 
-/* The place of c among the first n characters of alphabet, or -1. */
 static int digit(const char *alphabet, usize n, char c)
 {
 	const char *at = memchr(alphabet, c, n);

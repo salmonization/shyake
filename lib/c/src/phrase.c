@@ -8,7 +8,7 @@
 #define WORD_BITS    11
 #define SHORT_WORD   4
 
-/* seed || checksum (SPEC.md §6.9). */
+/* SPEC.md §6.9. */
 #define BITS_LEN (SHY_MLDSA_SEED_LEN + 1)
 
 _Static_assert(PHRASE_WORDS *WORD_BITS == BITS_LEN * 8, "bits");
@@ -62,7 +62,6 @@ static bool is_word(const char *word, const char *s, usize len,
 	return len == word_len && memcmp(word, s, len) == 0;
 }
 
-/* The number of the word, or SHY_WORDS. */
 static usize find(const char *s, usize len, bool short_words)
 {
 	usize i;
@@ -83,7 +82,6 @@ static bool has_word_count(const char *phrase, usize len)
 	return words == PHRASE_WORDS;
 }
 
-/* phrase has PHRASE_WORDS - 1 spaces. */
 static enum shyake_status read_words(u8 bits[BITS_LEN], const char *phrase,
 				     usize len, bool short_words)
 {

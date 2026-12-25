@@ -7,7 +7,7 @@
 
 #define MAGIC "SHYR"
 
-/* The size around the text of the address (SPEC.md §6.8). */
+/* SPEC.md §6.8. */
 #define FIXED_LEN                                      \
 	(SHY_HEADER_LEN + 1 + SHYAKE_FINGERPRINT_LEN + \
 	 2 * SHYAKE_PUBLIC_KEY_LEN + 8 + SHY_MLDSA_SIG_LEN)

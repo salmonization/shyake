@@ -10,19 +10,19 @@
 
 #define LABEL_LEN (sizeof(SHY_LABEL_FINGERPRINT) - 1)
 
-/* The display form (SPEC.md §8.5). */
+/* SPEC.md §8.5. */
 #define GROUPS	     6
 #define GROUP_BYTES  5
 #define GROUP_DIGITS 5
 #define GROUP_MOD    100000
 
-/* The verification URI (SPEC.md §8.6). */
+/* SPEC.md §8.6. */
 #define SCHEME	   "shyake:"
 #define SCHEME_LEN (sizeof(SCHEME) - 1)
 #define QUERY	   "?fp="
 #define QUERY_LEN  (sizeof(QUERY) - 1)
 
-/* Appendix A. */
+/* SPEC.md Appendix A. */
 #define MAX_COUNT 14
 #define START_X	  8
 #define START_Y	  4
