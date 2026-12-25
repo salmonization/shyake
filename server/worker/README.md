@@ -189,7 +189,9 @@ The shares of an inbox (§12.4) are counts in the SQLite table `inbox_shares`: o
 sender address and each remote sender host with mail in an inbox. The transaction that adds or
 removes an inbox entry changes them, and a count that reaches zero is deleted, so no trace of the
 sender stays there. An object of an older version fills the table from its entries when it first
-starts. `npx vitest run -c vitest.load.config.ts --reporter=verbose test/load/shares` measures one
+starts. Do not roll back to an older version after that, because it does not update the counts.
+
+`npx vitest run -c vitest.load.config.ts --reporter=verbose test/load/shares` measures one
 delivery in the object, without the envelope signature, into an inbox of 64 MiB that holds about
 6,900 mails (medians of three runs):
 
