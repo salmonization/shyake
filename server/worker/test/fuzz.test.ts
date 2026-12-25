@@ -43,7 +43,7 @@ import request from '../../../conformance/vectors/request.json';
 const ROUNDS = 20000;
 const hex = (s: string) => Uint8Array.fromHex(s);
 
-class Rand {
+class SeededRandom {
   constructor(private s: number) {}
   next(): number {
     this.s ^= this.s << 13;
@@ -64,7 +64,7 @@ function splice(b: Uint8Array, at: number, drop: number, add: Uint8Array) {
   return out;
 }
 
-function mutate(r: Rand, input: Uint8Array): Uint8Array {
+function mutate(r: SeededRandom, input: Uint8Array): Uint8Array {
   let b = input.slice();
   const steps = 1 + r.int(3);
   for (let i = 0; i < steps; i++) {
@@ -109,7 +109,7 @@ function roundTrip(
   decode: (b: Uint8Array) => Uint8Array,
 ) {
   it(`${name}: accepted input encodes back to the same bytes`, () => {
-    const r = new Rand(0x5eed + name.length);
+    const r = new SeededRandom(0x5eed + name.length);
     let accepted = 0;
     for (let i = 0; i < ROUNDS; i++) {
       const input = mutate(r, seeds[r.int(seeds.length)]);
@@ -209,7 +209,7 @@ describe('mutated objects', () => {
 
 describe('mutated text', () => {
   it('JSON: anything accepted is also RFC 8259 JSON', () => {
-    const r = new Rand(77);
+    const r = new SeededRandom(77);
     const seeds = [
       ...jsonBodies.descriptor_valid.map(v => utf8(v.body)),
       utf8('{"a":"\\ud83d\\ude00","b":[1,2.5e3,-0,{"c":null}],"d":true}'),
@@ -227,7 +227,7 @@ describe('mutated text', () => {
   });
 
   it('target: an accepted target is its own parts joined', () => {
-    const r = new Rand(99);
+    const r = new SeededRandom(99);
     const seeds = request.valid.map(v => utf8(v.request.path));
     for (let i = 0; i < ROUNDS; i++) {
       const input = new TextDecoder().decode(
@@ -241,7 +241,7 @@ describe('mutated text', () => {
   });
 
   it('base64url: an accepted text is the one text of its bytes', () => {
-    const r = new Rand(5);
+    const r = new SeededRandom(5);
     const seeds = [utf8('AAEC_-8'), utf8('SGVsbG8'), utf8('YWJjZA')];
     for (let i = 0; i < ROUNDS; i++) {
       const input = new TextDecoder().decode(
@@ -253,7 +253,7 @@ describe('mutated text', () => {
   });
 
   it('address and host: an accepted text is canonical', () => {
-    const r = new Rand(11);
+    const r = new SeededRandom(11);
     const seeds = [...address.valid, ...address.host_valid].map(v =>
       utf8(v.input),
     );

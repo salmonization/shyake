@@ -10,7 +10,7 @@ import {
   utf8,
 } from './bytes';
 import {Config, ConfigEnv, loadConfig} from './config';
-import {SIGNATURE_SIZE, fingerprint, sha256, verify} from './crypto';
+import {FingerprintHex, SIGNATURE_SIZE, fingerprint, verify} from './crypto';
 import {ApiError, Result, fail} from './errors';
 import {
   DecodedRecord,
@@ -19,10 +19,12 @@ import {
   encodeRecord,
 } from './exportfmt';
 import {StoredIdentity} from './identity';
-import {Link, MAX_LINKS, checkLinkToStore} from './link';
+import {Link, MAX_LINKS, accountFingerprints, checkLinkToStore} from './link';
+import {Mail, checkEnvelope, hashEnvelope} from './mail';
 import {
   MAX_VALIDITY,
   decodeEnvelope,
+  decodeReplacement,
   verifyEndorsement,
   verifyEnvelope,
   verifyReplacement,
@@ -36,14 +38,6 @@ export interface Auth {
   key: Uint8Array;
 }
 
-export interface Mail {
-  mailId: Uint8Array;
-  envelope: Uint8Array;
-  sender: string;
-  recipient: string;
-  createdAt: number;
-}
-
 export type Lookup =
   | {state: 'active'; identityKey: Uint8Array; recoveryKey: Uint8Array}
   | {state: 'destroyed' | 'none'};
@@ -55,6 +49,12 @@ export interface Entry {
   created_at: number;
   received_at: number;
   size: number;
+}
+
+interface Listing {
+  epoch: string;
+  seq: number;
+  rows: Row[];
 }
 
 export type Folder = 'inbox' | 'sent';
@@ -100,6 +100,10 @@ function safe(v: bigint): number {
     throw new ImportError('a time above 2^53 - 1');
   }
   return Number(v);
+}
+
+function sameSet<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean {
+  return a.size === b.size && [...a].every(x => b.has(x));
 }
 
 class ImportError extends Error {}
@@ -181,7 +185,7 @@ const CLOSE_TOO_MANY = 4003;
 const LOGIN_MS = 10_000;
 const MESSAGE_SIZE = 8192;
 
-interface Channel {
+interface ChannelAttachment {
   tag: string;
   challenge: string;
   state: 'login' | 'ready';
@@ -301,33 +305,6 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     for (const resolve of set) resolve();
   }
 
-  /**
-   * Waits until an entry for key is stored, ms pass, or signal aborts. The
-   * caller queries and calls this in one synchronous step, so no entry can
-   * arrive unseen between the two.
-   */
-  private waitFor(key: string, ms: number, signal?: AbortSignal) {
-    return new Promise<void>(resolve => {
-      let set = this.waiters.get(key);
-      if (!set) {
-        set = new Set();
-        this.waiters.set(key, set);
-      }
-      const done = () => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', done);
-        set.delete(done);
-        if (set.size === 0 && this.waiters.get(key) === set) {
-          this.waiters.delete(key);
-        }
-        resolve();
-      };
-      const timer = setTimeout(done, ms);
-      signal?.addEventListener('abort', done);
-      set.add(done);
-    });
-  }
-
   /** SPEC.md §9.6. */
   async openChannel(): Promise<Response> {
     const pair = new WebSocketPair();
@@ -335,7 +312,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     const tag = toHex(crypto.getRandomValues(new Uint8Array(16)));
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     this.ctx.acceptWebSocket(ws, [tag]);
-    const ch: Channel = {
+    const ch: ChannelAttachment = {
       tag,
       challenge: toBase64url(challenge),
       state: 'login',
@@ -354,7 +331,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-    const ch = ws.deserializeAttachment() as Channel | null;
+    const ch = ws.deserializeAttachment() as ChannelAttachment | null;
     if (ch === null || typeof message !== 'string' || ch.state !== 'login') {
       return this.closeChannel(ws, CLOSE_MESSAGE);
     }
@@ -401,7 +378,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     if (!ok || now === null || !equal(now, key)) {
       return this.closeChannel(ws, CLOSE_LOGIN);
     }
-    if (this.channelCount(address) >= this.cfg.notifyChannels) {
+    if (this.atChannelLimit(address)) {
       return this.closeChannel(ws, CLOSE_TOO_MANY);
     }
     this.sql.exec(
@@ -451,35 +428,33 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return row ? bytes(row.identity_key) : null;
   }
 
-  /** The channels of address, counting rows only until the limit is near. */
-  private channelCount(address: string): number {
+  private atChannelLimit(address: string): boolean {
+    const limit = this.cfg.notifyChannels;
     const n = this.row(
       'SELECT count(*) AS n FROM channels WHERE address = ?',
       address,
     )!.n as number;
-    if (n < this.cfg.notifyChannels) return n;
-    return this.liveChannels(address).length;
+    return n >= limit && this.pruneChannels(address).length >= limit;
   }
 
-  /** The tags of the open channels of address, dropping those that closed. */
-  private liveChannels(address: string): string[] {
-    const live: string[] = [];
+  private pruneChannels(address: string): string[] {
+    const open: string[] = [];
     for (const r of this.rows(
       'SELECT tag FROM channels WHERE address = ?',
       address,
     )) {
       const tag = r.tag as string;
-      if (this.ctx.getWebSockets(tag).length > 0) live.push(tag);
+      if (this.ctx.getWebSockets(tag).length > 0) open.push(tag);
       else this.sql.exec('DELETE FROM channels WHERE tag = ?', tag);
     }
-    return live;
+    return open;
   }
 
   /** SPEC.md §9.6. */
   private announce(address: string, folder: number): void {
     const message =
       folder === INBOX ? '{"folder":"inbox"}' : '{"folder":"sent"}';
-    for (const tag of this.liveChannels(address)) {
+    for (const tag of this.pruneChannels(address)) {
       for (const ws of this.ctx.getWebSockets(tag)) {
         try {
           ws.send(message);
@@ -501,7 +476,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
   }
 
   private closeChannel(ws: WebSocket, code: number): void {
-    const ch = ws.deserializeAttachment() as Channel | null;
+    const ch = ws.deserializeAttachment() as ChannelAttachment | null;
     if (ch !== null) {
       this.sql.exec('DELETE FROM channels WHERE tag = ?', ch.tag);
     }
@@ -553,13 +528,17 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         identityKey: bytes(row.identity_key),
         recoveryKey: bytes(row.recovery_key),
         endorsement: bytes(row.endorsement),
-        replacements: this.rows(
-          'SELECT statement FROM statements WHERE address = ? ORDER BY idx',
-          address,
-        ).map(r => bytes(r.statement)),
+        replacements: this.statements(address),
         links: this.links(address),
       };
     });
+  }
+
+  private statements(address: string): Uint8Array[] {
+    return this.rows(
+      'SELECT statement FROM statements WHERE address = ? ORDER BY idx',
+      address,
+    ).map(r => bytes(r.statement));
   }
 
   private links(address: string): Link[] {
@@ -591,15 +570,36 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     );
   }
 
-  /**
-   * SPEC.md §9.5.12: replaces the account's links, which the Worker checked
-   * against the identity of auth.key. An identity key never returns to an
-   * account, and a destroyed address stays reserved, so while auth.key is
-   * the account's identity key, its fingerprints are the ones checked.
-   */
-  putLinks(auth: Auth, links: Link[]): Result<null> {
+  /** SPEC.md §9.5.12. */
+  async putLinks(
+    auth: Auth,
+    links: Link[],
+    known: Set<FingerprintHex>,
+  ): Promise<Result<null>> {
+    const keys = this.row(
+      'SELECT identity_key, recovery_key FROM accounts WHERE address = ?',
+      auth.address,
+    );
+    const current =
+      keys &&
+      (await fingerprint(bytes(keys.identity_key), bytes(keys.recovery_key)));
     return this.run(true, () => {
-      this.authed(auth);
+      const row = this.authed(auth);
+      if (
+        !keys ||
+        !current ||
+        !equal(bytes(row.identity_key), bytes(keys.identity_key)) ||
+        !equal(bytes(row.recovery_key), bytes(keys.recovery_key)) ||
+        !sameSet(
+          known,
+          accountFingerprints(
+            current,
+            this.statements(auth.address).map(decodeReplacement),
+          ),
+        )
+      ) {
+        fail('internal_error');
+      }
       this.sql.exec('DELETE FROM links WHERE address = ?', auth.address);
       this.insertLinks(auth.address, links);
       return null;
@@ -955,23 +955,76 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return result;
   }
 
-  private listOnce(
-    address: string,
+  private listAfter(
+    auth: Auth,
     folder: number,
-    after: number,
+    after: string | undefined,
     limit: number,
-  ): Row[] {
-    return this.rows(
+  ): Listing {
+    const row = this.authed(auth);
+    const epoch = this.meta('epoch')!;
+    let seq = 0;
+    if (after !== undefined) {
+      const m = /^([0-9a-f]{16})\.(0|[1-9][0-9]{0,15})$/.exec(after);
+      seq = m ? Number(m[2]) : -1;
+      if (!m || m[1] !== epoch || seq > (row.last_seq as number)) {
+        fail('bad_request');
+      }
+    }
+    const rows = this.rows(
       `SELECT e.seq, e.mail_id, e.received_at, v.sender, v.recipient,
          v.created_at, length(v.envelope) AS size
        FROM entries e JOIN envelopes v ON v.mail_id = e.mail_id
        WHERE e.address = ? AND e.folder = ? AND e.seq > ?
        ORDER BY e.seq LIMIT ?`,
-      address,
+      auth.address,
       folder,
-      after,
+      seq,
       limit,
     );
+    return {epoch, seq, rows};
+  }
+
+  private async listOrWait(
+    auth: Auth,
+    folder: number,
+    after: string | undefined,
+    limit: number,
+    waitMs: number,
+    signal?: AbortSignal,
+  ): Promise<Result<Listing>> {
+    const key = waitKey(auth.address, folder);
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const r = this.run(false, () =>
+        this.listAfter(auth, folder, after, limit),
+      );
+      const left = deadline - Date.now();
+      if (
+        'error' in r ||
+        r.ok.rows.length > 0 ||
+        left <= 0 ||
+        signal?.aborted
+      ) {
+        return r;
+      }
+      await new Promise<void>(resolve => {
+        const set = this.waiters.get(key) ?? new Set();
+        this.waiters.set(key, set);
+        const done = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', done);
+          set.delete(done);
+          if (set.size === 0 && this.waiters.get(key) === set) {
+            this.waiters.delete(key);
+          }
+          resolve();
+        };
+        const timer = setTimeout(done, left);
+        signal?.addEventListener('abort', done);
+        set.add(done);
+      });
+    }
   }
 
   /**
@@ -1011,33 +1064,9 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     signal?: AbortSignal,
   ): Promise<Result<{entries: Entry[]; cursor: string}>> {
     const f = folder === 'inbox' ? INBOX : SENT;
-    const start = this.run(false, () => {
-      const row = this.authed(auth);
-      const epoch = this.meta('epoch')!;
-      let seq = 0;
-      if (after !== undefined) {
-        const m = /^([0-9a-f]{16})\.(0|[1-9][0-9]{0,15})$/.exec(after);
-        seq = m ? Number(m[2]) : -1;
-        if (!m || m[1] !== epoch || seq > (row.last_seq as number)) {
-          fail('bad_request');
-        }
-      }
-      return {epoch, seq, rows: this.listOnce(auth.address, f, seq, limit)};
-    });
-    if ('error' in start) return start;
-    const {epoch, seq} = start.ok;
-    let rows = start.ok.rows;
-    const deadline = Date.now() + wait * 1000;
-    const key = waitKey(auth.address, f);
-    while (rows.length === 0 && Date.now() < deadline && !signal?.aborted) {
-      await this.waitFor(key, deadline - Date.now(), signal);
-      const again = this.run(false, () => {
-        this.authed(auth);
-        return this.listOnce(auth.address, f, seq, limit);
-      });
-      if ('error' in again) return again;
-      rows = again.ok;
-    }
+    const r = await this.listOrWait(auth, f, after, limit, wait * 1000, signal);
+    if ('error' in r) return r;
+    const {epoch, seq, rows} = r.ok;
     const last = rows.length ? (rows[rows.length - 1].seq as number) : seq;
     const cursor =
       rows.length === 0 && after !== undefined ? after : `${epoch}.${last}`;
@@ -1531,20 +1560,11 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
         );
         return;
       case 3: {
-        const mailId = await sha256(rec.envelope);
-        if (this.holds(mailId))
+        const hashed = await hashEnvelope(rec.envelope);
+        if (this.holds(hashed.mailId))
           throw new ImportError('an envelope appears twice');
-        const e = rec.envelopeObj;
-        this.store(
-          {
-            mailId,
-            envelope: rec.envelope,
-            sender: e.sender,
-            recipient: e.recipient,
-            createdAt: safe(e.createdAt),
-          },
-          [],
-        );
+        safe(rec.envelopeObj.createdAt);
+        this.store(checkEnvelope(hashed).mail, []);
         return;
       }
       case 4:
@@ -1720,10 +1740,10 @@ export async function checkLinks(rec: Extract<DecodedRecord, {kind: 1}>) {
   if (rec.links.length > MAX_LINKS) {
     throw new ImportError('an account has more than 4 links');
   }
-  const known = new Set([
-    toHex(await fingerprint(rec.identityKey, rec.recoveryKey)),
-    ...rec.statementObjs.map(s => toHex(s.oldFingerprint)),
-  ]);
+  const known = accountFingerprints(
+    await fingerprint(rec.identityKey, rec.recoveryKey),
+    rec.statementObjs,
+  );
   for (const l of rec.links) {
     const reason = await checkLinkToStore(rec.address, l, known);
     if (reason !== null) {

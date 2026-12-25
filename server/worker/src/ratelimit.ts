@@ -5,7 +5,7 @@ export class RateLimiter {
 
   constructor(readonly capacity = 10_000) {}
 
-  wait(key: string, perMinute: number, nowMs = Date.now()): number {
+  retryAfter(key: string, perMinute: number, nowMs = Date.now()): number {
     const w = Math.floor(nowMs / 60_000);
     if (w !== this.window) {
       this.window = w;

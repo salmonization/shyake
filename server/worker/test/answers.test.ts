@@ -59,7 +59,7 @@ describe('implementation of a descriptor (SPEC.md §4.1.10)', () => {
   });
 });
 
-function answer(n: number, size: number): ReadableStream<Uint8Array> {
+function jsonInChunks(n: number, size: number): ReadableStream<Uint8Array> {
   const b = utf8('{"x":"' + 'x'.repeat(n - 8) + '"}');
   let at = 0;
   return new ReadableStream({
@@ -75,7 +75,7 @@ describe('the size of an answer from another instance (SPEC.md §10.5)', () => {
   for (const size of [65536, 2 * LIMIT]) {
     it(`reads 1048576 bytes in chunks of up to ${size}, and no more`, async () => {
       const read = (n: number) =>
-        readLimited(new Response(answer(n, size)), LIMIT);
+        readLimited(new Response(jsonInChunks(n, size)), LIMIT);
       expect(await read(LIMIT)).toHaveLength(LIMIT);
       expect(await read(LIMIT + 1)).toBeNull();
     });
@@ -89,7 +89,7 @@ describe('the size of an answer from another instance (SPEC.md §10.5)', () => {
         const fetched = vi
           .spyOn(globalThis, 'fetch')
           .mockImplementation(
-            async () => new Response(answer(n, 65536), {status}),
+            async () => new Response(jsonInChunks(n, 65536), {status}),
           );
         const r = await call(
           'GET',

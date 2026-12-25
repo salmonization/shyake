@@ -11,7 +11,13 @@ import {fingerprint, sha256, verify} from '../src/crypto';
 import {DecodedRecord} from '../src/exportfmt';
 import {isAddress} from '../src/address';
 import {MAX_IMPLEMENTATION, identityBody, parseIdentity} from '../src/identity';
-import {Link, checkLinkToStore, linkJson, parseLinks} from '../src/link';
+import {
+  Link,
+  accountFingerprints,
+  checkLinkToStore,
+  linkJson,
+  parseLinks,
+} from '../src/link';
 import {Members, parseJsonObject} from '../src/json';
 import {
   decodeEndorsement,
@@ -209,10 +215,10 @@ it('measures the CPU of the heaviest paths', async () => {
       expect(
         await verify(last.identityKey, signed, linksSig, 'shyake/v1/request'),
       ).toBe(true);
-      const known = new Set([
-        toHex(await fingerprint(last.identityKey, last.recoveryKey)),
-        ...statements.map(s => toHex(decodeReplacement(s).oldFingerprint)),
-      ]);
+      const known = accountFingerprints(
+        await fingerprint(last.identityKey, last.recoveryKey),
+        statements.map(decodeReplacement),
+      );
       for (const l of parsed) {
         expect(await checkLinkToStore(last.address, l, known)).toBeNull();
       }

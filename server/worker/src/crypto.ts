@@ -1,4 +1,4 @@
-import {utf8} from './bytes';
+import {toHex, utf8} from './bytes';
 
 export const PUBLIC_KEY_SIZE = 2592;
 export const SIGNATURE_SIZE = 4627;
@@ -53,6 +53,15 @@ export async function verifyWithContext(
 
 export async function sha256(data: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+}
+
+declare const fingerprintText: unique symbol;
+
+/** SPEC.md §6.2. */
+export type FingerprintHex = string & {readonly [fingerprintText]: true};
+
+export function fingerprintHex(fp: Uint8Array): FingerprintHex {
+  return toHex(fp) as FingerprintHex;
 }
 
 const fingerprintLabel = utf8('shyake/v1/fingerprint');

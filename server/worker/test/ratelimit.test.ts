@@ -6,19 +6,19 @@ describe('RateLimiter', () => {
   it('answers the seconds until the next window', () => {
     const l = new RateLimiter();
     const t = 60_000 * 1000 + 45_500;
-    expect(l.wait('a', 2, t)).toBe(0);
-    expect(l.wait('a', 2, t)).toBe(0);
-    expect(l.wait('a', 2, t)).toBe(15);
-    expect(l.wait('a', 2, t + 14_400)).toBe(1);
-    expect(l.wait('a', 2, t + 14_500)).toBe(0);
+    expect(l.retryAfter('a', 2, t)).toBe(0);
+    expect(l.retryAfter('a', 2, t)).toBe(0);
+    expect(l.retryAfter('a', 2, t)).toBe(15);
+    expect(l.retryAfter('a', 2, t + 14_400)).toBe(1);
+    expect(l.retryAfter('a', 2, t + 14_500)).toBe(0);
   });
 
   it('holds at most its capacity of keys', () => {
     const l = new RateLimiter(3);
-    for (const k of ['a', 'b', 'c', 'd', 'e']) l.wait(k, 1, 0);
+    for (const k of ['a', 'b', 'c', 'd', 'e']) l.retryAfter(k, 1, 0);
     expect(l.size).toBe(3);
-    expect(l.wait('e', 1, 0)).toBeGreaterThan(0);
-    expect(l.wait('a', 1, 0)).toBe(0);
+    expect(l.retryAfter('e', 1, 0)).toBeGreaterThan(0);
+    expect(l.retryAfter('a', 1, 0)).toBe(0);
   });
 });
 

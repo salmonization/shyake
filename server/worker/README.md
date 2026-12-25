@@ -7,8 +7,8 @@ plan, and on self-hosted [workerd](https://github.com/cloudflare/workerd). Its d
 - `src/index.ts`: the Worker. It parses the request target, the JSON body, and the objects in it,
   checks proofs of work and request signatures, and talks to other instances.
 - `src/store.ts`: one SQLite-backed Durable Object, `InstanceStore`, that holds all state.
-- `src/address.ts`, `bytes.ts`, `json.ts`, `objects.ts`, `protocol.ts`, `identity.ts`, `link.ts`,
-  `exportfmt.ts`: the object layer, with no I/O.
+- `src/address.ts`, `bytes.ts`, `json.ts`, `objects.ts`, `mail.ts`, `protocol.ts`, `identity.ts`,
+  `link.ts`, `exportfmt.ts`: the object layer, with no I/O.
 - `src/crypto.ts`: the only module that calls ML-DSA and SHA-256, through Web Crypto (D35).
 - `src/outbound.ts`: the guard and the client for requests to other instances (§10.5).
 - `workerd/shyake.capnp`: a configuration for self-hosted workerd.
@@ -151,6 +151,13 @@ away does not keep the object in memory until `wait` runs out. This needs the co
 `enable_request_signal`, which `wrangler.jsonc` sets. A wait on the inbox wakes only for a new inbox
 entry of that account, and a wait on `sent` only for a new sent entry.
 
+A list with `wait` goes to the object as a `fetch`, because with the `compatibility_date` of
+`wrangler.jsonc` an RPC call cannot carry an `AbortSignal`. The compatibility flag
+`enable_abortsignal_rpc` allows it, and is on by default from the date 2027-01-12
+([Compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)).
+When `compatibility_date` moves to that date or later, decide again whether this `fetch` becomes an
+RPC call.
+
 Storage: each mail is about 9 KiB at the smallest, so 5 GB holds roughly half a million small mails.
 
 ### CPU time
@@ -240,10 +247,11 @@ destruction of the account deletes them in the transaction that destroys it.
 
 Concurrent changes: the Worker reads the account's identity and statements after the signature
 check, and refuses the request with `401 auth_failed` unless the identity key it read is the one
-that signed. It checks the links against what it read. The object's transaction that stores them
-checks again that the account exists and that its identity key is still that key. An identity key
-never returns to an account (§7.5), and a destroyed address stays reserved, so while the key is
-the same, the account's fingerprints are the ones the Worker checked. A replacement or a
+that signed. It checks the links against the fingerprints it read, and passes that set to the
+object with the links. The object computes the set again from what it stores, and its transaction
+stores the links only when the account exists, its identity key is the one that signed, and the
+two sets are the same. Sets that differ under the same identity key answer `500 internal_error`:
+§7.5 leaves no way to that state, so it is a fault of the instance. A replacement or a
 destruction that commits first makes the store answer `auth_failed` or `account_destroyed`, and
 nothing is written. One that commits after it finds the links stored: a replacement keeps them,
 and they stay valid, since the replaced fingerprint becomes the `old_fingerprint` of the new

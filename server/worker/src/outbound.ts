@@ -7,39 +7,39 @@ export const OUTBOUND_TIMEOUT_MS = 15_000;
 /** SPEC.md §10.5. */
 export const MAX_ANSWER = 1048576;
 
-/** SPEC.md §10.5. */
-const RESERVED_V4: [number[], number][] = [
-  [[0], 8],
-  [[10], 8],
-  [[100, 64], 10],
-  [[127], 8],
-  [[169, 254], 16],
-  [[172, 16], 12],
-  [[192, 0, 0], 24],
-  [[192, 0, 2], 24],
-  [[192, 88, 99], 24],
-  [[192, 168], 16],
-  [[198, 18], 15],
-  [[198, 51, 100], 24],
-  [[203, 0, 113], 24],
-  [[224], 4],
-  [[240], 4],
-];
-
 function toInt(o: number[]): number {
-  return (
-    ((o[0] << 24) | ((o[1] ?? 0) << 16) | ((o[2] ?? 0) << 8) | (o[3] ?? 0)) >>>
-    0
-  );
+  return ((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0;
 }
+
+function parseCidr(cidr: string): {prefix: number; hostBits: number} {
+  const [net, length] = cidr.split('/');
+  const hostBits = 32 - Number(length);
+  return {prefix: toInt(net.split('.').map(Number)) >>> hostBits, hostBits};
+}
+
+/** SPEC.md §10.5. */
+const RESERVED_V4 = [
+  '0.0.0.0/8',
+  '10.0.0.0/8',
+  '100.64.0.0/10',
+  '127.0.0.0/8',
+  '169.254.0.0/16',
+  '172.16.0.0/12',
+  '192.0.0.0/24',
+  '192.0.2.0/24',
+  '192.88.99.0/24',
+  '192.168.0.0/16',
+  '198.18.0.0/15',
+  '198.51.100.0/24',
+  '203.0.113.0/24',
+  '224.0.0.0/4',
+  '240.0.0.0/4',
+].map(parseCidr);
 
 /** SPEC.md §10.5. */
 export function reservedIPv4(octets: number[]): boolean {
   const a = toInt(octets);
-  return RESERVED_V4.some(([net, bits]) => {
-    const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
-    return (a & mask) >>> 0 === toInt(net);
-  });
+  return RESERVED_V4.some(r => a >>> r.hostBits === r.prefix);
 }
 
 /** SPEC.md §10.5 (D36), RFC 6761. */
