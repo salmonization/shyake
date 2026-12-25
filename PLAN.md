@@ -77,7 +77,7 @@ Then, in this order:
    each one checked by a set of vector files:
    - The cryptographic layer. Done.
    - The public API, and the objects of an identity: `address`, `text_form`, `endorsement`, `burn`,
-     `replacement`, `fingerprint`, `recovery_phrase`, `randomart`.
+     `replacement`, `fingerprint`, `recovery_phrase`, `randomart`. Done.
    - Mail: `key_slot`, `content_encryption`, `padme`, `sealed_content`, `envelope`,
      `mail_verification`, `file_parts`, `reply_all`.
    - `export`, `identity_change`, `request`, `notify`, `link`, `pow`.
