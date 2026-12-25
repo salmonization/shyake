@@ -324,10 +324,10 @@ func (g *gen) mailEnvelope(name string, sp mailSpec) []byte {
 		if e.SealedContent == nil {
 			e.SealedContent = sealContent(
 				key, header,
-				rawContent(
+				padmeWithOnes(rawUnpadded(
 					1, []byte(ContentTypeText), []byte("Coffee?"),
-					0, nil, []byte("x"), -1, 1,
-				),
+					0, nil, []byte("x"),
+				)),
 			)
 		}
 		e.Signature = must(g.det(sp.signer).sign(labelEnvelope, must(e.signed())))
@@ -698,4 +698,8 @@ func (k *vkeys) with(t *testing.T, extra []extraKey) *vkeys {
 		out.dsa[e.Name] = s
 	}
 	return out
+}
+
+func padmeWithOnes(b []byte) []byte {
+	return padTo(b, int(PaddedLen(uint64(len(b)))), 1)
 }

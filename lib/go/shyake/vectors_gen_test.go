@@ -662,14 +662,16 @@ func rawTail(subject []byte, tag byte, reply, body []byte) []byte {
 	return w.b
 }
 
-func rawContent(
-	version byte, ctype, subject []byte, tag byte, reply []byte, body []byte,
-	total int, padByte byte,
-) []byte {
-	b := append(rawFields(version, ctype, subject, tag, reply, body), 0, 0)
-	if total < 0 {
-		total = int(PaddedLen(uint64(len(b))))
-	}
+func rawContent(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
+	b := rawUnpadded(version, ctype, subject, tag, reply, body)
+	return padTo(b, int(PaddedLen(uint64(len(b)))), 0)
+}
+
+func rawUnpadded(version byte, ctype, subject []byte, tag byte, reply, body []byte) []byte {
+	return append(rawFields(version, ctype, subject, tag, reply, body), 0, 0)
+}
+
+func padTo(b []byte, total int, padByte byte) []byte {
 	for len(b) < total {
 		b = append(b, padByte)
 	}
@@ -778,110 +780,110 @@ func (g *gen) genContent() contentFile {
 	inv := func(name, desc, reason string, b []byte) {
 		f.Invalid = append(f.Invalid, invalidBytes{name, desc, b, reason})
 	}
-	inv("version_0", "Version 0.", ReasonVersion, rawContent(0, tp, nil, 0, nil, nil, -1, 0))
-	inv("version_2", "Version 2.", ReasonVersion, rawContent(2, tp, nil, 0, nil, nil, -1, 0))
+	inv("version_0", "Version 0.", ReasonVersion, rawContent(0, tp, nil, 0, nil, nil))
+	inv("version_2", "Version 2.", ReasonVersion, rawContent(2, tp, nil, 0, nil, nil))
 	inv(
 		"content_type_html", "Content type text/html.", ReasonContentType,
-		rawContent(1, []byte("text/html"), nil, 0, nil, nil, -1, 0),
+		rawContent(1, []byte("text/html"), nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_case",
 		"Content type Text/Plain: content types are compared as bytes.",
-		ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil, -1, 0),
+		ReasonContentType, rawContent(1, []byte("Text/Plain"), nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_empty", "Empty content type.", ReasonContentType,
-		rawContent(1, nil, nil, 0, nil, nil, -1, 0),
+		rawContent(1, nil, nil, 0, nil, nil),
 	)
 	inv(
 		"content_type_charset",
 		"Content type with a parameter: the space is not printable ASCII.",
 		ReasonASCII,
-		rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil, -1, 0),
+		rawContent(1, []byte("text/plain; charset=utf-8"), nil, 0, nil, nil),
 	)
 	inv(
 		"subject_bel", "Subject with U+0007.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("ding\x07"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("ding\x07"), 0, nil, nil),
 	)
 	inv(
 		"subject_escape", "Subject with a terminal escape sequence.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("\x1b[31mred"), 0, nil, nil),
 	)
 	inv(
 		"subject_newline", "Subject with U+000A.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("two\nlines"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("two\nlines"), 0, nil, nil),
 	)
 	inv(
 		"subject_del", "Subject with U+007F.", ReasonSubjectControl,
-		rawContent(1, tp, []byte("del\x7f"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("del\x7f"), 0, nil, nil),
 	)
 	inv(
 		"subject_nul", "Subject with a NUL byte.", ReasonNUL,
-		rawContent(1, tp, []byte("nul\x00"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("nul\x00"), 0, nil, nil),
 	)
 	inv(
 		"subject_257", "A subject of 257 bytes.", ReasonSubjectLength,
-		rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil, -1, 0),
+		rawContent(1, tp, bytes.Repeat([]byte("s"), 257), 0, nil, nil),
 	)
 	inv(
 		"subject_invalid_utf8", "Subject with the byte 0xff.", ReasonUTF8,
-		rawContent(1, tp, []byte("caf\xff"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("caf\xff"), 0, nil, nil),
 	)
 	inv(
 		"subject_overlong", "Subject with an overlong encoding of /.", ReasonUTF8,
-		rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil, -1, 0),
+		rawContent(1, tp, []byte("\xc0\xaf"), 0, nil, nil),
 	)
 	inv(
 		"body_surrogate", "Body with an encoded surrogate, U+D800.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xed\xa0\x80")),
 	)
 	inv(
 		"body_truncated_utf8", "Body ending in the middle of a character.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xe3\x81")),
 	)
 	inv(
 		"body_above_max", "Body with a code point above U+10FFFF.", ReasonUTF8,
-		rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("\xf4\x90\x80\x80")),
 	)
 	inv(
 		"body_nul", "Body with a NUL byte.", ReasonNUL,
-		rawContent(1, tp, nil, 0, nil, []byte("a\x00b"), -1, 0),
+		rawContent(1, tp, nil, 0, nil, []byte("a\x00b")),
 	)
 	inv(
 		"optional_tag_2", "in_reply_to tag 2.", ReasonOptionalTag,
-		rawContent(1, tp, nil, 2, nil, nil, -1, 0),
+		rawContent(1, tp, nil, 2, nil, nil),
 	)
 	inv(
 		"optional_tag_ff", "in_reply_to tag 0xff.", ReasonOptionalTag,
-		rawContent(1, tp, nil, 0xff, nil, nil, -1, 0),
+		rawContent(1, tp, nil, 0xff, nil, nil),
 	)
-	short := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
+	short := rawContent(1, tp, nil, 0, nil, nil)
 	short[len(rawFields(1, tp, nil, 0, nil, nil))-3] = 0xff
 	inv(
 		"body_length_overrun", "Body length runs past the end of the plaintext.",
 		ReasonTruncated, short,
 	)
 	inv("empty", "No bytes at all.", ReasonTruncated, []byte{})
-	nz := rawContent(1, tp, nil, 0, nil, nil, -1, 0)
+	nz := rawContent(1, tp, nil, 0, nil, nil)
 	nz[len(nz)-1] = 1
 	inv("padding_nonzero", "Last padding byte is 0x01.", ReasonPaddingNonzero, nz)
 	inv(
 		"padding_none", "No padding: 41 bytes of fields alone.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 41, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 41, 0),
 	)
 	inv(
 		"padding_short", "Padded to 1000 bytes instead of 1024.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1000, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1000, 0),
 	)
 	inv(
 		"padding_long",
 		"Padded to 1088, a Padmé size, instead of 1024.",
 		ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1088, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1088, 0),
 	)
 	inv(
 		"padding_1025", "Padded to 1025 bytes.", ReasonPaddingLength,
-		rawContent(1, tp, nil, 0, nil, nil, 1025, 0),
+		padTo(rawUnpadded(1, tp, nil, 0, nil, nil), 1025, 0),
 	)
 	g.genContentAttachments(&f)
 	return f
@@ -1155,7 +1157,8 @@ func (g *gen) genEnvelope() envelopeFile {
 	m := g.mail1
 	e := must(ParseEnvelope(m))
 	hdrLen := len(must(e.Header.Marshal()))
-	rest := m[hdrLen-8:]
+	const createdAtSize = 8
+	rest := m[hdrLen-createdAtSize:]
 	sealedAt := hdrLen + 2*KeySlotSize
 	inv := func(name, desc, reason string, b []byte) {
 		f.InvalidDecode = append(f.InvalidDecode, invalidBytes{name, desc, b, reason})
@@ -1277,7 +1280,7 @@ func (g *gen) genEnvelope() envelopeFile {
 	)
 	tp := []byte(ContentTypeText)
 	sp = spec
-	sp.plaintext = rawContent(1, tp, []byte("Coffee?"), 0, nil, []byte("x"), -1, 0)
+	sp.plaintext = rawContent(1, tp, []byte("Coffee?"), 0, nil, []byte("x"))
 	sp.plaintext[len(sp.plaintext)-1] = 1
 	open(
 		"content_padding_nonzero", "The plaintext's padding is not all zero.",
@@ -1285,14 +1288,14 @@ func (g *gen) genEnvelope() envelopeFile {
 	)
 	sp = spec
 	sp.plaintext = rawContent(
-		1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"), -1, 0,
+		1, []byte("text/html"), []byte("Coffee?"), 0, nil, []byte("<b>x</b>"),
 	)
 	open(
 		"content_type_html", "The plaintext has content type text/html.",
 		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
 	)
 	sp = spec
-	sp.plaintext = rawContent(1, tp, []byte("\x1b]0;pwned\x07"), 0, nil, []byte("x"), -1, 0)
+	sp.plaintext = rawContent(1, tp, []byte("\x1b]0;pwned\x07"), 0, nil, []byte("x"))
 	open(
 		"content_subject_escape", "The subject holds a terminal escape sequence.",
 		RoleRecipient, "flat_white_kem_1", "content_malformed", sp,
@@ -2010,7 +2013,8 @@ func (g *gen) genExport() exportFile {
 		onlyStep2(func(p *ExportPayload) { p.IdentitySecret[64] ^= 1 }),
 	)
 	outOfRange := func(at int) func(*ExportPayload) {
-		pub, sk := withField(g.dsa["salmon_identity"].SecretBytes(), at, 2*dsaEta+1)
+		secret := g.dsa["salmon_identity"].SecretBytes()
+		pub, sk := withFieldRederived(secret, at, 2*dsaEta+1)
 		k := &SigningKey{pub: pub}
 		k.priv.Unpack((*[DSASecretKeySize]byte)(sk))
 		return onlyStep2(func(p *ExportPayload) {

@@ -21,7 +21,15 @@ func numbered(prefix string, n int) []Address {
 	return out
 }
 
-func rawRecipients(toN uint16, to []string, ccN uint16, cc []string, pad bool) []byte {
+func rawRecipients(toN uint16, to []string, ccN uint16, cc []string) []byte {
+	b := rawRecipientLists(toN, to, ccN, cc)
+	w := writer{b: b}
+	w.raw(rawTail(nil, 0, nil, nil))
+	w.u16(0)
+	return append(w.b, make([]byte, PaddedLen(uint64(len(w.b)))-uint64(len(w.b)))...)
+}
+
+func rawRecipientLists(toN uint16, to []string, ccN uint16, cc []string) []byte {
 	w := writer{}
 	w.raw(rawHead(1, []byte(ContentTypeText)))
 	for _, list := range []struct {
@@ -34,12 +42,7 @@ func rawRecipients(toN uint16, to []string, ccN uint16, cc []string, pad bool) [
 			w.raw([]byte(a))
 		}
 	}
-	if !pad {
-		return w.b
-	}
-	w.raw(rawTail(nil, 0, nil, nil))
-	w.u16(0)
-	return append(w.b, make([]byte, PaddedLen(uint64(len(w.b)))-uint64(len(w.b)))...)
+	return w.b
 }
 
 func (g *gen) genContentRecipients(f *contentFile) {
@@ -92,41 +95,41 @@ func (g *gen) genContentRecipients(f *contentFile) {
 	m := addressesJSON(many)
 	inv(
 		"recipients_65", "40 in to and 25 in cc: 65 together.", ReasonListLength,
-		rawRecipients(40, m[:40], 25, m[40:65], true),
+		rawRecipients(40, m[:40], 25, m[40:65]),
 	)
 	inv(
 		"to_65", "65 in to, none in cc.", ReasonListLength,
-		rawRecipients(65, m[:65], 0, nil, true),
+		rawRecipients(65, m[:65], 0, nil),
 	)
 	inv(
 		"cc_65", "None in to, 65 in cc.", ReasonListLength,
-		rawRecipients(0, nil, 65, m[:65], true),
+		rawRecipients(0, nil, 65, m[:65]),
 	)
 	inv(
 		"repeated_in_to", addrFlat+" twice in to.", ReasonRecipientRepeated,
-		rawRecipients(3, []string{addrFlat, addrLatte, addrFlat}, 0, nil, true),
+		rawRecipients(3, []string{addrFlat, addrLatte, addrFlat}, 0, nil),
 	)
 	inv(
 		"repeated_in_cc", addrLatte+" twice in cc.", ReasonRecipientRepeated,
-		rawRecipients(1, []string{addrFlat}, 2, []string{addrLatte, addrLatte}, true),
+		rawRecipients(1, []string{addrFlat}, 2, []string{addrLatte, addrLatte}),
 	)
 	inv(
 		"repeated_across", addrFlat+" in to and in cc.", ReasonRecipientRepeated,
-		rawRecipients(1, []string{addrFlat}, 2, []string{addrLatte, addrFlat}, true),
+		rawRecipients(1, []string{addrFlat}, 2, []string{addrLatte, addrFlat}),
 	)
 	inv(
 		"to_noncanonical", "An address with an uppercase letter in to.", ReasonAddress,
-		rawRecipients(1, []string{"Flat_White@eee.coffee"}, 0, nil, true),
+		rawRecipients(1, []string{"Flat_White@eee.coffee"}, 0, nil),
 	)
 	inv(
 		"cc_noncanonical", "An address with an uppercase letter in cc.", ReasonAddress,
-		rawRecipients(1, []string{addrFlat}, 1, []string{"latte@EEE.coffee"}, true),
+		rawRecipients(1, []string{addrFlat}, 1, []string{"latte@EEE.coffee"}),
 	)
 	inv(
 		"cc_empty_address", "An empty address in cc.", ReasonAddress,
-		rawRecipients(0, nil, 1, []string{""}, true),
+		rawRecipients(0, nil, 1, []string{""}),
 	)
-	overrun := rawRecipients(2, []string{addrFlat}, 0, nil, false)
+	overrun := rawRecipientLists(2, []string{addrFlat}, 0, nil)
 	overrun = overrun[:len(overrun)-2]
 	inv(
 		"to_count_overrun",
