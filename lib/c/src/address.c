@@ -6,13 +6,14 @@
 #define LOCAL_MIN 4
 #define LOCAL_MAX 32
 #define LABEL_MAX 63
+#define HOST_MAX  250
 #define PORT_MAX  5
 
 #define DEFAULT_PORT	 ":443"
 #define DEFAULT_PORT_LEN 4
 
 struct shyake_host {
-	char text[SHYAKE_ADDRESS_MAX + 1];
+	char text[HOST_MAX + 1];
 };
 
 static bool is_lower(u8 c)
@@ -138,7 +139,7 @@ static bool host_ok(const u8 *s, usize len)
 {
 	usize n = until(s, len, ':');
 
-	if (len > SHYAKE_ADDRESS_MAX)
+	if (len > HOST_MAX)
 		return false;
 	if (n < len && !port_ok(s + n + 1, len - n - 1))
 		return false;

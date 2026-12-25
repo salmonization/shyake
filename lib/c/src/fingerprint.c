@@ -128,6 +128,14 @@ void shyake_verification_uri_encode(
 	out[2 * SHYAKE_FINGERPRINT_LEN] = '\0';
 }
 
+static const char *find_query(const char *text, usize len)
+{
+	for (; len >= QUERY_LEN; text++, len--)
+		if (memcmp(text, QUERY, QUERY_LEN) == 0)
+			return text;
+	return NULL;
+}
+
 static enum shyake_status read_uri(struct shyake_address *address,
 				   u8 *fingerprint, const char *text, usize len)
 {
@@ -136,21 +144,18 @@ static enum shyake_status read_uri(struct shyake_address *address,
 	enum shyake_status status;
 
 	if (len < SCHEME_LEN || memcmp(text, SCHEME, SCHEME_LEN) != 0)
-		return SHYAKE_ERR_TEXT_FORM;
+		return SHYAKE_ERR_VERIFICATION_URI;
 	text += SCHEME_LEN;
 	len -= SCHEME_LEN;
-	query = len ? memchr(text, QUERY[0], len) : NULL;
+	query = find_query(text, len);
 	if (!query)
-		return SHYAKE_ERR_TEXT_FORM;
+		return SHYAKE_ERR_VERIFICATION_URI;
 	address_len = (usize)(query - text);
-	len -= address_len;
-	if (len < QUERY_LEN || memcmp(query, QUERY, QUERY_LEN) != 0)
-		return SHYAKE_ERR_TEXT_FORM;
 	status = shy_address_read(address, (const u8 *)text, address_len);
 	if (status)
 		return status;
 	return shy_hex_read(fingerprint, SHYAKE_FINGERPRINT_LEN,
-			    query + QUERY_LEN, len - QUERY_LEN);
+			    query + QUERY_LEN, len - address_len - QUERY_LEN);
 }
 
 enum shyake_status

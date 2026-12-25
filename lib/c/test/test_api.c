@@ -65,7 +65,7 @@ static void reasons(const char *readme)
 	for (i = -1; i <= 1000; i++) {
 		reason = shyake_reason((enum shyake_status)i);
 		CHECK((reason != NULL) == (i >= SHYAKE_ERR_TRAILING_BYTES &&
-					   i <= SHYAKE_ERR_VALIDITY_TOO_LONG));
+					   i <= SHYAKE_ERR_VERIFICATION_URI));
 		if (!reason)
 			continue;
 		n++;
@@ -395,14 +395,6 @@ static void addresses(void)
 	CHECK_STATUS(canonicalize(text, 260), SHYAKE_ERR_NONCANONICAL_ADDRESS);
 	CHECK_STATUS(canonicalize(text, 300), SHYAKE_ERR_NONCANONICAL_ADDRESS);
 
-	memset(text, 'a', sizeof(text));
-	for (i = 40; i < sizeof(text); i += 40)
-		text[i] = '.';
-	CHECK_STATUS(shyake_host_parse(&h, text, 255), SHYAKE_OK);
-	shyake_host_free(h);
-	CHECK_STATUS(shyake_host_parse(&h, text, 256),
-		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
-
 	check_case("the ends of the uppercase letters");
 	CHECK_STATUS(shyake_host_canonicalize(&h, "AZ.az", 5), SHYAKE_OK);
 	CHECK(strcmp(shyake_host_text(h), "az.az") == 0);
@@ -410,14 +402,28 @@ static void addresses(void)
 	CHECK_STATUS(shyake_host_canonicalize(&h, NULL, 1),
 		     SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(shyake_host_parse(&h, NULL, 1), SHYAKE_ERR_ARGUMENT);
+
+	check_case("the longest host");
 	memset(text, 'a', sizeof(text));
-	for (i = 63; i < sizeof(text); i += 64)
+	for (i = 40; i < sizeof(text); i += 40)
 		text[i] = '.';
-	CHECK_STATUS(shyake_host_parse(&h, text, 255), SHYAKE_OK);
-	CHECK(strlen(shyake_host_text(h)) == 255);
+	CHECK_STATUS(shyake_host_parse(&h, text, 250), SHYAKE_OK);
+	CHECK(strlen(shyake_host_text(h)) == 250);
 	shyake_host_free(h);
-	text[255] = 'a';
-	CHECK_STATUS(shyake_host_parse(&h, text, 257),
+	CHECK_STATUS(shyake_host_parse(&h, text, 251),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_host_canonicalize(&h, text, 251),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	memcpy(text + 250, ":443", 4);
+	CHECK_STATUS(shyake_host_canonicalize(&h, text, 254), SHYAKE_OK);
+	CHECK(strlen(shyake_host_text(h)) == 250);
+	shyake_host_free(h);
+	memcpy(text + 245, ":8443", 5);
+	CHECK_STATUS(shyake_host_parse(&h, text, 250), SHYAKE_OK);
+	shyake_host_free(h);
+	memcpy(text + 246, ":8443", 5);
+	text[245] = 'a';
+	CHECK_STATUS(shyake_host_parse(&h, text, 251),
 		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
 }
 
@@ -467,7 +473,14 @@ static void text_forms(void)
 		     SHYAKE_ERR_ARGUMENT);
 	memset(out, 0xff, sizeof(out));
 	CHECK_STATUS(shyake_hex_decode(out, 8, "ffeeddcc", 8),
-		     SHYAKE_ERR_LENGTH);
+		     SHYAKE_ERR_TEXT_FORM);
+	CHECK_MEM(out, zero, 8);
+	CHECK_STATUS(shyake_hex_decode(out, 4, "ffeeddc", 7),
+		     SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(shyake_hex_decode(out, 3, "ffeeddcc", 8),
+		     SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(shyake_hex_decode(NULL, 0, "f", 1), SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(shyake_hex_decode(NULL, 0, "ff", 2), SHYAKE_ERR_TEXT_FORM);
 	CHECK_MEM(out, zero, 8);
 	CHECK_STATUS(shyake_hex_decode(out, 4, "ffeeddc/", 8),
 		     SHYAKE_ERR_TEXT_FORM);
@@ -573,28 +586,63 @@ static enum shyake_status decode_uri(const char *text, usize len)
 
 static void uris(void)
 {
+	static const struct {
+		const char	  *before, *after;
+		enum shyake_status status;
+	} cases[] = {
+		{ "shyake:salmon@eee.coffee?fp=", "", SHYAKE_OK },
+		{ "Shyake:salmon@eee.coffee?fp=", "",
+		  SHYAKE_ERR_VERIFICATION_URI },
+		{ "salmon@eee.coffee?fp=", "", SHYAKE_ERR_VERIFICATION_URI },
+		{ "shyake:salmon@eee.coffee", "", SHYAKE_ERR_VERIFICATION_URI },
+		{ "shyake:salmon@eee.coffee?Fp=", "",
+		  SHYAKE_ERR_VERIFICATION_URI },
+		{ "shyake:salmon@eee.coffee&fp=", "",
+		  SHYAKE_ERR_VERIFICATION_URI },
+		{ "shyake:Salmon@eee.coffee?x=1", "",
+		  SHYAKE_ERR_VERIFICATION_URI },
+		{ "shyake:?fp=", "", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "shyake:shyake:salmon@eee.coffee?fp=", "",
+		  SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "shyake:salmon@eee.coffee??fp=", "",
+		  SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "shyake:salmon@eee.coffee?x=1?fp=", "",
+		  SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "shyake:salmon@eee.coffee?fp=?fp=", "",
+		  SHYAKE_ERR_TEXT_FORM },
+		{ "shyake:salmon@eee.coffee?fp=", "0", SHYAKE_ERR_TEXT_FORM },
+		{ "shyake:salmon@eee.coffee?fp=", "00", SHYAKE_ERR_TEXT_FORM },
+		{ "shyake:salmon@eee.coffee?fp=", "&x=1",
+		  SHYAKE_ERR_TEXT_FORM },
+	};
+	char  digits[SHYAKE_HEX_SIZE(SHYAKE_FINGERPRINT_LEN)];
 	char  uri[SHYAKE_URI_SIZE + 1];
-	usize len;
+	usize i, len;
+
+	CHECK_STATUS(shyake_hex_encode(digits, sizeof(digits), fp, sizeof(fp)),
+		     SHYAKE_OK);
+	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		snprintf(uri, sizeof(uri), "%s%s%s", cases[i].before, digits,
+			 cases[i].after);
+		check_case(uri);
+		CHECK_STATUS(decode_uri(uri, strlen(uri)), cases[i].status);
+	}
 
 	check_case("verification URIs");
 	shyake_verification_uri_encode(uri, salmon, fp);
 	len = strlen(uri);
 	CHECK_STATUS(decode_uri(uri, len), SHYAKE_OK);
-	CHECK_STATUS(decode_uri(uri, len + 1), SHYAKE_ERR_LENGTH);
-	CHECK_STATUS(decode_uri(uri, len - 1), SHYAKE_ERR_LENGTH);
-	CHECK_STATUS(decode_uri(uri, 6), SHYAKE_ERR_TEXT_FORM);
-	CHECK_STATUS(decode_uri(uri, 7), SHYAKE_ERR_TEXT_FORM);
-	CHECK_STATUS(decode_uri(uri, len - 65), SHYAKE_ERR_TEXT_FORM);
-	CHECK_STATUS(decode_uri(uri, len - 64), SHYAKE_ERR_LENGTH);
-	CHECK_STATUS(decode_uri(NULL, 0), SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(decode_uri(uri, len + 1), SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(decode_uri(uri, len - 1), SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(decode_uri(uri, len - 64), SHYAKE_ERR_TEXT_FORM);
+	CHECK_STATUS(decode_uri(uri, len - 65), SHYAKE_ERR_VERIFICATION_URI);
+	CHECK_STATUS(decode_uri(uri, 7), SHYAKE_ERR_VERIFICATION_URI);
+	CHECK_STATUS(decode_uri(uri, 6), SHYAKE_ERR_VERIFICATION_URI);
+	CHECK_STATUS(decode_uri(NULL, 0), SHYAKE_ERR_VERIFICATION_URI);
 	CHECK_STATUS(decode_uri(NULL, 1), SHYAKE_ERR_ARGUMENT);
-	uri[len - 67] = 'F';
-	CHECK_STATUS(decode_uri(uri, len), SHYAKE_ERR_TEXT_FORM);
-	uri[len - 67] = 'f';
-	CHECK_STATUS(decode_uri(uri, len), SHYAKE_OK);
 	uri[len - 1] = 'g';
 	CHECK_STATUS(decode_uri(uri, len), SHYAKE_ERR_TEXT_FORM);
-	uri[0] = 'S';
+	uri[len - 1] = 'A';
 	CHECK_STATUS(decode_uri(uri, len), SHYAKE_ERR_TEXT_FORM);
 }
 

@@ -103,7 +103,7 @@ enum shyake_status shy_hex_read(u8 *out, usize out_len, const char *text,
 	if (out_len)
 		memset(out, 0, out_len);
 	if (len % 2 != 0 || len / 2 != out_len)
-		return SHYAKE_ERR_LENGTH;
+		return SHYAKE_ERR_TEXT_FORM;
 	for (i = 0; i < out_len; i++) {
 		high = digit(hex, 16, text[2 * i]);
 		low = digit(hex, 16, text[2 * i + 1]);

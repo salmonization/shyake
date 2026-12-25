@@ -17,7 +17,7 @@ static void check_reason(const struct json *v, enum shyake_status status)
 	const char	  *reason = shyake_reason(status);
 	const struct json *m;
 
-	CHECK(status >= SHYAKE_ERR_TEXT_FORM);
+	CHECK(reason != NULL);
 	for (m = v->first; m; m = m->next)
 		if (strcmp(m->key, "reason") == 0)
 			CHECK(reason && strcmp(reason, m->text) == 0);
