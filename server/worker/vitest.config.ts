@@ -15,6 +15,7 @@ export default defineConfig({
           SHYAKE_POW_BITS: '16',
           SHYAKE_MAX_ENVELOPE_SIZE: '786432',
           SHYAKE_MAX_MAILBOX_BYTES: '4000000',
+          SHYAKE_SENDER_SHARE_PERCENT: '100',
           SHYAKE_RATE_LIMIT: '0',
           SHYAKE_ACCOUNT_RATE_LIMIT: '150',
           SHYAKE_ADMIN_SECRET: 'test-secret-test-secret-test-secret-0',

@@ -93,6 +93,8 @@ Settings are Worker variables. Set them in `wrangler.jsonc` under `vars`, in the
 | `SHYAKE_POW_BITS` | `22` | 16 to 28 (§13.1) |
 | `SHYAKE_MAX_ENVELOPE_SIZE` | `262144` | 65536 to 786432 bytes (§12.4) |
 | `SHYAKE_MAX_MAILBOX_BYTES` | `67108864` | The quota of each inbox: the sum of the sizes of the envelopes in it. A mail that does not fit answers `507 mailbox_full`. Sent mail does not count |
+| `SHYAKE_SENDER_SHARE_PERCENT` | `25` | 1 to 100: how much of an inbox the mail of one sender address may fill, in percent of the quota (§12.4, D52). `100` turns the share off |
+| `SHYAKE_HOST_SHARE_PERCENT` | `50` | The same for the mail of all addresses of one sender host. `100` turns the share off |
 | `SHYAKE_RATE_LIMIT` | `600` | Requests per minute from one client network address, in one Worker isolate. `0` turns it off |
 | `SHYAKE_ACCOUNT_RATE_LIMIT` | `300` | Signed requests per minute of one account, in one Worker isolate, counted after the signature verifies. `0` turns it off |
 | `SHYAKE_NOTIFY` | `on` | `on` or `off`: the notification channel (§9.6). When `on`, the descriptor has `"notify": true`. When `off`, `GET notify` answers `400 bad_request` |
@@ -182,6 +184,23 @@ same order of checks. Every other signature is checked in the Worker. The most a
 verifies is five signatures (`PUT accounts/<address>/links`: the request and four links). The
 first call of a new isolate is slower, while the JavaScript is compiled. Durable Objects have 30
 seconds of CPU time for each request, and an import runs entirely inside the object.
+
+The shares of an inbox (§12.4) are counts in the SQLite table `inbox_shares`: one row for each
+sender address and each remote sender host with mail in an inbox. The transaction that adds or
+removes an inbox entry changes them, and a count that reaches zero is deleted, so no trace of the
+sender stays there. An object of an older version fills the table from its entries when it first
+starts. `npx vitest run -c vitest.load.config.ts --reporter=verbose test/load/shares` measures one
+delivery in the object, without the envelope signature, into an inbox of 64 MiB that holds about
+6,900 mails (medians of three runs):
+
+| Delivery | Time in the object | Rows written |
+|---|---|---|
+| Without shares | 92 to 116 µs | 8 |
+| From a sender of this instance | 124 to 130 µs | 9 |
+| From a sender of another host | 132 to 140 µs | 10 |
+
+Summing the entries at each delivery instead takes about 40 ms for each share at that size, and
+reads every entry of the inbox.
 
 `test/limits.test.ts` runs the largest inputs through the whole request in local workerd:
 
@@ -555,8 +574,20 @@ The platform keeps logs of its own:
 - Notification channel: on by default, at most `SHYAKE_NOTIFY_CHANNELS` (8) logged-in channels per
   account, counted at login. A channel over it closes with `4003` after its login verifies. Opening
   a channel counts once against `SHYAKE_RATE_LIMIT`. Messages on an open channel count against no
-  limit, since the only one allowed is the login. There is no share of an inbox per sender
-  (§12.4 MAY).
+  limit, since the only one allowed is the login.
+- Shares of an inbox (§12.4, D52): the mail of one sender address fills at most
+  `SHYAKE_SENDER_SHARE_PERCENT` (25%) of the quota, and the mail of one sender host at most
+  `SHYAKE_HOST_SHARE_PERCENT` (50%). A share is the quota times the percentage, rounded down to a
+  byte. A mail over either share answers `507 mailbox_full`, as one over the quota does.
+  - The shares count the envelopes in the inbox, not sent mail. A burn frees the size.
+  - The host is the canonical one, with its port, so two ports are two hosts.
+  - Mail to oneself has no share. The instance's own host has no host share, and its senders each
+    have an address share.
+  - They are checked with the quota, in the transaction that stores the mail (§10.2 step 3, and
+    after §10.4 step 8). A mail the instance already holds is not checked again. An import checks
+    neither the quota nor the shares.
+  - One envelope larger than a share never fits. With a quota under four times
+    `SHYAKE_MAX_ENVELOPE_SIZE`, the default address share refuses the largest envelopes.
 
 ## Conformance Vectors
 
