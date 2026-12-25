@@ -73,8 +73,8 @@ func (p *ExportPayload) Wipe() {
 	}
 }
 
-// Marshal returns the encoded payload (SPEC.md §14.2). It refuses a payload
-// that breaks the ordering rules. The caller should wipe the result.
+// Marshal returns the encoded payload, which the caller should wipe, and refuses a payload
+// that breaks the ordering rules (SPEC.md §14.2).
 func (p *ExportPayload) Marshal() ([]byte, error) {
 	if p.listReason() != "" {
 		return nil, ErrInvalid
@@ -375,9 +375,8 @@ func sealExportBytes(
 	return w.bytes()
 }
 
-// OpenExport decrypts an export and decodes its payload strictly (SPEC.md
-// §14.3 step 1). A wrong passphrase or a changed container gives ErrDecrypt.
-// Call Check on the result before using it.
+// OpenExport decrypts an export and decodes its payload strictly (SPEC.md §14.3 step 1), or
+// returns ErrDecrypt. Call Check on the result before using it.
 func OpenExport(b []byte, passphrase string) (*ExportPayload, error) {
 	c, err := parseExportContainer(b)
 	if err != nil {

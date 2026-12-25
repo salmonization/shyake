@@ -185,12 +185,9 @@ func recipientsReason(to, cc []Address) string {
 	return ""
 }
 
-// ReplyAll returns the to and cc of an answer to every recipient of c, which
-// sender sent and self received (SPEC.md §6.6): the sender and the addresses
-// of c.To in to, the addresses of c.Cc in cc, and self in neither. An address
-// that is already in the answer is not added again. The answer can name more
-// than MaxRecipients addresses: the user then chooses which to leave out, and
-// Content.Marshal refuses the answer until they do.
+// ReplyAll returns the to and cc of an answer to every recipient of c, which sender sent and
+// self received (SPEC.md §6.6). The answer can exceed MaxRecipients, and Content.Marshal
+// refuses it until the user leaves addresses out.
 func ReplyAll(c *Content, sender, self Address) (to, cc []Address) {
 	seen := map[Address]bool{self: true}
 	add := func(list []Address, a Address) []Address {

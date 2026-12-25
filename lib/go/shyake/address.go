@@ -17,8 +17,8 @@ const (
 	MaxHostLen    = 250
 )
 
-// Address is a canonical address (SPEC.md §4.1.1). Only ParseAddress and
-// CanonicalizeAddress make one. The zero Address does not encode.
+// Address is a canonical address, which only ParseAddress and CanonicalizeAddress make
+// (SPEC.md §4.1.1). The zero Address does not encode.
 type Address struct{ s string }
 
 // ParseAddress accepts an address only in canonical form (SPEC.md §4.1.1).

@@ -206,12 +206,9 @@ func (e *JoinError) Error() string { return "shyake: file parts do not join: " +
 // Is makes every JoinError match ErrJoin.
 func (e *JoinError) Is(target error) bool { return target == ErrJoin }
 
-// JoinParts joins the parts of one file into a whole-file attachment (SPEC.md
-// §6.6). The caller passes the parts of one sender and one file_id, in any
-// order. Every part must agree on name, media_type, file_id, count, file_size,
-// and file_hash, two parts with the same index must have the same data, every
-// index must be there, and the joined data must have file_size bytes and the
-// SHA-256 file_hash.
+// JoinParts joins the parts of one sender and one file_id, in any order, into a whole-file
+// attachment (SPEC.md §6.6). It returns a JoinError when the parts do not join, and ErrInvalid
+// when parts is empty or holds an attachment that is not a valid part.
 func JoinParts(parts []Attachment) (*Attachment, error) {
 	fail := func(reason string) (*Attachment, error) { return nil, &JoinError{reason} }
 	if len(parts) == 0 || parts[0].Part == nil {

@@ -70,15 +70,9 @@ type VerifiedEnvelope struct {
 	header []byte
 }
 
-// SealEnvelope encrypts c and signs the envelope (SPEC.md §5.4, §5.5, §6.5).
-// recipient and own are the verified endorsements of the recipient's key and
-// the sender's own key, the same one for a mail to oneself. Both must be
-// valid at h.CreatedAt, and sender must have signed own, or SealEnvelope
-// returns ErrKeyMismatch. CheckRecipientKey makes recipient from the
-// contact's identity key. The content key and both encapsulations use fresh
-// randomness. When c.MessageID is zero, SealEnvelope draws one at random and
-// stores it in c, so that every envelope of the message sealed from c carries
-// the same one (SPEC.md §6.6).
+// SealEnvelope encrypts c with fresh randomness and signs the envelope (SPEC.md §5.4, §5.5,
+// §6.5). It returns ErrKeyMismatch unless sender signed own, and when c.MessageID is zero it
+// draws one and stores it in c, so every envelope of the message shares it (SPEC.md §6.6).
 func SealEnvelope(
 	sender *SigningKey, h Header, recipient, own *VerifiedEndorsement, c *Content,
 ) (*Envelope, error) {
