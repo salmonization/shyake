@@ -20,6 +20,7 @@ component code only for small fixes that a review finds, and names them in the m
 | `conformance/suite` | `refactor-conformance-suite` |
 | `server/go` | `shyake-server-go-opus` |
 | `server/worker` | `shyake-server-cf-opus` |
+| `lib/c` | `refactor-c-lib-1`, and `refactor-c-lib-2` for the second implementation and its review |
 
 A session for a new component gets a new branch. Implementation sessions do not edit SPEC.md or
 DECISIONS.md. A question about SPEC.md goes into SPEC-ISSUES.md, and the session continues with the
