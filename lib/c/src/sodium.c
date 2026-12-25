@@ -1,9 +1,8 @@
-#define _POSIX_C_SOURCE 200809L
-#include <pthread.h>
 #include <sodium.h>
 #include <string.h>
 
 #include "crypto.h"
+#include "lock.h"
 #include "random.h"
 
 _Static_assert(SHY_AEAD_KEY_LEN == crypto_aead_chacha20poly1305_ietf_KEYBYTES,
@@ -15,39 +14,25 @@ _Static_assert(SHY_AEAD_TAG_LEN == crypto_aead_chacha20poly1305_ietf_ABYTES,
 	       "tag");
 _Static_assert(SHY_SHA256_LEN == crypto_auth_hmacsha256_BYTES, "hash");
 
-static enum shy_err init_once(void)
+static enum shy_err start(void)
 {
-	static bool	    done;
-	static enum shy_err result;
-	u8		    probe[1];
-	enum shy_err	    err;
+	u8	     probe[1];
+	enum shy_err err;
 
-	if (done)
-		return result;
 	/*
 	 * sodium_init() takes random bytes, and libsodium 1.0.18 aborts when
 	 * the system has none (randombytes_sysrandom_init). So ask first.
 	 */
 	err = shy_random(probe, sizeof(probe));
 	sodium_memzero(probe, sizeof(probe));
-	if (err)
-		return err;
-	result = sodium_init() < 0 ? SHY_ERR_INTERNAL : SHY_OK;
-	done = true;
-	return result;
+	if (!err && sodium_init() < 0)
+		err = SHY_ERR_INTERNAL;
+	return err;
 }
 
-static enum shy_err init(void)
+enum shy_err shy_init(void)
 {
-	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-	enum shy_err	       err;
-
-	if (pthread_mutex_lock(&lock) != 0)
-		return SHY_ERR_INTERNAL;
-	err = init_once();
-	if (pthread_mutex_unlock(&lock) != 0)
-		return SHY_ERR_INTERNAL;
-	return err;
+	return shy_start_once(start);
 }
 
 /*
@@ -70,7 +55,7 @@ enum shy_err shy_aead_seal(u8 *ct, const u8 key[SHY_AEAD_KEY_LEN],
 	/* libsodium aborts on a longer message. */
 	if (pt_len > crypto_aead_chacha20poly1305_ietf_MESSAGEBYTES_MAX)
 		return SHY_ERR_ARGUMENT;
-	err = init();
+	err = shy_init();
 	if (!err &&
 	    crypto_aead_chacha20poly1305_ietf_encrypt(
 		    ct, NULL, pt, pt_len, aad, aad_len, NULL, nonce, key) != 0)
@@ -93,7 +78,7 @@ enum shy_err shy_aead_open(u8 *pt, const u8 key[SHY_AEAD_KEY_LEN],
 	/* libsodium aborts on a longer message. */
 	if (pt_len > crypto_aead_chacha20poly1305_ietf_MESSAGEBYTES_MAX)
 		return SHY_ERR_ARGUMENT;
-	err = init();
+	err = shy_init();
 	if (!err &&
 	    crypto_aead_chacha20poly1305_ietf_decrypt(
 		    pt, NULL, NULL, ct, ct_len, aad, aad_len, nonce, key) != 0)
@@ -105,7 +90,7 @@ enum shy_err shy_aead_open(u8 *pt, const u8 key[SHY_AEAD_KEY_LEN],
 
 enum shy_err shy_sha256(u8 hash[SHY_SHA256_LEN], const u8 *data, usize len)
 {
-	enum shy_err err = init();
+	enum shy_err err = shy_init();
 
 	if (!err && crypto_hash_sha256(hash, data, len) != 0)
 		err = SHY_ERR_INTERNAL;
@@ -118,7 +103,7 @@ enum shy_err shy_hmac_sha256(u8 mac[SHY_SHA256_LEN], const u8 *key,
 			     usize key_len, const u8 *data, usize len)
 {
 	crypto_auth_hmacsha256_state state;
-	enum shy_err		     err = init();
+	enum shy_err		     err = shy_init();
 
 	if (!err &&
 	    (crypto_auth_hmacsha256_init(&state, not_null(key), key_len) != 0 ||
@@ -151,7 +136,7 @@ enum shy_err shy_hkdf_expand(u8 *okm, usize okm_len,
 
 	if (okm_len > SHY_HKDF_MAX)
 		return SHY_ERR_ARGUMENT;
-	err = init();
+	err = shy_init();
 	while (!err && done < okm_len) {
 		i++;
 		if (crypto_auth_hmacsha256_init(&state, prk, SHY_SHA256_LEN) ||
@@ -202,7 +187,7 @@ enum shy_err shy_scrypt(u8 *out, usize out_len, const u8 *pass, usize pass_len,
 	    (u64)r * p >= (u64)1 << 30 || (r == 1 && n >> 16 != 0) ||
 	    out_len == 0 || (u64)out_len > (u64)UINT32_MAX * 32)
 		return SHY_ERR_ARGUMENT;
-	err = init();
+	err = shy_init();
 	/* With valid parameters it fails only when it gets no memory. */
 	if (!err && crypto_pwhash_scryptsalsa208sha256_ll(
 			    not_null(pass), pass_len, not_null(salt), salt_len,

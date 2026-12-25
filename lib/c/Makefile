@@ -22,7 +22,7 @@ WARNINGS = -Wall -Wextra -Wshadow -Wconversion -Wsign-conversion \
 SODIUM_CFLAGS = cflags=`$(PKG_CONFIG) --cflags libsodium`
 SODIUM_LIBS = libs=`$(PKG_CONFIG) --libs libsodium`
 SHY_CFLAGS = -std=c11 -pedantic $(WARNINGS) -fPIC -fvisibility=hidden \
-	-pthread -Isrc $$cflags
+	-pthread -Iinclude -Isrc $$cflags
 COMPILE = $(SODIUM_CFLAGS) && $(CC) $(SHY_CFLAGS) $(CFLAGS) -c -o $@
 TEST_COMPILE = $(COMPILE) -Itest
 LINK = $(SODIUM_LIBS) && $(CC) $(CFLAGS) $(LDFLAGS) -pthread -o $@
@@ -32,24 +32,36 @@ SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-fno-omit-frame-pointer
 
 LIB = $(B)/libshyake.a
-LIB_OBJS = $(B)/mldsa.o $(B)/mlkem.o $(B)/random.o $(B)/sodium.o
-HDRS = src/crypto.h src/error.h src/random.h src/types.h
-TEST_HDRS = $(HDRS) test/check.h test/deterministic.h test/fake_random.h \
-	test/hex.h test/json.h
-TESTS = $(B)/test_keys $(B)/test_no_random $(B)/test_random_failure \
-	$(B)/test_random_source $(B)/test_symmetric $(B)/test_threads \
-	$(B)/test_vectors
-FUZZ_FLAGS = -max_total_time=$(FUZZ_TIME) -max_len=8192 -len_control=0 \
+LIB_OBJS = $(B)/address.o $(B)/alloc.o $(B)/burn.o $(B)/endorsement.o \
+	$(B)/fingerprint.o $(B)/key.o $(B)/lock.o $(B)/mldsa.o $(B)/mlkem.o \
+	$(B)/phrase.o $(B)/random.o $(B)/replacement.o $(B)/sodium.o \
+	$(B)/status.o $(B)/text.o $(B)/wire.o $(B)/words.o
+HDRS = include/shyake.h src/address.h src/alloc.h src/crypto.h src/error.h \
+	src/fingerprint.h src/key.h src/lock.h src/phrase.h src/random.h \
+	src/status.h src/text.h src/types.h src/wire.h src/words.h
+TEST_HDRS = $(HDRS) test/check.h test/deterministic.h test/fake_alloc.h \
+	test/fake_random.h test/hex.h test/json.h
+TESTS = $(B)/test_alloc $(B)/test_api $(B)/test_keys $(B)/test_lock \
+	$(B)/test_memory $(B)/test_no_random $(B)/test_objects \
+	$(B)/test_random_failure $(B)/test_random_source $(B)/test_symmetric \
+	$(B)/test_threads $(B)/test_vectors
+FUZZ_FLAGS = -max_total_time=$(FUZZ_TIME) -max_len=12288 -len_control=0 \
 	-print_final_stats=1 -artifact_prefix=$(B)/
 
-.PHONY: all test test-slow test-asan test-tsan fuzz fuzz-run check-symbols \
-	check-vendor check-format format clean
+.PHONY: all shared test test-shared test-slow test-asan test-tsan fuzz \
+	fuzz-run check-symbols check-platform check-vendor check-format format clean
 
-all: $(LIB)
+all: $(LIB) shared
 
 $(LIB): $(LIB_OBJS)
 	rm -f $@
 	$(AR) rc $@ $(LIB_OBJS)
+
+shared: $(B)/shared
+$(B)/shared: $(LIB_OBJS) shared.sh
+	$(SODIUM_LIBS) && CC='$(CC)' ./shared.sh build $(B) $(CFLAGS) \
+		$(LDFLAGS) -pthread $(LIB_OBJS) $$libs
+	touch $@
 
 $(B)/stamp:
 	mkdir -p $(B)
@@ -61,6 +73,32 @@ $(B)/mldsa.o: src/mldsa.c src/mldsa_config.h $(HDRS) $(B)/stamp \
 $(B)/mlkem.o: src/mlkem.c src/mlkem_config.h $(HDRS) $(B)/stamp \
 		third_party/mlkem-native/mlkem/mlkem_native.c
 	$(COMPILE) src/mlkem.c
+$(B)/address.o: src/address.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/address.c
+$(B)/alloc.o: src/alloc.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/alloc.c
+$(B)/burn.o: src/burn.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/burn.c
+$(B)/endorsement.o: src/endorsement.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/endorsement.c
+$(B)/fingerprint.o: src/fingerprint.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/fingerprint.c
+$(B)/key.o: src/key.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/key.c
+$(B)/lock.o: src/lock.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/lock.c
+$(B)/phrase.o: src/phrase.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/phrase.c
+$(B)/replacement.o: src/replacement.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/replacement.c
+$(B)/status.o: src/status.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/status.c
+$(B)/text.o: src/text.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/text.c
+$(B)/wire.o: src/wire.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/wire.c
+$(B)/words.o: src/words.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/words.c
 $(B)/random.o: src/random.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/random.c
 $(B)/sodium.o: src/sodium.c $(HDRS) $(B)/stamp
@@ -70,16 +108,28 @@ $(B)/check.o: test/check.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/check.c
 $(B)/deterministic.o: test/deterministic.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/deterministic.c
+$(B)/fake_alloc.o: test/fake_alloc.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/fake_alloc.c
 $(B)/fake_random.o: test/fake_random.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/fake_random.c
 $(B)/hex.o: test/hex.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/hex.c
 $(B)/json.o: test/json.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/json.c
+$(B)/test_alloc.o: test/test_alloc.c src/alloc.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_alloc.c
+$(B)/test_api.o: test/test_api.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_api.c
 $(B)/test_keys.o: test/test_keys.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_keys.c
+$(B)/test_lock.o: test/test_lock.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_lock.c
+$(B)/test_memory.o: test/test_memory.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_memory.c
 $(B)/test_no_random.o: test/test_no_random.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_no_random.c
+$(B)/test_objects.o: test/test_objects.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_objects.c
 $(B)/test_random_failure.o: test/test_random_failure.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_random_failure.c
 $(B)/test_random_source.o: test/test_random_source.c src/random.c \
@@ -94,18 +144,39 @@ $(B)/test_threads.o: test/test_threads.c $(TEST_HDRS) $(B)/stamp
 $(B)/test_vectors.o: test/test_vectors.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_vectors.c
 
-# fake_random.o comes before the library, so random.o stays out of the program.
+$(B)/vector: test/vector.c $(B)/json.o
+	$(FUZZ_LINK) test/vector.c $(B)/json.o
+
+# fake_random.o and fake_alloc.o come before the library, so random.o and
+# alloc.o stay out of the program.
+ALLOC = $(B)/test_alloc.o $(B)/check.o $(LIB)
+$(B)/test_alloc: $(ALLOC)
+	$(LINK) $(ALLOC) $$libs
+API = $(B)/test_api.o $(B)/check.o $(B)/hex.o $(LIB)
+$(B)/test_api: $(API)
+	$(LINK) $(API) $$libs
 KEYS = $(B)/test_keys.o $(B)/check.o $(B)/json.o $(LIB)
 $(B)/test_keys: $(KEYS)
 	$(LINK) $(KEYS) $$libs
+LOCK = $(B)/test_lock.o $(B)/check.o $(LIB)
+$(B)/test_lock: $(LOCK)
+	$(LINK) $(LOCK) $$libs
+MEMORY = $(B)/test_memory.o $(B)/check.o $(B)/fake_alloc.o \
+	$(B)/fake_random.o $(LIB)
+$(B)/test_memory: $(MEMORY)
+	$(LINK) $(MEMORY) $$libs
 NO_RANDOM = $(B)/test_no_random.o $(B)/check.o $(LIB)
 $(B)/test_no_random: $(NO_RANDOM)
 	$(LINK) $(NO_RANDOM) $$libs
+OBJECTS = $(B)/test_objects.o $(B)/check.o $(B)/fake_random.o $(B)/json.o \
+	$(LIB)
+$(B)/test_objects: $(OBJECTS)
+	$(LINK) $(OBJECTS) $$libs
 RANDOM_FAILURE = $(B)/test_random_failure.o $(B)/check.o $(B)/fake_random.o \
 	$(B)/json.o $(LIB)
 $(B)/test_random_failure: $(RANDOM_FAILURE)
 	$(LINK) $(RANDOM_FAILURE) $$libs
-RANDOM_SOURCE = $(B)/test_random_source.o $(B)/check.o
+RANDOM_SOURCE = $(B)/test_random_source.o $(B)/check.o $(LIB)
 $(B)/test_random_source: $(RANDOM_SOURCE)
 	$(LINK) $(RANDOM_SOURCE) $$libs
 SCRYPT_SLOW = $(B)/test_scrypt_slow.o $(B)/check.o $(B)/hex.o $(LIB)
@@ -123,6 +194,11 @@ $(B)/test_vectors: $(VECTOR_OBJS)
 	$(LINK) $(VECTOR_OBJS) $$libs
 
 test: $(TESTS)
+	$(B)/test_alloc
+	$(B)/test_lock
+	$(B)/test_api ../../conformance/README.md
+	$(B)/test_memory
+	$(B)/test_objects $(VECTORS)
 	$(B)/test_random_source
 	$(B)/test_no_random
 	$(B)/test_random_failure $(VECTORS)
@@ -130,6 +206,20 @@ test: $(TESTS)
 	$(B)/test_symmetric
 	$(B)/test_vectors $(VECTORS)
 	$(B)/test_keys $(VECTORS) test/data
+
+# The example of README.md, as a program that has the shared library and the
+# public header only.
+$(B)/example: README.md include/shyake.h $(B)/shared
+	sed -n '/^```c$$/,/^```$$/p' README.md | sed '1d;$$d' >$(B)/example.c
+	$(CC) -std=c11 -pedantic $(WARNINGS) -Iinclude $(CFLAGS) $(LDFLAGS) \
+		-o $@ $(B)/example.c -L$(B) -lshyake -Wl,-rpath,$(B)
+test-shared: $(B)/example $(B)/vector
+	mkdir -p $(B)/endorsements
+	$(B)/vector $(VECTORS) endorsement.json hex encoded $(B)/endorsements
+	test "$$($(B)/example $(B)/endorsements/valid-salmon_kem_1)" = \
+		"e6e7cc921fc64c3b until 1768015200"
+	test "$$($(B)/example $(B)/endorsements/invalid_decode-bad_magic)" = \
+		bad_magic
 
 # 1 GiB of memory.
 test-slow: $(B)/test_scrypt_slow
@@ -140,7 +230,8 @@ test-asan:
 
 test-tsan:
 	$(MAKE) B=build/tsan CFLAGS='-O1 -g -fsanitize=thread' \
-		build/tsan/test_threads
+		build/tsan/test_lock build/tsan/test_threads
+	build/tsan/test_lock
 	build/tsan/test_threads
 
 $(B)/fuzz_mldsa_key: fuzz/fuzz_mldsa_key.c fuzz/fuzz.h $(LIB)
@@ -154,13 +245,46 @@ $(B)/fuzz_mlkem_decaps: fuzz/fuzz_mlkem_decaps.c fuzz/fuzz.h $(DECAPS)
 		$$libs
 $(B)/fuzz_mlkem_key: fuzz/fuzz_mlkem_key.c fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mlkem_key.c $(LIB) $$libs
+$(B)/fuzz_address: fuzz/fuzz_address.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_address.c $(LIB) $$libs
+$(B)/fuzz_burn: fuzz/fuzz_burn.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_burn.c $(LIB) $$libs
+$(B)/fuzz_endorsement: fuzz/fuzz_endorsement.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_endorsement.c $(LIB) $$libs
+$(B)/fuzz_phrase: fuzz/fuzz_phrase.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_phrase.c $(LIB) $$libs
+$(B)/fuzz_replacement: fuzz/fuzz_replacement.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_replacement.c $(LIB) $$libs
+$(B)/fuzz_text: fuzz/fuzz_text.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_text.c $(LIB) $$libs
+$(B)/fuzz_uri: fuzz/fuzz_uri.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_uri.c $(LIB) $$libs
 $(B)/seeds: fuzz/seeds.c fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) fuzz/seeds.c $(LIB) $$libs
 
-$(B)/corpus/stamp: $(B)/seeds
+$(B)/corpus/stamp: $(B)/seeds $(B)/vector
 	mkdir -p $(B)/corpus/mldsa_key $(B)/corpus/mldsa_verify \
 		$(B)/corpus/mlkem_decaps $(B)/corpus/mlkem_key
+	mkdir -p $(B)/corpus/address $(B)/corpus/burn $(B)/corpus/endorsement \
+		$(B)/corpus/phrase $(B)/corpus/replacement \
+		$(B)/corpus/text $(B)/corpus/uri
 	$(B)/seeds $(B)/corpus
+	$(B)/vector $(VECTORS) address.json text input \
+		$(B)/corpus/address
+	$(B)/vector $(VECTORS) burn.json hex encoded \
+		$(B)/corpus/burn
+	$(B)/vector $(VECTORS) endorsement.json hex encoded \
+		$(B)/corpus/endorsement
+	$(B)/vector $(VECTORS) recovery_phrase.json text phrase \
+		$(B)/corpus/phrase
+	$(B)/vector $(VECTORS) replacement.json hex encoded \
+		$(B)/corpus/replacement
+	$(B)/vector $(VECTORS) text_form.json text text \
+		$(B)/corpus/text
+	$(B)/vector $(VECTORS) fingerprint.json text uri \
+		$(B)/corpus/uri
+	$(B)/vector $(VECTORS) fingerprint.json text verification_uri \
+		$(B)/corpus/uri
 	touch $@
 $(B)/run-mldsa_key: $(B)/fuzz_mldsa_key $(B)/corpus/stamp
 	$(B)/fuzz_mldsa_key $(FUZZ_FLAGS) $(B)/corpus/mldsa_key
@@ -170,27 +294,54 @@ $(B)/run-mlkem_decaps: $(B)/fuzz_mlkem_decaps $(B)/corpus/stamp
 	$(B)/fuzz_mlkem_decaps $(FUZZ_FLAGS) $(B)/corpus/mlkem_decaps
 $(B)/run-mlkem_key: $(B)/fuzz_mlkem_key $(B)/corpus/stamp
 	$(B)/fuzz_mlkem_key $(FUZZ_FLAGS) $(B)/corpus/mlkem_key
+$(B)/run-address: $(B)/fuzz_address $(B)/corpus/stamp
+	$(B)/fuzz_address $(FUZZ_FLAGS) $(B)/corpus/address
+$(B)/run-burn: $(B)/fuzz_burn $(B)/corpus/stamp
+	$(B)/fuzz_burn $(FUZZ_FLAGS) $(B)/corpus/burn
+$(B)/run-endorsement: $(B)/fuzz_endorsement $(B)/corpus/stamp
+	$(B)/fuzz_endorsement $(FUZZ_FLAGS) $(B)/corpus/endorsement
+$(B)/run-phrase: $(B)/fuzz_phrase $(B)/corpus/stamp
+	$(B)/fuzz_phrase $(FUZZ_FLAGS) $(B)/corpus/phrase
+$(B)/run-replacement: $(B)/fuzz_replacement $(B)/corpus/stamp
+	$(B)/fuzz_replacement $(FUZZ_FLAGS) $(B)/corpus/replacement
+$(B)/run-text: $(B)/fuzz_text $(B)/corpus/stamp
+	$(B)/fuzz_text $(FUZZ_FLAGS) $(B)/corpus/text
+$(B)/run-uri: $(B)/fuzz_uri $(B)/corpus/stamp
+	$(B)/fuzz_uri $(FUZZ_FLAGS) $(B)/corpus/uri
 fuzz-run: $(B)/run-mldsa_key $(B)/run-mldsa_verify $(B)/run-mlkem_decaps \
-	$(B)/run-mlkem_key
+	$(B)/run-mlkem_key $(B)/run-address $(B)/run-burn \
+	$(B)/run-endorsement $(B)/run-phrase $(B)/run-replacement \
+	$(B)/run-text $(B)/run-uri
 
 fuzz:
 	$(MAKE) B=build/fuzz CC='$(CLANG)' FUZZ=-fsanitize=fuzzer \
 		CFLAGS='-O1 -g -fsanitize=fuzzer-no-link $(SAN)' fuzz-run
 
-# The library defines exactly the functions of crypto.h and random.h, so none
-# of the deterministic ones that SPEC.md §19.1 keeps out of production.
-check-symbols: $(LIB)
+# The static library defines the functions of the public header and of
+# test/symbols.txt, so none of the deterministic ones that SPEC.md §19.1 keeps
+# out of production. The shared library exports the public ones only.
+check-symbols: $(LIB) $(B)/shared
+	sed -n 's/^.*[ *]\(shyake_[a-z0-9_]*\)(.*$$/\1/p; s/^\(shyake_[a-z0-9_]*\)(.*$$/\1/p' \
+		include/shyake.h | LC_ALL=C sort | diff test/exports.txt -
 	$(NM) -P -g $(LIB) | sed -n 's/^_\{0,1\}\([^ ]*\) [A-TV-Z] .*/\1/p' | \
-		LC_ALL=C sort | diff test/symbols.txt -
+		LC_ALL=C sort >$(B)/symbols
+	LC_ALL=C sort test/symbols.txt test/exports.txt | diff - $(B)/symbols
+	NM='$(NM)' ./shared.sh check $(B) test/exports.txt
+
+# The platform is in three files, which a port replaces.
+check-platform:
+	grep -lE '#[ ]*include <(pthread|sodium|unistd|sys/)|pthread_|sodium_' \
+		src/*.[ch] | tr '\n' ' ' | \
+		grep -x 'src/lock.c src/random.c src/sodium.c '
 
 check-vendor:
 	third_party/vendor.sh check
 
 format:
-	$(CLANG_FORMAT) -i src/*.[ch] test/*.[ch] fuzz/*.[ch]
+	$(CLANG_FORMAT) -i include/*.h src/*.[ch] test/*.[ch] fuzz/*.[ch]
 
 check-format:
-	$(CLANG_FORMAT) --dry-run -Werror src/*.[ch] test/*.[ch] fuzz/*.[ch]
+	$(CLANG_FORMAT) --dry-run -Werror include/*.h src/*.[ch] test/*.[ch] fuzz/*.[ch]
 
 clean:
 	rm -rf build

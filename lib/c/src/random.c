@@ -23,8 +23,7 @@
 #error "No random source for this platform."
 #endif
 
-#include <sodium.h>
-
+#include "crypto.h"
 #include "random.h"
 
 #if defined(__linux__)
@@ -75,6 +74,6 @@ enum shy_err shy_random(u8 *buf, usize len)
 	enum shy_err err = fill(buf, len);
 
 	if (err)
-		sodium_memzero(buf, len);
+		shy_wipe(buf, len);
 	return err;
 }
