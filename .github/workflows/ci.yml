@@ -92,11 +92,11 @@ jobs:
           for pkg in $(go list ./...); do
             for target in $(go test -list '^Fuzz' "$pkg" | grep '^Fuzz'); do
               echo "::group::$pkg $target"
-              for attempt in 1 2; do
+              for attempt in 1 2 3; do
                 if go test -run '^$' -fuzz "^${target}\$" -fuzztime 10s -fuzzminimizetime 1s "$pkg" 2>&1 | tee "$log"; then
                   break
                 fi
-                if [ "$attempt" = 2 ] || grep -q 'Failing input written' "$log" ||
+                if [ "$attempt" = 3 ] || grep -q 'Failing input written' "$log" ||
                   ! grep -q 'context deadline exceeded' "$log"; then
                   exit 1
                 fi
