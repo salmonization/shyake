@@ -315,7 +315,8 @@ func (g *gen) mailEnvelope(name string, sp mailSpec) []byte {
 		panic("mailEnvelope: no message_id")
 	}
 	e := must(sealEnvelope(
-		g.det(sp.signer), h, g.kemPub(sp.rKey), g.kemPub(sp.sKey), &sp.c, key, mR, mS,
+		g.det(sp.signer), h, g.kemPub(sp.rKey), g.kemPub(sp.sKey), &sp.c, key,
+		encapsulateWith(mR), encapsulateWith(mS),
 	))
 	if sp.edit != nil {
 		sp.edit(e)

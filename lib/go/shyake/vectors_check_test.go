@@ -165,7 +165,7 @@ func checkPrimitives(t *testing.T) {
 		}
 	}
 	for _, v := range f.MLKEMEncaps {
-		ct, ss, err := encapsulate((*KEMPublicKey)(v.EK), v.M)
+		ct, ss, err := encapsulateWith(v.M)((*KEMPublicKey)(v.EK))
 		if err != nil || !bytes.Equal(ct[:], v.C) || !bytes.Equal(ss[:], v.K) {
 			t.Errorf("%s: ML-KEM encapsulation differs: %v", v.Name, err)
 		}
@@ -179,7 +179,7 @@ func checkPrimitives(t *testing.T) {
 		}
 	}
 	for _, v := range f.MLKEMEKCheck {
-		_, _, err := encapsulate((*KEMPublicKey)(v.EK), make([]byte, 32))
+		_, _, err := encapsulate((*KEMPublicKey)(v.EK))
 		if (err == nil) != v.Valid {
 			t.Errorf(
 				"%s: encapsulation key check: %v, want valid %v",
@@ -377,7 +377,8 @@ func checkSlot(t *testing.T, keys *vkeys) {
 	load(t, "key_slot.json", &f)
 	for _, v := range f.Valid {
 		pub := keys.kemKey(t, v.KEMKey).PublicKey()
-		slot, err := sealSlot(Role(v.Role), &pub, v.Header, v.ContentKey, v.EncapsM)
+		encaps := encapsulateWith(v.EncapsM)
+		slot, err := sealSlot(Role(v.Role), &pub, v.Header, v.ContentKey, encaps)
 		if err != nil || !bytes.Equal(slot.KeyID[:], v.KeyID) ||
 			!bytes.Equal(slot.Ciphertext[:], v.Ciphertext) ||
 			!bytes.Equal(slot.WrappedKey[:], v.WrappedKey) {
@@ -440,9 +441,9 @@ func checkEnvelope(t *testing.T, keys *vkeys) {
 		h := Header{Sender: sender, Recipient: recipient, CreatedAt: v.CreatedAt}
 		rk := keys.kemKey(t, v.RecipientKEMKey).PublicKey()
 		sk := keys.kemKey(t, v.SenderKEMKey).PublicKey()
+		mR, mS := encapsulateWith(v.RecipientEncapsM), encapsulateWith(v.SenderEncapsM)
 		e, err := sealEnvelope(
-			detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c,
-			v.ContentKey, v.RecipientEncapsM, v.SenderEncapsM,
+			detSigner{keys.dsa[v.SenderIdentity]}, h, &rk, &sk, c, v.ContentKey, mR, mS,
 		)
 		if err != nil {
 			t.Errorf("%s: %v", v.Name, err)

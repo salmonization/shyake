@@ -106,7 +106,7 @@ func ParseSigningKey(secret []byte, pub DSAPublicKey) (*SigningKey, error) {
 	again := k.SecretBytes()
 	defer wipe(again)
 
-	inRange := dsaSecretInRange(secret)
+	inRange := constantTimeSecretInRange(secret)
 	t0 := dsaT0Matches(secret)
 	if subtle.ConstantTimeCompare(got[:], pub[:]) != 1 ||
 		subtle.ConstantTimeCompare(tr[:], secret[64:128]) != 1 ||
@@ -241,14 +241,20 @@ func unpackKEMPublicKey(pub *KEMPublicKey) (*mlkem1024.PublicKey, error) {
 	return &pk, nil
 }
 
-// encapsulate is ML-KEM-1024.Encaps_internal(pk, m) of FIPS 203. Production
-// code passes a random m.
-func encapsulate(pub *KEMPublicKey, m []byte) (ct [KEMCiphertextSize]byte, ss [32]byte, err error) {
+type kemEncaps func(pub *KEMPublicKey) (ct [KEMCiphertextSize]byte, ss [32]byte, err error)
+
+// FIPS 203, ML-KEM.Encaps.
+func encapsulate(pub *KEMPublicKey) (ct [KEMCiphertextSize]byte, ss [32]byte, err error) {
 	pk, err := unpackKEMPublicKey(pub)
 	if err != nil {
 		return ct, ss, err
 	}
+	m, err := randomBytes(32)
+	if err != nil {
+		return ct, ss, err
+	}
 	pk.EncapsulateTo(ct[:], ss[:], m)
+	wipe(m)
 	return ct, ss, nil
 }
 
@@ -257,12 +263,7 @@ func checkKEMPair(k *KEMKey, pub *KEMPublicKey) error {
 	if subtle.ConstantTimeCompare(k.pub[:], pub[:]) != 1 {
 		return ErrKeyMismatch
 	}
-	m, err := randomBytes(32)
-	if err != nil {
-		return err
-	}
-	ct, ss, err := encapsulate(pub, m)
-	wipe(m)
+	ct, ss, err := encapsulate(pub)
 	if err != nil {
 		return err
 	}

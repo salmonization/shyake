@@ -605,6 +605,18 @@ type powFile struct {
 }
 
 // SPEC.md §19.1.
+// FIPS 203, ML-KEM.Encaps_internal: the m of a vector in place of a random one.
+func encapsulateWith(m []byte) kemEncaps {
+	return func(pub *KEMPublicKey) (ct [KEMCiphertextSize]byte, ss [32]byte, err error) {
+		pk, err := unpackKEMPublicKey(pub)
+		if err != nil {
+			return ct, ss, err
+		}
+		pk.EncapsulateTo(ct[:], ss[:], m)
+		return ct, ss, nil
+	}
+}
+
 type detSigner struct{ k *SigningKey }
 
 func (d detSigner) PublicKey() DSAPublicKey { return d.k.pub }

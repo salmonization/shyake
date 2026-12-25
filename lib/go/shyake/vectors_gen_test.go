@@ -921,8 +921,8 @@ func (g *gen) genSlot() slotFile {
 	} {
 		m := testSeed("slot m "+v.name, 32)
 		pub := g.kemPub(v.kem)
-		slot := must(sealSlot(v.role, pub, header, key, m))
-		ct, ss := must2(encapsulate(pub, m))
+		slot := must(sealSlot(v.role, pub, header, key, encapsulateWith(m)))
+		ct, ss := must2(encapsulateWith(m)(pub))
 		wk := slotWrappingKey(ss[:], v.role, slot.KeyID, ct[:])
 		f.Valid = append(f.Valid, slotValid{
 			v.name, v.desc, uint8(v.role), v.kem, header, key, m,
@@ -1031,8 +1031,9 @@ func (g *gen) envelope(sp envSpec) []byte {
 		Sender: addr(sp.sender), Recipient: addr(sp.recipient), CreatedAt: sp.created,
 	}}
 	header := must(e.Header.Marshal())
-	e.RecipientSlot = must(sealSlot(sp.rRole, g.kemPub(sp.rKey), header, sp.key, sp.mR))
-	e.SenderSlot = must(sealSlot(sp.sRole, g.kemPub(sp.sKey), header, sp.key, sp.mS))
+	rPub, sPub := g.kemPub(sp.rKey), g.kemPub(sp.sKey)
+	e.RecipientSlot = must(sealSlot(sp.rRole, rPub, header, sp.key, encapsulateWith(sp.mR)))
+	e.SenderSlot = must(sealSlot(sp.sRole, sPub, header, sp.key, encapsulateWith(sp.mS)))
 	sk, sh := sp.key, header
 	if sp.sealKey != nil {
 		sk = sp.sealKey
@@ -1134,7 +1135,8 @@ func (g *gen) genEnvelope() envelopeFile {
 			Sender: addr(v.sender), Recipient: addr(v.recipient), CreatedAt: v.created,
 		}
 		e := must(sealEnvelope(
-			g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key, mR, mS,
+			g.det(v.identity), h, g.kemPub(v.rKey), g.kemPub(v.sKey), &v.c, key,
+			encapsulateWith(mR), encapsulateWith(mS),
 		))
 		b := must(e.Marshal())
 		switch i {
