@@ -12,7 +12,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Record kinds and folder codes of SPEC.md §16.3.
+// SPEC.md §16.3.
 const (
 	ExportMagic   = "SHYI"
 	ExportVersion = 1
@@ -33,7 +33,7 @@ const (
 	ExportBurnRelayDone   uint8 = 2
 )
 
-// InstanceExport is a decoded SHYI instance data export (SPEC.md §16.3).
+// SPEC.md §16.3.
 type InstanceExport struct {
 	Host       string
 	ExportedAt uint64
@@ -47,7 +47,7 @@ type InstanceExport struct {
 	EndHash    [32]byte
 }
 
-// ExportAccount is one kind-1 account record (SPEC.md §16.3).
+// SPEC.md §16.3.
 type ExportAccount struct {
 	Address      shyake.Address
 	IdentityKey  shyake.DSAPublicKey
@@ -58,13 +58,13 @@ type ExportAccount struct {
 	Links        []shyake.Link
 }
 
-// ExportEnvelope is one kind-3 envelope record (SPEC.md §16.3).
+// SPEC.md §16.3.
 type ExportEnvelope struct {
 	MailID shyake.MailID
 	Raw    []byte
 }
 
-// ExportEntry is one kind-4 mailbox entry record (SPEC.md §16.3).
+// SPEC.md §16.3.
 type ExportEntry struct {
 	Address    shyake.Address
 	Folder     uint8
@@ -72,13 +72,13 @@ type ExportEntry struct {
 	ReceivedAt uint64
 }
 
-// ExportBlock is one kind-5 block record (SPEC.md §16.3).
+// SPEC.md §16.3.
 type ExportBlock struct {
 	Address shyake.Address
 	Target  string
 }
 
-// ExportBurn is one kind-6 burn record (SPEC.md §16.3).
+// SPEC.md §16.3.
 type ExportBurn struct {
 	MailID       shyake.MailID
 	Sender       shyake.Address
@@ -90,15 +90,12 @@ type ExportBurn struct {
 	Statement    []byte
 }
 
-// RawExportRecord is an untyped (kind, body) record used to craft mutated
-// exports for rejection tests (SPEC.md §16.3).
+// SPEC.md §16.3.
 type RawExportRecord struct {
 	Kind uint8
 	Body []byte
 }
 
-// EndRecordOverride lets rejection tests override the end record's count or
-// hash without recomputing valid values.
 type EndRecordOverride struct {
 	Records *uint64
 	Hash    *[32]byte
@@ -209,9 +206,7 @@ func (r *exportReader) var32() ([]byte, error) {
 	return bytes.Clone(b), nil
 }
 
-// ParseInstanceExport strictly decodes a SHYI export stream and checks its
-// header, kind order, body framing, mailbox entry order, record count, and
-// trailing SHA-256 hash (SPEC.md §16.3).
+// SPEC.md §16.3.
 func ParseInstanceExport(raw []byte, expectedHost string) (*InstanceExport, error) {
 	r := &exportReader{b: raw}
 
@@ -597,8 +592,7 @@ func decodeExportBurn(r *exportReader) (ExportBurn, error) {
 	}, nil
 }
 
-// Marshal encodes e into a valid SHYI export stream with a freshly computed
-// kind-7 end record (SPEC.md §16.3).
+// SPEC.md §16.3.
 func (e *InstanceExport) Marshal() ([]byte, error) {
 	recs, err := e.RawRecords()
 	if err != nil {
@@ -607,7 +601,6 @@ func (e *InstanceExport) Marshal() ([]byte, error) {
 	return MarshalRawExport(e.Host, e.ExportedAt, recs, nil)
 }
 
-// RawRecords encodes all kind 1–6 records of e into RawExportRecords.
 func (e *InstanceExport) RawRecords() ([]RawExportRecord, error) {
 	var recs []RawExportRecord
 	for _, a := range e.Accounts {
@@ -655,8 +648,6 @@ func (e *InstanceExport) RawRecords() ([]RawExportRecord, error) {
 	return recs, nil
 }
 
-// MarshalRawExport encodes a SHYI header, raw records, and a kind-7 end record.
-// When override is nil, records and hash are computed from the preceding bytes.
 func MarshalRawExport(
 	host string,
 	exportedAt uint64,
@@ -801,9 +792,7 @@ func encodeExportBurn(b ExportBurn) ([]byte, error) {
 	return buf, nil
 }
 
-// CompareInstanceExports returns an error if a and b differ in any field other
-// than ExportedAt (SPEC.md §16.3). Within kinds 1, 2, 3, 5, and 6 record order
-// is ignored; within kind 4 per-(address, folder) mailbox order is enforced.
+// SPEC.md §16.3.
 func CompareInstanceExports(a, b *InstanceExport) error {
 	if a.Host != b.Host {
 		return fmt.Errorf("host mismatch: %q vs %q", a.Host, b.Host)

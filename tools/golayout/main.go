@@ -1,5 +1,3 @@
-// Golayout checks how Go code breaks calls, signatures, and composite literals across lines, as
-// AGENTS.md (Go) asks. With -w it rewrites every break it can fix without a new variable.
 package main
 
 import (

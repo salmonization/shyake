@@ -19,7 +19,6 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Environment variables that configure the black-box suites.
 const (
 	EnvServer = "SHYAKE_SUITE_SERVER"
 	EnvPeer   = "SHYAKE_SUITE_PEER"
@@ -28,8 +27,7 @@ const (
 	EnvExport = "SHYAKE_SUITE_EXPORT"
 )
 
-// ExitUnsupported is the exit code a server command returns when it does not
-// offer instance data export/import (SPEC.md §16.3).
+// SPEC.md §16.3.
 const ExitUnsupported = 3
 
 const (
@@ -41,16 +39,13 @@ const (
 	pollInterval           = 50 * time.Millisecond
 )
 
-// InviteConfig defines one pre-seeded invite code in a test instance
-// configuration (SPEC.md §12.2).
+// SPEC.md §12.2.
 type InviteConfig struct {
 	Code      string `json:"code"`
 	MaxUses   int    `json:"max_uses"`
 	ExpiresAt uint64 `json:"expires_at,omitempty"`
 }
 
-// InstanceConfig is the JSON configuration written to SHYAKE_SUITE_CONFIG for
-// each instance process started by the harness.
 type InstanceConfig struct {
 	Host                string         `json:"host"`
 	Port                int            `json:"port"`
@@ -66,7 +61,6 @@ type InstanceConfig struct {
 	MaxMailboxBytes     int            `json:"max_mailbox_bytes,omitempty"`
 }
 
-// Instance is a running Shyake server process managed by the harness.
 type Instance struct {
 	Config  InstanceConfig
 	Host    string
@@ -112,8 +106,6 @@ var (
 	portNext = portFirst + os.Getpid()%portCount
 )
 
-// AllocPort returns a TCP port on 127.0.0.1 that is free now and that it has
-// not returned before.
 func AllocPort() (int, error) {
 	portMu.Lock()
 	defer portMu.Unlock()
@@ -132,13 +124,11 @@ func AllocPort() (int, error) {
 	return 0, errors.New("allocate port: no free port below the ephemeral range")
 }
 
-// LoopbackHost formats a canonical loopback host for port (SPEC.md §4.1.1).
+// SPEC.md §4.1.1.
 func LoopbackHost(port int) string {
 	return fmt.Sprintf("127.0.0.1:%d", port)
 }
 
-// StartInstance writes cfg to a temporary file, starts command with
-// SHYAKE_SUITE_CONFIG pointing to it, and waits until GET instance succeeds.
 func StartInstance(ctx context.Context, command string, cfg InstanceConfig) (*Instance, error) {
 	if command == "" {
 		return nil, errors.New("start instance: empty server command")
@@ -285,7 +275,6 @@ func (i *Instance) probe(ctx context.Context, client *http.Client) error {
 	return nil
 }
 
-// Logs returns the captured stdout and stderr of the instance process.
 func (i *Instance) Logs() string {
 	if i == nil || i.logs == nil {
 		return ""
@@ -293,7 +282,6 @@ func (i *Instance) Logs() string {
 	return i.logs.String()
 }
 
-// Stop terminates the instance process group and removes its temporary files.
 func (i *Instance) Stop() error {
 	if i == nil {
 		return nil
@@ -320,9 +308,7 @@ func (i *Instance) Stop() error {
 	return i.stopErr
 }
 
-// RunAction executes command once with SHYAKE_SUITE_ACTION (export or import),
-// SHYAKE_SUITE_EXPORT, and SHYAKE_SUITE_CONFIG set, returning its exit code
-// and captured output (SPEC.md §16.3).
+// SPEC.md §16.3.
 func RunAction(
 	ctx context.Context,
 	command, action, exportPath string,

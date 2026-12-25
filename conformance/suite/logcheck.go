@@ -36,8 +36,7 @@ var (
 	}
 )
 
-// LogViolation describes one forbidden value found in an instance's logs
-// (SPEC.md §13.4).
+// SPEC.md §13.4.
 type LogViolation struct {
 	Instance string
 	Kind     string
@@ -45,13 +44,9 @@ type LogViolation struct {
 	Line     string
 }
 
-// clientLoopbackIP is the distinct loopback address used by suite clients on
-// hosts that support binding it, so an unported client IP in logs is
-// distinguishable from the 127.0.0.1 host addresses of instances.
 const clientLoopbackIP = "127.0.0.2"
 
-// LogAuditor collects sensitive values from requests sent during a suite run
-// and scans instance logs for leaks forbidden by SPEC.md §13.4.
+// SPEC.md §13.4.
 type LogAuditor struct {
 	mu            sync.Mutex
 	addresses     map[string]struct{}
@@ -63,7 +58,6 @@ type LogAuditor struct {
 	clientIP      string
 }
 
-// NewLogAuditor returns an empty LogAuditor.
 func NewLogAuditor() *LogAuditor {
 	return &LogAuditor{
 		addresses:     make(map[string]struct{}),
@@ -75,8 +69,7 @@ func NewLogAuditor() *LogAuditor {
 	}
 }
 
-// SetClientIP records a dedicated client IP (without port) that MUST NOT
-// appear anywhere in instance logs (SPEC.md §13.4).
+// SPEC.md §13.4.
 func (a *LogAuditor) SetClientIP(ip string) {
 	if a == nil {
 		return
@@ -86,8 +79,6 @@ func (a *LogAuditor) SetClientIP(ip string) {
 	a.mu.Unlock()
 }
 
-// AllowHost records a 127.0.0.1:<port> host belonging to an instance or mock
-// peer so it is not flagged as a client network address.
 func (a *LogAuditor) AllowHost(host string) {
 	if a == nil || host == "" {
 		return
@@ -97,7 +88,6 @@ func (a *LogAuditor) AllowHost(host string) {
 	a.mu.Unlock()
 }
 
-// RecordAddress records a full account address that MUST NOT appear in logs.
 func (a *LogAuditor) RecordAddress(addr string) {
 	if a == nil || addr == "" {
 		return
@@ -107,7 +97,6 @@ func (a *LogAuditor) RecordAddress(addr string) {
 	a.mu.Unlock()
 }
 
-// RecordMailID records a 64-char hex Mail ID that MUST NOT appear in logs.
 func (a *LogAuditor) RecordMailID(id string) {
 	if a == nil || len(id) != 64 {
 		return
@@ -117,8 +106,6 @@ func (a *LogAuditor) RecordMailID(id string) {
 	a.mu.Unlock()
 }
 
-// RecordBinaryBase64 records a leading fragment of at least 32 characters from
-// a base64url-encoded binary value in a request body.
 func (a *LogAuditor) RecordBinaryBase64(b64 string) {
 	if a == nil || len(b64) < minBinaryFragmentLen {
 		return
@@ -129,7 +116,6 @@ func (a *LogAuditor) RecordBinaryBase64(b64 string) {
 	a.mu.Unlock()
 }
 
-// RecordInvite records an invite code that MUST NOT appear in logs.
 func (a *LogAuditor) RecordInvite(code string) {
 	if a == nil || code == "" {
 		return
@@ -139,8 +125,6 @@ func (a *LogAuditor) RecordInvite(code string) {
 	a.mu.Unlock()
 }
 
-// RecordTarget records a raw request target unless it is one of the static
-// endpoint paths that can legitimately appear as a route pattern.
 func (a *LogAuditor) RecordTarget(rawTarget string) {
 	if a == nil || rawTarget == "" || staticTargets[rawTarget] {
 		return
@@ -150,8 +134,6 @@ func (a *LogAuditor) RecordTarget(rawTarget string) {
 	a.mu.Unlock()
 }
 
-// RecordRequest inspects a raw HTTP request sent by Client.DoRaw and records
-// its request target, addresses, Mail IDs, binary body fragments, and invite.
 func (a *LogAuditor) RecordRequest(rawTarget string, headers map[string]string, body []byte) {
 	if a == nil {
 		return
@@ -249,7 +231,7 @@ func (a *LogAuditor) RecordRequest(rawTarget string, headers map[string]string, 
 	}
 }
 
-// Check scans logs from instanceName and returns all SPEC.md §13.4 violations.
+// SPEC.md §13.4.
 func (a *LogAuditor) Check(instanceName, logs string) []LogViolation {
 	if a == nil || logs == "" {
 		return nil
@@ -320,7 +302,7 @@ func (a *LogAuditor) Check(instanceName, logs string) []LogViolation {
 	return violations
 }
 
-// AssertClean fails t if inst's logs contain any value forbidden by SPEC.md §13.4.
+// SPEC.md §13.4.
 func (a *LogAuditor) AssertClean(t *testing.T, instanceName string, inst *Instance) {
 	t.Helper()
 	if a == nil || inst == nil {

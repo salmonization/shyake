@@ -1,6 +1,3 @@
-// Tokcmp reports where two Go files differ in anything but layout: line breaks, trailing commas,
-// string literals split with +, and the wrapping of comments. Run it on a change that claims to
-// touch only layout (docs/WORKFLOW.md).
 package main
 
 import (

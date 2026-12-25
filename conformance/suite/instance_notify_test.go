@@ -226,7 +226,6 @@ func writeAndExpectClose(
 		if got := websocket.CloseStatus(err); got == want {
 			return
 		}
-		// Server may have already queued a close frame before write errored.
 		assertNotifyClosed(t, conn, want, timeout)
 		return
 	}
@@ -277,8 +276,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 	c := env.openClient
 	desc := fetchDescriptor(t, c)
 
-	// SPEC.md §4.1.10, §9.6: when the descriptor does not set notify to true,
-	// GET notify MUST answer 400 bad_request, and remaining channel tests skip.
+	// SPEC.md §4.1.10, §9.6.
 	if !desc.Notify {
 		resp, err := c.DoRaw(
 			context.Background(), http.MethodGet, "notify", c.Host, nil, nil,
@@ -303,8 +301,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		t.Skip("instance descriptor does not advertise notify: true (SPEC.md §9.6)")
 	}
 
-	// SPEC.md §9.6 Opening: query rejected, non-upgrade rejected, arbitrary
-	// Origin allowed, 32-byte unique challenges per channel.
+	// SPEC.md §9.6 Opening.
 	t.Run("Opening", func(t *testing.T) {
 		t.Run("query_rejected", func(t *testing.T) {
 			bg := context.Background()
@@ -352,14 +349,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			}
 		})
 
-		// SPEC.md §9.6, docs/DECISIONS.md D49: a WebSocket upgrade requires
-		// one Upgrade header with the single ASCII-case-insensitive token
-		// websocket, Connection with token Upgrade, one 16-byte base64
-		// Sec-WebSocket-Key, and Sec-WebSocket-Version: 13. Platforms may
-		// handle Connection, key, or version before the instance sees them,
-		// so those malformed cases accept 400 bad_request or the platform's
-		// answer (101, non-JSON 400, or 426), while wrong versions still
-		// require Sec-WebSocket-Version: 13.
+		// SPEC.md §9.6, docs/DECISIONS.md D49.
 		t.Run("Handshake", func(t *testing.T) {
 			validKey := base64.StdEncoding.EncodeToString(make([]byte, 16))
 			shortKey := base64.StdEncoding.EncodeToString(make([]byte, 15))
@@ -625,8 +615,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.6 Login, Rules: valid login gets ready; invalid logins close
-	// with 4001; protocol errors and messages > 8192 bytes close with 4000.
+	// SPEC.md §9.6 Login, Rules.
 	t.Run("Login", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		other := mustNewAccount(t, env.open.Host, "")
@@ -890,8 +879,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.6 Keeping the channel open: text ping -> pong before and
-	// after login; RFC 6455 protocol ping -> pong.
+	// SPEC.md §9.6 Keeping the channel open.
 	t.Run("Ping", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
@@ -932,8 +920,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.6 Notifications: inbox for recipient, sent for sender, both
-	// for self-mail, and no cross-account leakage.
+	// SPEC.md §9.6 Notifications.
 	t.Run("Notifications", func(t *testing.T) {
 		t.Run("sender_and_recipient", func(t *testing.T) {
 			flatWhite := mustNewAccount(t, env.open.Host, "")
@@ -983,8 +970,6 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 
 			chB := loginNotifyChannel(t, c, acctB, nil)
 
-			// First mail: inbound relay to acctA creates only an inbox entry
-			// for acctA on this instance.
 			rawToA, idToA := SealMail(t, remote, acctA, 0, "to A", "body")
 			powToA := MintPowB64(t, shyake.MailChallenge(idToA), c.PowBits)
 			relayBody, _ := json.Marshal(map[string]string{
@@ -1000,8 +985,6 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 			}
 			respRelay.AssertStatus(t, http.StatusCreated)
 
-			// Second mail: outbound from acctB to mockPeer creates only a sent
-			// entry for acctB. The first message on chB MUST be sent, not inbox.
 			c.MustSubmitMail(t, acctB, remote, "from B", "body")
 
 			if got := readNotifyFolder(t, chB, 5*time.Second); got != "sent" {
@@ -1010,8 +993,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.6 Rules: replacing identity or destroying an account closes
-	// all its channels with 4002, while leaving other accounts' channels open.
+	// SPEC.md §9.6 Rules.
 	t.Run("CloseOnReplaceAndDestroy", func(t *testing.T) {
 		t.Run("identity_replacement", func(t *testing.T) {
 			acct := mustNewAccount(t, env.open.Host, "")
@@ -1095,9 +1077,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.6 Rules: an instance SHOULD allow at least 8 logged-in
-	// channels per account and closes a channel over its limit with 4003.
-	// The suite assumes the default per-account limit of 8 (suite README).
+	// SPEC.md §9.6 Rules.
 	t.Run("ChannelLimit", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
@@ -1120,8 +1100,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		)
 	})
 
-	// SPEC.md §9.6 Rules, §13.4: opening a channel logs GET notify once, and
-	// login, ping, and closing emit no extra notify lines or account address.
+	// SPEC.md §9.6 Rules, §13.4.
 	t.Run("Logging", func(t *testing.T) {
 		logAcct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, logAcct, "")
@@ -1138,7 +1117,6 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		assertTextPingPong(t, conn)
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 
-		// Wait briefly for the server to flush request logs.
 		var delta string
 		if strings.Contains(env.open.Logs(), "GET ") {
 			deadline := time.Now().Add(2 * time.Second)
@@ -1182,8 +1160,7 @@ func testInstanceNotifyChannel(t *testing.T, env *instanceEnv) {
 		}
 	})
 
-	// SPEC.md §9.6 Rules: login timeout (10s) and late login (10.5s) both
-	// close with 4001. Run in parallel so both 10s waits overlap.
+	// SPEC.md §9.6 Rules.
 	t.Run("Timeouts", func(t *testing.T) {
 		t.Run("NoLoginTimeout", func(t *testing.T) {
 			t.Parallel()

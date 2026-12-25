@@ -130,8 +130,7 @@ func putLinks(t *testing.T, c *Client, acct *Account, links []shyake.Link) *Resp
 func testInstanceLinks(t *testing.T, env *instanceEnv) {
 	c := env.openClient
 
-	// SPEC.md §9.1, §9.5.12: PUT accounts/<address>/links validates the JSON
-	// body and link count before §9.3 request authentication.
+	// SPEC.md §9.1, §9.5.12, §9.3.
 	t.Run("RequestBody", func(t *testing.T) {
 		vecs := loadLinksBodyVectors(t)
 		acct := mustNewAccount(t, env.open.Host, "")
@@ -203,9 +202,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 					resp.AssertError(t, http.StatusBadRequest, v.Answer)
 				})
 			}
-			// SPEC.md §9.5.12: the instance checks the count before the
-			// members of each link, so 5 entries with a bad entry still
-			// answer 400 malformed_object.
+			// SPEC.md §9.5.12.
 			if !hasFiveBadEntry {
 				t.Run("links_5_bad_entry", func(t *testing.T) {
 					l := mustBuildLink(
@@ -295,9 +292,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.1: PUT accounts/<address>/links accepts up to 131072 bytes
-	// and SHOULD reject larger bodies with 413 envelope_too_large or 400
-	// bad_request.
+	// SPEC.md §9.1.
 	t.Run("BodySizeLimit", func(t *testing.T) {
 		const maxLinksBody = 131072
 		acct := mustNewAccount(t, env.open.Host, "")
@@ -359,8 +354,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §8.7, §9.4, §9.5.2, §9.5.12: store 1 link, 4 max-size links,
-	// replace (not append), and clear with an empty list.
+	// SPEC.md §8.7, §9.4, §9.5.2, §9.5.12.
 	t.Run("StorageAndReplace", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		c.MustRegister(t, acct, "")
@@ -412,8 +406,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 			assertLinksEqual(t, got.Links, links)
 		})
 
-		// SPEC.md §9.5.12: the instance keeps links in the order of the
-		// request, even when unsorted by text, fingerprint, or signature size.
+		// SPEC.md §9.5.12.
 		t.Run("order_preserved", func(t *testing.T) {
 			links := []shyake.Link{
 				mustBuildLink(
@@ -474,9 +467,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §8.7, §9.3, §9.5.12: per-link validation errors answer 400
-	// malformed_object; requests signed by another account answer 401
-	// auth_failed.
+	// SPEC.md §8.7, §9.3, §9.5.12.
 	t.Run("ValidationErrors", func(t *testing.T) {
 		acct := mustNewAccount(t, env.open.Host, "")
 		other := mustNewAccount(t, env.open.Host, "")
@@ -615,8 +606,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 			resp.AssertError(t, http.StatusUnauthorized, "auth_failed")
 		})
 
-		// SPEC.md §9.3 check 2, §9.5.12: another account cannot clear an
-		// account's links with an empty list.
+		// SPEC.md §9.3 check 2, §9.5.12.
 		t.Run("empty_list_signed_by_other_account", func(t *testing.T) {
 			body, err := shyake.LinksRequest(nil)
 			if err != nil {
@@ -639,9 +629,7 @@ func testInstanceLinks(t *testing.T, env *instanceEnv) {
 		assertLinksEqual(t, got.Links, []shyake.Link{sentinel})
 	})
 
-	// SPEC.md §8.7, §9.5.5, §9.5.6, §9.5.12: links survive identity
-	// replacement, new links for both old and current fingerprints are
-	// accepted, and destruction removes every link.
+	// SPEC.md §8.7, §9.5.5, §9.5.6, §9.5.12.
 	t.Run("IdentityReplacementAndDestruction", func(t *testing.T) {
 		t.Run("kept_across_replacement_and_old_and_new_accepted", func(t *testing.T) {
 			acct := mustNewAccount(t, env.open.Host, "")

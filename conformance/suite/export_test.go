@@ -157,31 +157,26 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 		t.Fatalf("CompareInstanceExports: %v", err)
 	}
 
-	// Different exported_at still compares equal.
 	parsed.ExportedAt += 100
 	if err := CompareInstanceExports(sample, parsed); err != nil {
 		t.Fatalf("CompareInstanceExports different exported_at: %v", err)
 	}
 
-	// Wrong expected host rejected.
 	if _, err := ParseInstanceExport(raw, "127.0.0.1:19999"); err == nil {
 		t.Fatal("expected wrong host to fail")
 	}
 
-	// Bad magic rejected.
 	badMagic := append([]byte(nil), raw...)
 	badMagic[0] = 'X'
 	if _, err := ParseInstanceExport(badMagic, host); err == nil {
 		t.Fatal("expected bad magic to fail")
 	}
 
-	// Trailing bytes after kind 7 rejected.
 	trailing := append(append([]byte(nil), raw...), 0x00)
 	if _, err := ParseInstanceExport(trailing, host); err == nil {
 		t.Fatal("expected trailing bytes to fail")
 	}
 
-	// Out-of-order record kinds rejected.
 	recs, err := sample.RawRecords()
 	if err != nil {
 		t.Fatalf("RawRecords: %v", err)
@@ -196,7 +191,6 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 		t.Fatal("expected decreasing kind order to fail")
 	}
 
-	// Trailing bytes inside a record body rejected.
 	dirtyBody := append([]RawExportRecord(nil), recs...)
 	dirtyBody[0].Body = append(append([]byte(nil), dirtyBody[0].Body...), 0x00)
 	dirtyRaw, err := MarshalRawExport(host, sample.ExportedAt, dirtyBody, nil)
@@ -207,7 +201,6 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 		t.Fatal("expected trailing bytes in record body to fail")
 	}
 
-	// Mailbox entries out of oldest-first order rejected.
 	badEntries := buildSampleExport(t, host)
 	badEntries.Entries[0], badEntries.Entries[1] = badEntries.Entries[1], badEntries.Entries[0]
 	badEntriesRaw, err := badEntries.Marshal()
@@ -218,7 +211,6 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 		t.Fatal("expected descending received_at in same folder to fail")
 	}
 
-	// Wrong end record count rejected.
 	wrongCount := uint64(len(recs) + 1)
 	badCountRaw, err := MarshalRawExport(
 		host, sample.ExportedAt, recs, &EndRecordOverride{Records: &wrongCount},
@@ -230,7 +222,6 @@ func TestExportCodecRoundTripAndRejections(t *testing.T) {
 		t.Fatal("expected wrong end record count to fail")
 	}
 
-	// Wrong end record hash rejected.
 	var wrongHash [32]byte
 	wrongHash[0] = 0xff
 	badHashRaw, err := MarshalRawExport(

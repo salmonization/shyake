@@ -12,7 +12,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// InstanceDescriptor is the JSON shape of GET instance (SPEC.md §4.1.10, §9.5.1).
+// SPEC.md §4.1.10, §9.5.1.
 type InstanceDescriptor struct {
 	Protocol        int    `json:"protocol"`
 	Host            string `json:"host"`
@@ -23,7 +23,7 @@ type InstanceDescriptor struct {
 	Implementation  string `json:"implementation,omitempty"`
 }
 
-// IdentityResponse is the JSON shape of GET accounts/<address> (SPEC.md §9.5.2).
+// SPEC.md §9.5.2.
 type IdentityResponse struct {
 	Address      string             `json:"address"`
 	IdentityKey  string             `json:"identity_key"`
@@ -34,20 +34,17 @@ type IdentityResponse struct {
 	Instance     InstanceDescriptor `json:"instance"`
 }
 
-// RecordedRelay captures one POST relay received by MockPeer.
 type RecordedRelay struct {
 	MailID   shyake.MailID
 	Envelope []byte
 	Pow      string
 }
 
-// RecordedBurn captures one POST relay/burn received by MockPeer.
 type RecordedBurn struct {
 	Statement []byte
 }
 
-// MockPeer is an in-process HTTP server that acts as a controllable peer
-// instance for black-box tests of SPEC.md §10.3, §10.4, §10.5, §11, and §19.3.
+// SPEC.md §10.3, §10.4, §10.5, §11, §19.3.
 type MockPeer struct {
 	Host    string
 	BaseURL string
@@ -69,7 +66,6 @@ type MockPeer struct {
 	redirectHits  atomic.Int64
 }
 
-// NewMockPeer starts a MockPeer on a free 127.0.0.1 port.
 func NewMockPeer() *MockPeer {
 	mp := &MockPeer{
 		powBits:         defaultPowBits,
@@ -83,12 +79,10 @@ func NewMockPeer() *MockPeer {
 	return mp
 }
 
-// Close shuts down the MockPeer HTTP server.
 func (m *MockPeer) Close() {
 	m.srv.Close()
 }
 
-// Descriptor returns the InstanceDescriptor advertised by this MockPeer.
 func (m *MockPeer) Descriptor() InstanceDescriptor {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -103,7 +97,6 @@ func (m *MockPeer) Descriptor() InstanceDescriptor {
 	}
 }
 
-// AddAccount publishes acct on GET accounts/<address>.
 func (m *MockPeer) AddAccount(acct *Account) {
 	idPub := acct.Identity.PublicKey()
 	recPub := acct.Recovery.PublicKey()
@@ -122,8 +115,6 @@ func (m *MockPeer) AddAccount(acct *Account) {
 	delete(m.accountHandlers, acct.Address.String())
 }
 
-// SetAccountHandler installs a custom handler for GET accounts/<addr>. Pass
-// nil to clear the override.
 func (m *MockPeer) SetAccountHandler(addr string, fn http.HandlerFunc) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -134,39 +125,30 @@ func (m *MockPeer) SetAccountHandler(addr string, fn http.HandlerFunc) {
 	m.accountHandlers[addr] = fn
 }
 
-// SetRelayHandler installs a custom handler for POST relay. Pass nil to
-// restore the default accepting handler.
 func (m *MockPeer) SetRelayHandler(fn http.HandlerFunc) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.relayHandler = fn
 }
 
-// SetRelayBurnHandler installs a custom handler for POST relay/burn. Pass nil
-// to restore the default accepting handler.
 func (m *MockPeer) SetRelayBurnHandler(fn http.HandlerFunc) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.relayBurnHandler = fn
 }
 
-// TotalRequests returns the number of HTTP requests received by this MockPeer.
 func (m *MockPeer) TotalRequests() int64 {
 	return m.totalRequests.Load()
 }
 
-// RedirectHits returns the number of requests that followed a redirect to
-// /redirect-target.
 func (m *MockPeer) RedirectHits() int64 {
 	return m.redirectHits.Load()
 }
 
-// RedirectTargetURL returns the URL of /redirect-target on this MockPeer.
 func (m *MockPeer) RedirectTargetURL() string {
 	return m.srv.URL + "/redirect-target"
 }
 
-// RecordedRelays returns a copy of relays accepted by the default handler.
 func (m *MockPeer) RecordedRelays() []RecordedRelay {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -175,7 +157,6 @@ func (m *MockPeer) RecordedRelays() []RecordedRelay {
 	return out
 }
 
-// RecordedBurns returns a copy of burns accepted by the default handler.
 func (m *MockPeer) RecordedBurns() []RecordedBurn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -184,7 +165,6 @@ func (m *MockPeer) RecordedBurns() []RecordedBurn {
 	return out
 }
 
-// RecordedLookups returns a copy of addresses requested via GET accounts/<addr>.
 func (m *MockPeer) RecordedLookups() []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -193,7 +173,6 @@ func (m *MockPeer) RecordedLookups() []string {
 	return out
 }
 
-// ResetRecords clears recorded lookups, relays, burns, and redirect hits.
 func (m *MockPeer) ResetRecords() {
 	m.mu.Lock()
 	m.lookups = nil

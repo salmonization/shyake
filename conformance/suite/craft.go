@@ -16,7 +16,7 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Domain separation contexts for ML-DSA-87 signatures (SPEC.md §5.3).
+// SPEC.md §5.3.
 const (
 	CtxEndorsement = "shyake/v1/endorsement"
 	CtxEnvelope    = "shyake/v1/envelope"
@@ -28,7 +28,6 @@ const (
 
 var accountCounter atomic.Uint64
 
-// Account holds the keys and current endorsement of a test account.
 type Account struct {
 	Address     shyake.Address
 	Identity    *shyake.SigningKey
@@ -37,13 +36,12 @@ type Account struct {
 	Endorsement *shyake.VerifiedEndorsement
 }
 
-// Fingerprint returns the account's identity fingerprint (SPEC.md §5.7).
+// SPEC.md §5.7.
 func (a *Account) Fingerprint() shyake.Fingerprint {
 	return shyake.FingerprintOf(a.Identity.PublicKey(), a.Recovery.PublicKey())
 }
 
-// NewAccount generates a fresh test account on host with a unique local part
-// when local is empty, and signs a valid Key Endorsement (SPEC.md §7.1, §7.2).
+// SPEC.md §7.1, §7.2.
 func NewAccount(host, local string) (*Account, error) {
 	if local == "" {
 		n := accountCounter.Add(1)
@@ -79,7 +77,7 @@ func NewAccount(host, local string) (*Account, error) {
 	}, nil
 }
 
-// NowUnix returns the current UTC time in Unix seconds (SPEC.md §4.2).
+// SPEC.md §4.2.
 func NowUnix() uint64 {
 	t := time.Now().Unix()
 	if t < 0 {
@@ -88,9 +86,7 @@ func NowUnix() uint64 {
 	return uint64(t)
 }
 
-// SignRaw signs msg with k using ML-DSA-87 and the given context string
-// (SPEC.md §5.3, §5.6). Used by tests that need a valid signature over
-// intentionally rule-breaking content.
+// SPEC.md §5.3, §5.6.
 func SignRaw(k *shyake.SigningKey, ctx string, msg []byte) (shyake.Signature, error) {
 	var sig shyake.Signature
 	sec := k.SecretBytes()
@@ -106,8 +102,7 @@ func SignRaw(k *shyake.SigningKey, ctx string, msg []byte) (shyake.Signature, er
 	return sig, nil
 }
 
-// CraftEndorsement encodes and signs a Key Endorsement without enforcing
-// validity-period limits (SPEC.md §6.4).
+// SPEC.md §6.4.
 func CraftEndorsement(
 	id *shyake.SigningKey,
 	kem shyake.KEMPublicKey,
@@ -159,8 +154,7 @@ func appendVar32Bytes(dst []byte, b []byte) ([]byte, error) {
 	return append(dst, b...), nil
 }
 
-// CraftEnvelope encodes and signs an Envelope with arbitrary header, slots,
-// and sealed_content bytes (SPEC.md §6.5).
+// SPEC.md §6.5.
 func CraftEnvelope(
 	signer *shyake.SigningKey,
 	sender, recipient shyake.Address,
@@ -174,9 +168,7 @@ func CraftEnvelope(
 	)
 }
 
-// CraftEnvelopeRawRecipient encodes and signs an Envelope with a raw recipient
-// string, so tests can craft envelopes with a non-canonical recipient address
-// (SPEC.md §6.2, §6.5).
+// SPEC.md §6.2, §6.5.
 func CraftEnvelopeRawRecipient(
 	signer *shyake.SigningKey,
 	sender shyake.Address,
@@ -223,7 +215,6 @@ func appendKeySlot(dst []byte, slot shyake.KeySlot) []byte {
 	return dst
 }
 
-// DummyKeySlot returns a syntactically valid KeySlot filled with random bytes.
 func DummyKeySlot() shyake.KeySlot {
 	var slot shyake.KeySlot
 	_, _ = rand.Read(slot.KeyID[:])
@@ -232,9 +223,7 @@ func DummyKeySlot() shyake.KeySlot {
 	return slot
 }
 
-// CraftValidPaddedSealedContent returns random bytes whose length satisfies the
-// Padmé length rule of SPEC.md §6.5 (plaintext length P >= 1024, padme(P) == P,
-// plus 16-byte Poly1305 tag).
+// SPEC.md §6.5.
 func CraftValidPaddedSealedContent(plaintextLen uint64) []byte {
 	p := shyake.PaddedLen(plaintextLen)
 	out := make([]byte, p+16)
@@ -242,8 +231,7 @@ func CraftValidPaddedSealedContent(plaintextLen uint64) []byte {
 	return out
 }
 
-// CraftRequestSignature signs raw request signing bytes without validating
-// method or target grammar (SPEC.md §9.3).
+// SPEC.md §9.3.
 func CraftRequestSignature(
 	k *shyake.SigningKey,
 	method, host, path string,
@@ -276,8 +264,7 @@ func CraftRequestSignature(
 	return SignRaw(k, CtxRequest, buf)
 }
 
-// CraftBurnStatement encodes and signs a Burn Statement with arbitrary fields
-// (SPEC.md §6.7).
+// SPEC.md §6.7.
 func CraftBurnStatement(
 	signer *shyake.SigningKey,
 	mailID shyake.MailID,
@@ -303,8 +290,7 @@ func CraftBurnStatement(
 	return buf, nil
 }
 
-// BuildLink constructs a valid OpenPGP link for (addr, idKey, recKey) using
-// lib/go/shyake (SPEC.md §8.7).
+// SPEC.md §8.7.
 func BuildLink(
 	addr shyake.Address,
 	idKey, recKey *shyake.SigningKey,
@@ -334,9 +320,7 @@ func BuildLink(
 	}, nil
 }
 
-// MarshalRawLinksRequest encodes links into a PUT accounts/<address>/links JSON
-// body without enforcing SPEC.md §8.7 or §9.5.12 content limits, so tests can
-// send intentionally invalid links.
+// SPEC.md §8.7, §9.5.12.
 func MarshalRawLinksRequest(links []shyake.Link) ([]byte, error) {
 	type rawLink struct {
 		Text             string `json:"text"`

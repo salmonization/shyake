@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-// TestHelperDummyServer is invoked as a subprocess by harness unit tests to
-// exercise StartInstance and Stop without requiring a real Shyake server.
 func TestHelperDummyServer(t *testing.T) {
 	if os.Getenv("SHYAKE_TEST_HELPER_DUMMY") != "1" {
 		return

@@ -152,14 +152,12 @@ func TestLogAuditorExtractsAddressesFromBodyObjects(t *testing.T) {
 	burnActor := mustNewAccount(t, "127.0.0.1:19091", "espresso")
 	repAcct := mustNewAccount(t, "127.0.0.1:18080", "macchiato")
 
-	// Envelope with remote recipient only inside the binary envelope.
 	rawEnv, mailID := SealMail(t, sender, remoteRecip, 0, "subj", "body")
 	mailBody, _ := json.Marshal(map[string]string{
 		"envelope": shyake.EncodeBase64(rawEnv),
 	})
 	aud.RecordRequest("mail", nil, mailBody)
 
-	// Burn statement with actor only inside the statement.
 	burnStmt, err := shyake.SignBurn(burnActor.Identity, mailID, burnActor.Address, NowUnix())
 	if err != nil {
 		t.Fatalf("SignBurn: %v", err)
@@ -170,7 +168,6 @@ func TestLogAuditorExtractsAddressesFromBodyObjects(t *testing.T) {
 	})
 	aud.RecordRequest("relay/burn", nil, burnBody)
 
-	// Replacement statement with address only inside the statement.
 	newID, _ := shyake.NewSigningKey()
 	newRec, _ := shyake.NewSigningKey()
 	repStmt, err := shyake.SignReplacement(
@@ -186,7 +183,6 @@ func TestLogAuditorExtractsAddressesFromBodyObjects(t *testing.T) {
 	})
 	aud.RecordRequest("accounts", nil, repBody)
 
-	// Intentionally malformed body payloads must be ignored cleanly.
 	aud.RecordRequest("mail", nil, []byte(`{"envelope":"not!base64"}`))
 	aud.RecordRequest("mail", nil, []byte(`{"envelope":"AAAA"}`))
 	aud.RecordRequest("burn", nil, []byte(`{"statement":"AAAA"}`))

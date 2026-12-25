@@ -16,7 +16,6 @@ import (
 	"github.com/salmonization/shyake/lib/go/shyake"
 )
 
-// Client sends HTTP requests to one Shyake instance during conformance tests.
 type Client struct {
 	Host    string
 	PowBits int
@@ -24,8 +23,6 @@ type Client struct {
 	Auditor *LogAuditor
 }
 
-// ProbeClientLoopbackIP checks whether this host allows binding 127.0.0.2 so
-// suite clients can use a distinct source IP for unported client IP log checks.
 func ProbeClientLoopbackIP() bool {
 	ln, err := net.Listen("tcp", clientLoopbackIP+":0")
 	if err != nil {
@@ -35,7 +32,6 @@ func ProbeClientLoopbackIP() bool {
 	return true
 }
 
-// NewClient returns a Client targeting host with redirects disabled.
 func NewClient(host string, powBits int) *Client {
 	if powBits == 0 {
 		powBits = defaultPowBits
@@ -52,7 +48,6 @@ func NewClient(host string, powBits int) *Client {
 	}
 }
 
-// SetLocalIP configures c's HTTP transport to dial from ip.
 func (c *Client) SetLocalIP(ip string) {
 	if ip == "" {
 		return
@@ -77,14 +72,12 @@ func (c *Client) SetLocalIP(ip string) {
 	c.HTTP.Transport = cloned
 }
 
-// Resp holds an HTTP response from an instance.
 type Resp struct {
 	Status  int
 	Headers http.Header
 	Body    []byte
 }
 
-// AssertStatus fails t if r.Status != want.
 func (r *Resp) AssertStatus(t *testing.T, want int) {
 	t.Helper()
 	if r.Status != want {
@@ -92,8 +85,7 @@ func (r *Resp) AssertStatus(t *testing.T, want int) {
 	}
 }
 
-// AssertError checks status and the JSON error code (SPEC.md §9.2), without
-// checking the free-text message.
+// SPEC.md §9.2.
 func (r *Resp) AssertError(t *testing.T, wantStatus int, wantCode string) {
 	t.Helper()
 	if r.Status != wantStatus {
@@ -118,7 +110,6 @@ func (r *Resp) AssertError(t *testing.T, wantStatus int, wantCode string) {
 	}
 }
 
-// DecodeJSON unmarshals r.Body into dst and fails t on error.
 func (r *Resp) DecodeJSON(t *testing.T, dst any) {
 	t.Helper()
 	if err := json.Unmarshal(r.Body, dst); err != nil {
@@ -126,8 +117,7 @@ func (r *Resp) DecodeJSON(t *testing.T, dst any) {
 	}
 }
 
-// DoRaw sends an HTTP request with an unnormalized raw target after
-// /_shyake/v1/ and an explicit Host header (SPEC.md §9.1).
+// SPEC.md §9.1.
 func (c *Client) DoRaw(
 	ctx context.Context,
 	method, rawTarget, hostHeader string,
@@ -176,7 +166,7 @@ func (c *Client) DoRaw(
 	}, nil
 }
 
-// DoSigned signs a request per SPEC.md §9.3 and sends it.
+// SPEC.md §9.3.
 func (c *Client) DoSigned(
 	ctx context.Context,
 	method, target string,
@@ -218,8 +208,7 @@ func (c *Client) DoSigned(
 	return c.DoRaw(ctx, method, target, c.Host, headers, body)
 }
 
-// MintPowB64 mines a proof-of-work nonce for challenge at powBits and returns
-// its base64url text form (SPEC.md §13.1).
+// SPEC.md §13.1.
 func MintPowB64(t *testing.T, challenge []byte, powBits int) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -231,15 +220,14 @@ func MintPowB64(t *testing.T, challenge []byte, powBits int) string {
 	return shyake.EncodeBase64(nonce[:])
 }
 
-// MustRegister registers acct on c's instance and asserts 201 Created
-// (SPEC.md §9.5.3).
+// SPEC.md §9.5.3.
 func (c *Client) MustRegister(t *testing.T, acct *Account, invite string) {
 	t.Helper()
 	resp := c.Register(t, acct, invite)
 	resp.AssertStatus(t, http.StatusCreated)
 }
 
-// Register sends POST accounts for acct (SPEC.md §9.5.3).
+// SPEC.md §9.5.3.
 func (c *Client) Register(t *testing.T, acct *Account, invite string) *Resp {
 	t.Helper()
 	idPub := acct.Identity.PublicKey()
@@ -269,8 +257,7 @@ func (c *Client) Register(t *testing.T, acct *Account, invite string) *Resp {
 	return resp
 }
 
-// SealMail constructs a valid signed envelope from sender to recip using
-// lib/go/shyake (SPEC.md §6.5).
+// SPEC.md §6.5.
 func SealMail(
 	t *testing.T,
 	sender, recip *Account,
@@ -304,7 +291,7 @@ func SealMail(
 	return raw, shyake.MailIDOf(raw)
 }
 
-// SubmitEnvelope sends POST mail for rawEnv with a valid PoW (SPEC.md §9.5.7).
+// SPEC.md §9.5.7.
 func (c *Client) SubmitEnvelope(t *testing.T, sender *Account, rawEnv []byte, powBits int) *Resp {
 	t.Helper()
 	if powBits == 0 {
@@ -328,7 +315,6 @@ func (c *Client) SubmitEnvelope(t *testing.T, sender *Account, rawEnv []byte, po
 	return resp
 }
 
-// MustSubmitMail seals and submits a mail from sender to recip and asserts 201.
 func (c *Client) MustSubmitMail(
 	t *testing.T,
 	sender, recip *Account,
@@ -348,13 +334,13 @@ func (c *Client) MustSubmitMail(
 	return rawEnv, mailID
 }
 
-// MailboxListResponse is the JSON shape of GET mail (SPEC.md §9.5.8).
+// SPEC.md §9.5.8.
 type MailboxListResponse struct {
 	Entries []MailboxEntry `json:"entries"`
 	Cursor  string         `json:"cursor"`
 }
 
-// MailboxEntry is one entry in GET mail (SPEC.md §9.5.8).
+// SPEC.md §9.5.8.
 type MailboxEntry struct {
 	MailID     string `json:"mail_id"`
 	Sender     string `json:"sender"`
@@ -364,19 +350,19 @@ type MailboxEntry struct {
 	Size       int    `json:"size"`
 }
 
-// MailGetResponse is the JSON shape of GET mail/<mail_id> (SPEC.md §9.5.9).
+// SPEC.md §9.5.9.
 type MailGetResponse struct {
 	Envelope   string   `json:"envelope"`
 	Folders    []string `json:"folders"`
 	ReceivedAt uint64   `json:"received_at"`
 }
 
-// BlocksResponse is the JSON shape of GET blocks (SPEC.md §9.5.10).
+// SPEC.md §9.5.10.
 type BlocksResponse struct {
 	Blocks []string `json:"blocks"`
 }
 
-// BurnResponse is the JSON shape of POST burn (SPEC.md §11.1 step 7).
+// SPEC.md §11.1 step 7.
 type BurnResponse struct {
 	Relay string `json:"relay"`
 }

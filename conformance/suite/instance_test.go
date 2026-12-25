@@ -12,8 +12,7 @@ var (
 	zeroSignature = shyake.EncodeBase64(make([]byte, shyake.DSASignatureSize))
 	zeroPow       = shyake.EncodeBase64(make([]byte, shyake.PowNonceSize))
 
-	// SPEC.md §4.1.1: IPv4 hosts outside 10/8, 127/8, 172.16/12, 192.168/16,
-	// or with leading zeros in any octet, are invalid.
+	// SPEC.md §4.1.1.
 	invalidIPv4Hosts = []struct {
 		name string
 		host string
@@ -40,8 +39,7 @@ type instanceEnv struct {
 	unlistedPeer *MockPeer
 }
 
-// TestInstance runs the Instance Conformance profile of SPEC.md §19.3 against
-// the server command in SHYAKE_SUITE_SERVER.
+// SPEC.md §19.3.
 func TestInstance(t *testing.T) {
 	serverCmd := os.Getenv(EnvServer)
 	if serverCmd == "" {
@@ -173,7 +171,7 @@ func TestInstance(t *testing.T) {
 	t.Run("NotifyChannel", func(t *testing.T) {
 		testInstanceNotifyChannel(t, env)
 	})
-	// SPEC.md §13.4, §19.3: scan every instance's logs before stopping them.
+	// SPEC.md §13.4, §19.3.
 	t.Run("LogAudit", func(t *testing.T) {
 		auditor.AssertClean(t, "open", openInst)
 		auditor.AssertClean(t, "invite", inviteInst)
