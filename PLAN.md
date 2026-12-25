@@ -79,8 +79,9 @@ Then, in this order:
    - The public API, and the objects of an identity: `address`, `text_form`, `endorsement`, `burn`,
      `replacement`, `fingerprint`, `recovery_phrase`, `randomart`. Done.
    - Mail: `key_slot`, `content_encryption`, `padme`, `sealed_content`, `envelope`,
-     `mail_verification`, `file_parts`, `reply_all`.
-   - `export`, `identity_change`, `request`, `notify`, `link`, `pow`.
+     `mail_verification`, `file_parts`, `reply_all`, and `identity_change`, which
+     `mail_verification` needs.
+   - `export`, `request`, `notify`, `link`, `pow`.
    - The JSON answers and the HTTP requests, as client/posix needs them.
    - The public API reports a failure with the reason code of conformance/README.md. It has an
      explicit initialization, and a shared library exports only its functions.
