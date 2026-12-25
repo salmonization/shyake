@@ -6,14 +6,13 @@
 #define LOCAL_MIN 4
 #define LOCAL_MAX 32
 #define LABEL_MAX 63
-#define HOST_MAX  250
 #define PORT_MAX  5
 
 #define DEFAULT_PORT	 ":443"
 #define DEFAULT_PORT_LEN 4
 
 struct shyake_host {
-	char text[HOST_MAX + 1];
+	char text[SHYAKE_HOST_MAX + 1];
 };
 
 static bool is_lower(u8 c)
@@ -137,7 +136,7 @@ static bool host_ok(const u8 *s, usize len)
 {
 	usize n = until(s, len, ':');
 
-	if (len > HOST_MAX)
+	if (len > SHYAKE_HOST_MAX)
 		return false;
 	if (n < len && !port_ok(s + n + 1, len - n - 1))
 		return false;
@@ -184,16 +183,14 @@ enum shyake_status shy_address_read(struct shyake_address *address,
 static enum shyake_status make_address(struct shyake_address **out,
 				       const u8 *text, usize len)
 {
-	struct shyake_address *address = shy_alloc(sizeof(*address));
-	enum shyake_status     status;
+	struct shyake_address *address;
 
+	if (!address_ok(text, len))
+		return SHYAKE_ERR_NONCANONICAL_ADDRESS;
+	address = shy_alloc(sizeof(*address));
 	if (!address)
 		return SHYAKE_ERR_MEMORY;
-	status = shy_address_read(address, text, len);
-	if (status) {
-		shyake_address_free(address);
-		return status;
-	}
+	memcpy(address->text, text, len);
 	*out = address;
 	return SHYAKE_OK;
 }

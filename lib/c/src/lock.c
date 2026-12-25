@@ -3,9 +3,10 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 
+#include "crypto.h"
 #include "lock.h"
 
-enum shy_err shy_start_once(enum shy_err (*start)(void))
+enum shy_err shy_init(void)
 {
 	static atomic_bool     started;
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -16,7 +17,7 @@ enum shy_err shy_start_once(enum shy_err (*start)(void))
 	if (pthread_mutex_lock(&lock) != 0)
 		return SHY_ERR_INTERNAL;
 	if (!atomic_load_explicit(&started, memory_order_relaxed)) {
-		err = start();
+		err = shy_start();
 		if (!err)
 			atomic_store_explicit(&started, true,
 					      memory_order_release);

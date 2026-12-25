@@ -34,7 +34,7 @@ shy_read_u64
 shy_scrypt
 shy_sha256
 shy_sign_object
-shy_start_once
+shy_start
 shy_status
 shy_verify_object
 shy_wipe

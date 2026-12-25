@@ -14,7 +14,7 @@ _Static_assert(SHY_AEAD_TAG_LEN == crypto_aead_chacha20poly1305_ietf_ABYTES,
 	       "tag");
 _Static_assert(SHY_SHA256_LEN == crypto_auth_hmacsha256_BYTES, "hash");
 
-static enum shy_err start(void)
+enum shy_err shy_start(void)
 {
 	u8	     probe[1];
 	enum shy_err err;
@@ -28,11 +28,6 @@ static enum shy_err start(void)
 	if (!err && sodium_init() < 0)
 		err = SHY_ERR_INTERNAL;
 	return err;
-}
-
-enum shy_err shy_init(void)
-{
-	return shy_start_once(start);
 }
 
 /*

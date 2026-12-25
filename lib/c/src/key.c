@@ -140,9 +140,14 @@ enum shyake_status
 shyake_recovery_secret_phrase(char *out, size_t size,
 			      const struct shyake_recovery_secret *secret)
 {
+	enum shyake_status status;
+
 	if (!out || size < SHYAKE_PHRASE_SIZE || !secret)
 		return SHYAKE_ERR_ARGUMENT;
-	return shy_phrase_encode(out, secret->seed);
+	status = shy_phrase_encode(out, secret->seed);
+	if (status)
+		shy_wipe(out, size);
+	return status;
 }
 
 const struct shyake_public_key *

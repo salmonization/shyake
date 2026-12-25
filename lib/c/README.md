@@ -123,7 +123,7 @@ make test-asan      # the tests under AddressSanitizer and UndefinedBehaviorSani
 make test-tsan      # the start of the library under ThreadSanitizer
 make fuzz           # each fuzz target for FUZZ_TIME seconds, 60 by default
 make check-symbols  # both libraries define the listed functions and no others
-make check-platform # pthread, libsodium, and system headers stay in their three files
+make check-platform # pthread, libsodium, and system calls each stay in their one file
 make check-vendor   # third_party/ is the upstream release, byte for byte (needs the network)
 make check-format   # clang-format, on our own code only
 make format

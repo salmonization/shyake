@@ -45,7 +45,7 @@ enum shyake_status shyake_base64url_decode(uint8_t *out, size_t size,
 	int   value;
 	u8   *next = out;
 
-	if (!out_len || (!text && len) || (!out && need) || size < need)
+	if (!out_len || (!text && len) || (!out && size) || size < need)
 		return SHYAKE_ERR_ARGUMENT;
 	*out_len = 0;
 	if (len % 4 == 1)

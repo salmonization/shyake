@@ -48,7 +48,8 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 	parsed = shyake_address_parse(&a, text, len);
 	canonicalized = shyake_address_canonicalize(&canonical, text, len);
 	check(text, len, parsed, canonicalized,
-	      canonical ? shyake_address_text(canonical) : NULL, 255);
+	      canonical ? shyake_address_text(canonical) : NULL,
+	      SHYAKE_ADDRESS_MAX);
 	if (canonical) {
 		text = shyake_address_text(canonical);
 		REQUIRE(shyake_address_parse(&again, text, strlen(text)) ==
@@ -65,7 +66,8 @@ int LLVMFuzzerTestOneInput(const u8 *data, usize len)
 	parsed = shyake_host_parse(&h, text, len);
 	canonicalized = shyake_host_canonicalize(&canonical_host, text, len);
 	check(text, len, parsed, canonicalized,
-	      canonical_host ? shyake_host_text(canonical_host) : NULL, 250);
+	      canonical_host ? shyake_host_text(canonical_host) : NULL,
+	      SHYAKE_HOST_MAX);
 	shyake_host_free(h);
 	shyake_host_free(canonical_host);
 	return 0;

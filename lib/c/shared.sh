@@ -4,6 +4,7 @@
 # Usage: shared.sh build <directory> <compiler arguments>...
 #        shared.sh check <directory> <list of exports>
 set -eu
+export LC_ALL=C
 
 here=$(cd "$(dirname "$0")" && pwd)
 version=$(sed -n 's/^#define SHYAKE_VERSION "\(.*\)"$/\1/p' \
@@ -47,15 +48,15 @@ check() {
 	case $system in
 	Darwin)
 		otool -L "$dir/$file" | grep -F "@rpath/$name (compatibility version $minor.0, current version $version)"
-		$NM -P -g "$dir/$file"
+		$NM -P -g "$dir/$file" >"$dir/shared-symbols"
 		;;
 	*)
 		readelf -d "$dir/$file" | grep -F "soname: [$name]"
-		$NM -P -D "$dir/$file"
+		$NM -P -D "$dir/$file" >"$dir/shared-symbols"
 		;;
-	esac >"$dir/shared-check"
-	sed -n 's/^_\{0,1\}\([^ ]*\) [A-TV-Z] .*/\1/p' "$dir/shared-check" |
-		LC_ALL=C sort | diff "$1" -
+	esac
+	sed -n 's/^_\{0,1\}\([^ ]*\) [A-TV-Z] .*/\1/p' "$dir/shared-symbols" |
+		sort | diff "$1" -
 }
 
 "$mode" "$@"

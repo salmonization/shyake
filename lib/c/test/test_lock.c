@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "check.h"
+#include "crypto.h"
 #include "lock.h"
 
 #define THREADS 16
@@ -14,7 +15,7 @@ static int value;
 
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 
-static enum shy_err start(void)
+enum shy_err shy_start(void)
 {
 	const struct timespec until_all_wait = { .tv_nsec = 20000000 };
 
@@ -34,7 +35,7 @@ struct thread {
 
 /*
  * ThreadSanitizer keeps the last four accesses to an address. More readers
- * would push out the write of start().
+ * would push out the write of shy_start().
  */
 static void *run(void *arg)
 {
@@ -47,7 +48,7 @@ static void *run(void *arg)
 	if (t->late)
 		nanosleep(&until_started, NULL);
 	for (i = 0; i < ROUNDS; i++)
-		if (shy_start_once(start) == SHY_OK && t->late && value != 42)
+		if (shy_init() == SHY_OK && t->late && value != 42)
 			t->wrong++;
 	return NULL;
 }
@@ -58,7 +59,7 @@ int main(void)
 	int	      i;
 
 	check_case("a start that fails runs again");
-	CHECK_ERR(shy_start_once(start), SHY_ERR_RANDOM);
+	CHECK_ERR(shy_init(), SHY_ERR_RANDOM);
 	CHECK(calls == 1);
 
 	check_case("one start for all threads");
@@ -74,7 +75,7 @@ int main(void)
 		CHECK(threads[i].wrong == 0);
 	}
 	CHECK(calls == 3);
-	CHECK_OK(shy_start_once(start));
+	CHECK_OK(shy_init());
 	CHECK(calls == 3);
 	return check_done("test_lock");
 }

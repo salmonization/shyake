@@ -209,13 +209,14 @@ test: $(TESTS)
 $(B)/example: README.md include/shyake.h $(B)/shared
 	sed -n '/^```c$$/,/^```$$/p' README.md | sed '1d;$$d' >$(B)/example.c
 	$(CC) -std=c11 -pedantic $(WARNINGS) -Iinclude $(CFLAGS) $(LDFLAGS) \
-		-o $@ $(B)/example.c -L$(B) -lshyake -Wl,-rpath,$(B)
+		-o $@ $(B)/example.c -L$(B) -lshyake -Wl,-rpath,"$$(cd $(B) && pwd)"
 test-shared: $(B)/example $(B)/vector
 	mkdir -p $(B)/endorsements
 	$(B)/vector $(VECTORS) endorsement.json hex encoded $(B)/endorsements
-	test "$$($(B)/example $(B)/endorsements/valid-salmon_kem_1)" = \
-		"e6e7cc921fc64c3b until 1768015200"
-	test "$$($(B)/example $(B)/endorsements/invalid_decode-bad_magic)" = \
+	dir=$$(cd $(B) && pwd) && cd / && \
+	test "$$("$$dir/example" "$$dir/endorsements/valid-salmon_kem_1")" = \
+		"e6e7cc921fc64c3b until 1768015200" && \
+	test "$$("$$dir/example" "$$dir/endorsements/invalid_decode-bad_magic")" = \
 		bad_magic
 
 # 1 GiB of memory.
@@ -323,10 +324,15 @@ check-symbols: $(LIB) $(B)/shared
 	LC_ALL=C sort test/symbols.txt test/exports.txt | diff - $(B)/symbols
 	NM='$(NM)' ./shared.sh check $(B) test/exports.txt
 
+PLATFORM = check() { \
+		found=`grep -lE "$$2" include/*.h src/*.[ch]`; \
+		echo "$$1:" $$found; test "$$found" = "$$1"; \
+	} && check
 check-platform:
-	grep -lE '#[ ]*include <(pthread|sodium|unistd|sys/)|pthread_|sodium_' \
-		src/*.[ch] | tr '\n' ' ' | \
-		grep -x 'src/lock.c src/random.c src/sodium.c '
+	$(PLATFORM) src/lock.c 'pthread|[Aa]tomic'
+	$(PLATFORM) src/sodium.c 'sodium(\.h|/|_)'
+	$(PLATFORM) src/random.c \
+		'unistd\.h|["<]sys/|syscall|getrandom|getentropy|arc4random'
 
 check-vendor:
 	third_party/vendor.sh check

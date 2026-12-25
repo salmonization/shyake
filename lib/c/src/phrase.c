@@ -112,11 +112,10 @@ enum shyake_status shy_phrase_decode(u8		 seed[SHY_MLDSA_SEED_LEN],
 {
 	u8		   bits[BITS_LEN] = { 0 };
 	u8		   want = 0;
-	enum shyake_status status;
+	enum shyake_status status = SHYAKE_ERR_WORD_COUNT;
 
-	if (!has_word_count(phrase, len))
-		return SHYAKE_ERR_WORD_COUNT;
-	status = read_words(bits, phrase, len, short_words);
+	if (has_word_count(phrase, len))
+		status = read_words(bits, phrase, len, short_words);
 	if (!status)
 		status = checksum(&want, bits);
 	if (!status && want != bits[SHY_MLDSA_SEED_LEN])
