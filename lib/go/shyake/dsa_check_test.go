@@ -16,7 +16,7 @@ func withField(sk []byte, at int, v byte) (DSAPublicKey, []byte) {
 	var pub DSAPublicKey
 	priv.Public().(*mldsa87.PublicKey).Pack((*[DSAPublicKeySize]byte)(&pub))
 	sha3.ShakeSum256(out[64:128], pub[:])
-	copy(out[dsaT0At:], dsaT0(out))
+	dsaT0(out, (*[dsaK * dsaT0Bytes]byte)(out[dsaT0At:]))
 	return pub, out
 }
 
