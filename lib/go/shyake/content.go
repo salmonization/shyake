@@ -101,7 +101,7 @@ func ParseContent(b []byte) (*Content, error) {
 			return nil, malformed(reason, "recipients")
 		}
 	}
-	subject := r.var16("subject")
+	subject := r.borrowVar16("subject")
 	if r.err == nil {
 		if reason := subjectReason(subject); reason != "" {
 			return nil, malformed(reason, "subject")

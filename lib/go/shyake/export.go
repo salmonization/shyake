@@ -190,7 +190,7 @@ func parseExportPayload(b []byte) (*ExportPayload, error) {
 	for i := 0; i < n && r.err == nil; i++ {
 		var k KEMEntry
 		r.fixed(k.Secret[:], "kem_secret")
-		e := r.next(EndorsementSize, "endorsement")
+		e := r.borrow(EndorsementSize, "endorsement")
 		if r.err != nil {
 			wipe(k.Secret[:])
 			break
@@ -238,7 +238,7 @@ func parseExportPayload(b []byte) (*ExportPayload, error) {
 		r.fail(ReasonListLength, "statements")
 	}
 	for i := 0; i < ns && r.err == nil; i++ {
-		s := r.var32("statements")
+		s := r.borrowVar32("statements")
 		if r.err != nil {
 			break
 		}
@@ -415,9 +415,9 @@ func parseExportContainer(b []byte) (*exportContainer, error) {
 	if r.err == nil && (c.log2n < MinLog2N || c.log2n > MaxLog2N) {
 		return nil, malformed(ReasonScryptCost, "log2_n")
 	}
-	c.salt = bytes.Clone(r.next(exportSaltSize, "salt"))
-	c.nonce = bytes.Clone(r.next(chacha20poly1305.NonceSize, "nonce"))
-	c.ciphertext = bytes.Clone(r.var32("ciphertext"))
+	c.salt = bytes.Clone(r.borrow(exportSaltSize, "salt"))
+	c.nonce = bytes.Clone(r.borrow(chacha20poly1305.NonceSize, "nonce"))
+	c.ciphertext = bytes.Clone(r.borrowVar32("ciphertext"))
 	if err := r.end(); err != nil {
 		return nil, err
 	}

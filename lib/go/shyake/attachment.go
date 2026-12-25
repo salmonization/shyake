@@ -73,7 +73,7 @@ func (w *writer) attachment(a *Attachment) {
 
 func (r *reader) attachment() Attachment {
 	var a Attachment
-	name := r.var16("name")
+	name := r.borrowVar16("name")
 	if r.err != nil {
 		return a
 	}
@@ -100,7 +100,7 @@ func (r *reader) attachment() Attachment {
 		}
 		a.Part = p
 	}
-	a.Data = bytes.Clone(r.var32("data"))
+	a.Data = bytes.Clone(r.borrowVar32("data"))
 	return a
 }
 
