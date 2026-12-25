@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import config from '../workerd/shyake.capnp?raw';
 import reserved from '../../../conformance/vectors/reserved_addresses.json';
 
-function parse(text: string): {v4: boolean; n: bigint} {
+function parseIp(text: string): {v4: boolean; n: bigint} {
   if (/^[0-9.]+$/.test(text)) {
     return {
       v4: true,
@@ -31,7 +31,7 @@ function parse(text: string): {v4: boolean; n: bigint} {
 
 function covers(cidr: string, addr: {v4: boolean; n: bigint}): boolean {
   const [net, bits] = cidr.split('/');
-  const p = parse(net);
+  const p = parseIp(net);
   if (p.v4 !== addr.v4) return false;
   const shift = BigInt((p.v4 ? 32 : 128) - Number(bits));
   return p.n >> shift === addr.n >> shift;
@@ -44,7 +44,7 @@ const deny = [
 describe('workerd/shyake.capnp denies the reserved addresses of SPEC.md §10.5', () => {
   it('has the blocks', () => expect(deny.length).toBe(22));
   for (const v of reserved.addresses) {
-    const addr = parse(v.address);
+    const addr = parseIp(v.address);
     const mapped = !addr.v4 && addr.n >> 32n === 0xffffn;
     const want = v.reserved || mapped;
     it(`${v.address} ${want ? 'denied' : 'allowed'}`, () => {

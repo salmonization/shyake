@@ -1,7 +1,14 @@
 import {isAddress} from './address';
-import {toBase64url, toHex, utf8} from './bytes';
-import {PUBLIC_KEY_SIZE, fingerprint, verify} from './crypto';
+import {toBase64url, utf8} from './bytes';
+import {
+  FingerprintHex,
+  PUBLIC_KEY_SIZE,
+  fingerprint,
+  fingerprintHex,
+  verify,
+} from './crypto';
 import {JsonError, JsonValue, Members, binary} from './json';
+import {ReplacementStatement} from './objects';
 
 /** SPEC.md §8.7 and §9.5.12. */
 export const MAX_LINKS = 4;
@@ -65,21 +72,26 @@ export type LinkReason =
   | 'openpgp_signature_length'
   | 'signature_invalid';
 
-/**
- * The checks of SPEC.md §9.5.12 on a link that account stores. known holds
- * the account's current fingerprint and the `old_fingerprint` of each of its
- * statements, in lowercase hex. The ML-DSA signature comes last, as the
- * costliest check.
- */
+/** SPEC.md §9.5.12. */
+export function accountFingerprints(
+  current: Uint8Array,
+  statements: Pick<ReplacementStatement, 'oldFingerprint'>[],
+): Set<FingerprintHex> {
+  return new Set(
+    [current, ...statements.map(s => s.oldFingerprint)].map(fingerprintHex),
+  );
+}
+
+/** SPEC.md §9.5.12. */
 export async function checkLinkToStore(
   account: string,
   l: Link,
-  known: ReadonlySet<string>,
+  known: ReadonlySet<FingerprintHex>,
 ): Promise<LinkReason | null> {
   const t = parseLinkText(l.text);
   if (t === null) return 'link_text';
   if (t.address !== account) return 'address_mismatch';
-  const fp = toHex(await fingerprint(l.identityKey, l.recoveryKey));
+  const fp = fingerprintHex(await fingerprint(l.identityKey, l.recoveryKey));
   if (fp !== t.fingerprint) return 'fingerprint_mismatch';
   if (!known.has(fp)) return 'not_account_identity';
   const n = l.openpgpSignature.length;

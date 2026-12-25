@@ -19,12 +19,17 @@ import {SIGNATURE_SIZE, fingerprint, sha256, verify} from './crypto';
 import {ApiError, ERRORS, ErrorCode, Result, fail, isErrorCode} from './errors';
 import {BodyError, identityBody, parseIdentity} from './identity';
 import {JsonError, Members, binary, parseJsonObject} from './json';
-import {TooManyLinks, checkLinkToStore, parseLinks} from './link';
+import {
+  TooManyLinks,
+  accountFingerprints,
+  checkLinkToStore,
+  parseLinks,
+} from './link';
+import {checkEnvelope, hashEnvelope} from './mail';
 import {
   MAX_VALIDITY,
   decodeBurn,
   decodeEndorsement,
-  decodeEnvelope,
   decodeReplacement,
   endorsementCurrent,
   verifyBurn,
@@ -41,7 +46,7 @@ import {
   requestSigningBytes,
 } from './protocol';
 import {RateLimiter} from './ratelimit';
-import {Auth, Entry, InstanceStore, Mail} from './store';
+import {Auth, Entry, InstanceStore} from './store';
 
 export {InstanceStore};
 
@@ -360,16 +365,16 @@ async function putLinks(c: Ctx): Promise<Response> {
   const auth = await authenticate(c, 'identity', address);
   const id = unwrap(await c.store.identity(address));
   if (!equal(id.identityKey, auth.key)) fail('auth_failed');
-  const known = new Set([
-    toHex(await fingerprint(id.identityKey, id.recoveryKey)),
-    ...id.replacements.map(r => toHex(decodeReplacement(r).oldFingerprint)),
-  ]);
+  const known = accountFingerprints(
+    await fingerprint(id.identityKey, id.recoveryKey),
+    id.replacements.map(decodeReplacement),
+  );
   for (const l of links) {
     if ((await checkLinkToStore(address, l, known)) !== null) {
       fail('malformed_object');
     }
   }
-  unwrap(await c.store.putLinks(auth, links));
+  unwrap(await c.store.putLinks(auth, links, known));
   return json(200, {});
 }
 
@@ -385,27 +390,16 @@ function checkSize(c: Ctx, env: Uint8Array): void {
   if (env.length > c.cfg.maxEnvelopeSize) fail('envelope_too_large');
 }
 
-async function decodeMail(env: Uint8Array, mailId: Uint8Array) {
-  const e = object(() => decodeEnvelope(env));
-  const mail: Mail = {
-    mailId,
-    envelope: env,
-    sender: e.sender,
-    recipient: e.recipient,
-    createdAt: Number(e.createdAt),
-  };
-  return {e, mail};
-}
-
 /** SPEC.md §10.1 to §10.3. */
 async function submitMail(c: Ctx): Promise<Response> {
   const m = body(c);
   const env = member(() => binary(m.string('envelope')));
   checkSize(c, env);
-  const mailId = await sha256(env);
+  const hashed = await hashEnvelope(env);
+  const {mailId} = hashed;
   await checkPow(c, mailId, pow(c.req.headers.get('shyake-pow')));
   const auth = await authenticate(c, 'identity');
-  const {e, mail} = await decodeMail(env, mailId);
+  const {e, mail} = object(() => checkEnvelope(hashed));
   if (e.sender !== auth.address) fail('malformed_object');
   if (!within(e.createdAt, c.now)) fail('time_out_of_window');
   const answer = {mail_id: toHex(mailId)};
@@ -588,9 +582,10 @@ async function receiveRelay(c: Ctx): Promise<Response> {
   const env = member(() => binary(m.string('envelope')));
   const nonce = member(() => binary(m.string('pow')));
   checkSize(c, env);
-  const mailId = await sha256(env);
+  const hashed = await hashEnvelope(env);
+  const {mailId} = hashed;
   await checkPow(c, mailId, nonce);
-  const {e, mail} = await decodeMail(env, mailId);
+  const {e, mail} = object(() => checkEnvelope(hashed));
   if (hostOf(e.recipient) !== c.cfg.host) fail('account_not_found');
   const checks = unwrap(
     await c.store.relayChecks(e.recipient, e.sender, mailId),
@@ -708,8 +703,8 @@ const accounts = new RateLimiter();
 /** SPEC.md §13.4. */
 function limit(limiter: RateLimiter, key: string, perMinute: number): void {
   if (perMinute === 0) return;
-  const wait = limiter.wait(key, perMinute);
-  if (wait > 0) throw new ApiError('rate_limited', 429, wait);
+  const seconds = limiter.retryAfter(key, perMinute);
+  if (seconds > 0) throw new ApiError('rate_limited', 429, seconds);
 }
 
 async function api(

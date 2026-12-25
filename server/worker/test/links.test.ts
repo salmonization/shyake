@@ -1,10 +1,11 @@
 import {SELF, env, runInDurableObject} from 'cloudflare:test';
 import {describe, expect, it, vi} from 'vitest';
 import {Writer, concat, toBase64url, toHex, utf8} from '../src/bytes';
-import {fingerprint, sha256} from '../src/crypto';
+import {FingerprintHex, fingerprint, sha256} from '../src/crypto';
 import {ExportRecord, encodeHeader, encodeRecord} from '../src/exportfmt';
 import {
   Link,
+  accountFingerprints,
   checkLinkToStore,
   linkJson,
   parseLinkText,
@@ -184,7 +185,7 @@ interface Inside {
   putLinks: InstanceStore['putLinks'];
 }
 
-function inside<T>(fn: (o: Inside) => T): Promise<T> {
+function inside<T>(fn: (o: Inside) => T | Promise<T>): Promise<T> {
   const stub = env.SHYAKE_STORE.get(env.SHYAKE_STORE.idFromName('instance'));
   return runInDurableObject(stub, (o: InstanceStore) =>
     fn(o as unknown as Inside),
@@ -220,12 +221,10 @@ describe('link vectors (conformance/vectors/link.json)', () => {
     recovery_key: string;
     replacements: string[];
   }) {
-    return new Set([
-      toHex(await fingerprint(key(id.identity_key), key(id.recovery_key))),
-      ...id.replacements.map(r =>
-        toHex(decodeReplacement(Uint8Array.fromHex(r)).oldFingerprint),
-      ),
-    ]);
+    return accountFingerprints(
+      await fingerprint(key(id.identity_key), key(id.recovery_key)),
+      id.replacements.map(r => decodeReplacement(Uint8Array.fromHex(r))),
+    );
   }
   for (const v of linkVectors.store_valid) {
     it(`stores store_valid ${v.name}`, async () => {
@@ -420,6 +419,67 @@ describe('PUT accounts/<address>/links (SPEC.md §9.5.12)', () => {
   });
 });
 
+async function fingerprintsOf(a: Account, old: Uint8Array[] = []) {
+  return accountFingerprints(
+    await fingerprint(a.identityKey, a.recoveryKey),
+    old.map(oldFingerprint => ({oldFingerprint})),
+  );
+}
+
+describe('links checked against other fingerprints than the stored ones', () => {
+  it('stores them only for exactly the fingerprints of the account', async () => {
+    const first = await registered();
+    const a = await replace(first);
+    const auth: Auth = {
+      address: a.address,
+      kind: 'identity',
+      key: a.identityKey,
+    };
+    const l = await makeLink(a);
+    const old = await fingerprint(first.identityKey, first.recoveryKey);
+    const other = await newAccount();
+    const wrong = [
+      new Set<FingerprintHex>(),
+      await fingerprintsOf(a),
+      await fingerprintsOf(first),
+      await fingerprintsOf(other, [old]),
+      await fingerprintsOf(a, [old, new Uint8Array(32)]),
+    ];
+    for (const known of wrong) {
+      expect(await inside(o => o.putLinks(auth, [l], known))).toEqual({
+        error: 'internal_error',
+      });
+      expect(await linkRows(a.address)).toBe(0);
+    }
+    const right = await fingerprintsOf(a, [old]);
+    expect(await inside(o => o.putLinks(auth, [l], right))).toEqual({
+      ok: null,
+    });
+    expect(await linkRows(a.address)).toBe(1);
+  });
+
+  it('stores nothing when a key changes while the object hashes the keys', async () => {
+    const a = await registered();
+    const auth: Auth = {
+      address: a.address,
+      kind: 'identity',
+      key: a.identityKey,
+    };
+    const l = await makeLink(a);
+    const known = await fingerprintsOf(a);
+    const r = await inside(o => {
+      const pending = o.putLinks(auth, [l], known);
+      o.sql.exec(
+        'UPDATE accounts SET recovery_key = identity_key WHERE address = ?',
+        a.address,
+      );
+      return pending;
+    });
+    expect(r).toEqual({error: 'internal_error'});
+    expect(await linkRows(a.address)).toBe(0);
+  });
+});
+
 describe('links and concurrent changes of the account', () => {
   it('stores nothing once the account is destroyed or replaced', async () => {
     const a = await registered();
@@ -429,8 +489,9 @@ describe('links and concurrent changes of the account', () => {
       kind: 'identity',
       key: a.identityKey,
     };
+    const known = await fingerprintsOf(a);
     await replace(a);
-    expect(await inside(o => o.putLinks(auth, [l]))).toEqual({
+    expect(await inside(o => o.putLinks(auth, [l], known))).toEqual({
       error: 'auth_failed',
     });
     const b = await registered();
@@ -440,8 +501,9 @@ describe('links and concurrent changes of the account', () => {
       key: b.identityKey,
     };
     const lb = await makeLink(b);
+    const knownB = await fingerprintsOf(b);
     await call('DELETE', `accounts/${b.address}`, {as: b, key: 'recovery'});
-    expect(await inside(o => o.putLinks(authB, [lb]))).toEqual({
+    expect(await inside(o => o.putLinks(authB, [lb], knownB))).toEqual({
       error: 'account_destroyed',
     });
     expect(await linkRows(a.address)).toBe(0);

@@ -265,6 +265,52 @@ describe('login (SPEC.md §9.6)', () => {
   });
 });
 
+async function addClosedChannel(address: string, tag: string) {
+  await runInDurableObject(store(), (o: InstanceStore) => {
+    (o as unknown as {sql: SqlStorage}).sql.exec(
+      'INSERT INTO channels (tag, address, opened) VALUES (?, ?, 0)',
+      tag,
+      address,
+    );
+  });
+}
+
+function channelRows(address: string): Promise<number> {
+  return runInDurableObject(
+    store(),
+    (o: InstanceStore) =>
+      (o as unknown as {sql: SqlStorage}).sql
+        .exec('SELECT count(*) AS n FROM channels WHERE address = ?', address)
+        .one().n as number,
+  );
+}
+
+describe('rows of channels whose WebSocket is gone', () => {
+  it('do not count toward the limit of an account', async () => {
+    const a = await registered();
+    const chs = [];
+    for (let i = 0; i < 7; i++) chs.push(await login(a));
+    await addClosedChannel(a.address, 'gone-1');
+    await addClosedChannel(a.address, 'gone-2');
+    chs.push(await login(a));
+    expect(await channelRows(a.address)).toBe(8);
+    const {ch, challenge} = await open();
+    ch.ws.send(await loginMessage(a, challenge));
+    expect(await ch.closed).toBe(4003);
+    for (const c of chs) c.ws.close();
+  });
+
+  it('are deleted when a mail is announced', async () => {
+    const a = await registered();
+    const ch = await login(a);
+    await addClosedChannel(a.address, 'gone-3');
+    expect((await send(a, await envelope(a, a.address))).status).toBe(201);
+    expect(await ch.drain()).toHaveLength(2);
+    expect(await channelRows(a.address)).toBe(1);
+    ch.ws.close();
+  });
+});
+
 describe('notifications (SPEC.md §9.6)', () => {
   it('names only the folder that got an entry', async () => {
     const [from, to] = [await registered(), await registered()];
