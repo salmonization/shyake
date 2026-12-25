@@ -34,7 +34,8 @@
 
 /*
  * Starts libsodium, for which it takes one random byte. Every function that
- * needs libsodium calls it, and once it has succeeded it does nothing.
+ * needs libsodium calls it. Once it has succeeded it does nothing, and takes
+ * no lock.
  */
 enum shy_err shy_init(void);
 

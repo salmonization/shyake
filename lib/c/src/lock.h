@@ -4,9 +4,9 @@
 #include "error.h"
 
 /*
- * Runs start until it succeeds once in this process, in one thread at a time.
- * After that it returns SHY_OK without a lock. Every call gives the same start.
+ * What shy_init() runs until it succeeds once, in one thread at a time. A
+ * program defines it once: src/sodium.c, or a test.
  */
-enum shy_err shy_start_once(enum shy_err (*start)(void));
+enum shy_err shy_start(void);
 
 #endif
