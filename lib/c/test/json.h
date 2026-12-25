@@ -1,6 +1,8 @@
 #ifndef TEST_JSON_H
 #define TEST_JSON_H
 
+#include <stdbool.h>
+
 #include "types.h"
 
 enum json_type {

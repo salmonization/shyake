@@ -32,6 +32,12 @@
 #define SHY_SHA256_LEN 32
 #define SHY_HKDF_MAX   (255 * SHY_SHA256_LEN)
 
+/*
+ * Starts libsodium, for which it takes one random byte. Every function that
+ * needs libsodium calls it, and once it has succeeded it does nothing.
+ */
+enum shy_err shy_init(void);
+
 /* ML-KEM-1024.KeyGen with random d and z (FIPS 203, SPEC.md §5.1). */
 enum shy_err shy_mlkem_keypair(u8 pk[SHY_MLKEM_PK_LEN],
 			       u8 sk[SHY_MLKEM_SK_LEN]);
