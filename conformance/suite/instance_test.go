@@ -35,7 +35,10 @@ type instanceEnv struct {
 	closedClient *Client
 	quota        *Instance
 	quotaClient  *Client
+	share        *Instance
+	shareClient  *Client
 	mockPeer     *MockPeer
+	mockPeer2    *MockPeer
 	unlistedPeer *MockPeer
 }
 
@@ -61,6 +64,10 @@ func TestInstance(t *testing.T) {
 	mockPeer := NewMockPeer()
 	t.Cleanup(mockPeer.Close)
 	auditor.AllowHost(mockPeer.Host)
+
+	mockPeer2 := NewMockPeer()
+	t.Cleanup(mockPeer2.Close)
+	auditor.AllowHost(mockPeer2.Host)
 
 	unlistedPeer := NewMockPeer()
 	t.Cleanup(unlistedPeer.Close)
@@ -124,6 +131,16 @@ func TestInstance(t *testing.T) {
 		DevAllowHosts:   []string{mockPeer.Host},
 		MaxMailboxBytes: 16384,
 	})
+	shareInst := start("share", InstanceConfig{
+		Registration:       "open",
+		Federation:         "open",
+		PowBits:            defaultPowBits,
+		MaxEnvelopeSize:    defaultMaxEnvelopeSize,
+		DevAllowHosts:      []string{mockPeer.Host, mockPeer2.Host},
+		MaxMailboxBytes:    shareMaxMailboxBytes(),
+		SenderSharePercent: shareSenderPercent,
+		HostSharePercent:   shareHostPercent,
+	})
 
 	newAuditedClient := func(host string) *Client {
 		cl := NewClient(host, defaultPowBits)
@@ -144,7 +161,10 @@ func TestInstance(t *testing.T) {
 		closedClient: newAuditedClient(closedInst.Host),
 		quota:        quotaInst,
 		quotaClient:  newAuditedClient(quotaInst.Host),
+		share:        shareInst,
+		shareClient:  newAuditedClient(shareInst.Host),
 		mockPeer:     mockPeer,
+		mockPeer2:    mockPeer2,
 		unlistedPeer: unlistedPeer,
 	}
 
@@ -162,6 +182,7 @@ func TestInstance(t *testing.T) {
 	t.Run("Blocks", func(t *testing.T) { testInstanceBlocks(t, env) })
 	t.Run("BurnAndRecords", func(t *testing.T) { testInstanceBurnAndRecords(t, env) })
 	t.Run("RelayInbound", func(t *testing.T) { testInstanceRelayInbound(t, env) })
+	t.Run("InboxShares", func(t *testing.T) { testInstanceInboxShares(t, env) })
 	t.Run("OutboundGuardsAndRelay", func(t *testing.T) {
 		testInstanceOutboundGuardsAndRelay(t, env)
 	})
@@ -177,6 +198,7 @@ func TestInstance(t *testing.T) {
 		auditor.AssertClean(t, "invite", inviteInst)
 		auditor.AssertClean(t, "closed", closedInst)
 		auditor.AssertClean(t, "quota", quotaInst)
+		auditor.AssertClean(t, "share", shareInst)
 	})
 }
 
