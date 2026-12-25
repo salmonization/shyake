@@ -793,7 +793,7 @@ func encodeExportBurn(b ExportBurn) ([]byte, error) {
 }
 
 // SPEC.md §16.3.
-func CompareInstanceExports(a, b *InstanceExport) error {
+func CompareInstanceExportsIgnoringExportedAt(a, b *InstanceExport) error {
 	if a.Host != b.Host {
 		return fmt.Errorf("host mismatch: %q vs %q", a.Host, b.Host)
 	}

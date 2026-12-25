@@ -16,8 +16,8 @@ const (
 )
 
 var (
-	loopbackAddrRe = regexp.MustCompile(`127\.0\.0\.1:\d+`)
-	staticTargets  = map[string]bool{
+	loopbackAddrRe             = regexp.MustCompile(`127\.0\.0\.1:\d+`)
+	allowedRoutePatternTargets = map[string]bool{
 		"instance":   true,
 		"accounts":   true,
 		"mail":       true,
@@ -44,7 +44,7 @@ type LogViolation struct {
 	Line     string
 }
 
-const clientLoopbackIP = "127.0.0.2"
+const clientSourceLoopbackIP = "127.0.0.2"
 
 // SPEC.md §13.4.
 type LogAuditor struct {
@@ -126,7 +126,7 @@ func (a *LogAuditor) RecordInvite(code string) {
 }
 
 func (a *LogAuditor) RecordTarget(rawTarget string) {
-	if a == nil || rawTarget == "" || staticTargets[rawTarget] {
+	if a == nil || rawTarget == "" || allowedRoutePatternTargets[rawTarget] {
 		return
 	}
 	a.mu.Lock()

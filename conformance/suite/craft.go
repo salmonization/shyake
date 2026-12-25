@@ -36,17 +36,22 @@ type Account struct {
 	Endorsement *shyake.VerifiedEndorsement
 }
 
+// SPEC.md §5.5, §6.5.
+const poly1305TagSize = 16
+
 // SPEC.md §5.7.
 func (a *Account) Fingerprint() shyake.Fingerprint {
 	return shyake.FingerprintOf(a.Identity.PublicKey(), a.Recovery.PublicKey())
 }
 
 // SPEC.md §7.1, §7.2.
-func NewAccount(host, local string) (*Account, error) {
-	if local == "" {
-		n := accountCounter.Add(1)
-		local = fmt.Sprintf("user%d", n)
-	}
+func NewAccount(host string) (*Account, error) {
+	n := accountCounter.Add(1)
+	return NewNamedAccount(host, fmt.Sprintf("user%d", n))
+}
+
+// SPEC.md §7.1, §7.2.
+func NewNamedAccount(host, local string) (*Account, error) {
 	addr, err := shyake.ParseAddress(local + "@" + host)
 	if err != nil {
 		return nil, fmt.Errorf("parse address: %w", err)
@@ -226,7 +231,7 @@ func DummyKeySlot() shyake.KeySlot {
 // SPEC.md §6.5.
 func CraftValidPaddedSealedContent(plaintextLen uint64) []byte {
 	p := shyake.PaddedLen(plaintextLen)
-	out := make([]byte, p+16)
+	out := make([]byte, p+poly1305TagSize)
 	_, _ = rand.Read(out)
 	return out
 }

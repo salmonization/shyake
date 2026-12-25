@@ -8,9 +8,9 @@ import (
 )
 
 func TestCraftEndorsementMatchesLib(t *testing.T) {
-	acct, err := NewAccount("127.0.0.1:18080", "salmon")
+	acct, err := NewNamedAccount("127.0.0.1:18080", "salmon")
 	if err != nil {
-		t.Fatalf("NewAccount: %v", err)
+		t.Fatalf("NewNamedAccount: %v", err)
 	}
 	now := NowUnix()
 
@@ -44,13 +44,13 @@ func TestCraftEndorsementMatchesLib(t *testing.T) {
 }
 
 func TestCraftEnvelopeMatchesLib(t *testing.T) {
-	sender, err := NewAccount("127.0.0.1:18080", "salmon")
+	sender, err := NewNamedAccount("127.0.0.1:18080", "salmon")
 	if err != nil {
-		t.Fatalf("NewAccount sender: %v", err)
+		t.Fatalf("NewNamedAccount sender: %v", err)
 	}
-	recip, err := NewAccount("127.0.0.1:18080", "flat_white")
+	recip, err := NewNamedAccount("127.0.0.1:18080", "flat_white")
 	if err != nil {
-		t.Fatalf("NewAccount recip: %v", err)
+		t.Fatalf("NewNamedAccount recip: %v", err)
 	}
 	now := NowUnix()
 
@@ -70,7 +70,7 @@ func TestCraftEnvelopeMatchesLib(t *testing.T) {
 		t.Fatalf("Verify valid crafted envelope: %v", err)
 	}
 
-	badPad := make([]byte, 1025+16)
+	badPad := make([]byte, 1025+poly1305TagSize)
 	rawBad, err := CraftEnvelope(
 		sender.Identity, sender.Address, recip.Address, now,
 		DummyKeySlot(), DummyKeySlot(), badPad,
@@ -89,9 +89,9 @@ func TestCraftEnvelopeMatchesLib(t *testing.T) {
 }
 
 func TestCraftRequestSignatureMatchesLib(t *testing.T) {
-	acct, err := NewAccount("127.0.0.1:18080", "salmon")
+	acct, err := NewNamedAccount("127.0.0.1:18080", "salmon")
 	if err != nil {
-		t.Fatalf("NewAccount: %v", err)
+		t.Fatalf("NewNamedAccount: %v", err)
 	}
 	now := NowUnix()
 	body := []byte(`{"test":true}`)
@@ -118,9 +118,9 @@ func TestCraftRequestSignatureMatchesLib(t *testing.T) {
 }
 
 func TestCraftBurnStatementMatchesLib(t *testing.T) {
-	acct, err := NewAccount("127.0.0.1:18080", "salmon")
+	acct, err := NewNamedAccount("127.0.0.1:18080", "salmon")
 	if err != nil {
-		t.Fatalf("NewAccount: %v", err)
+		t.Fatalf("NewNamedAccount: %v", err)
 	}
 	var id shyake.MailID
 	id[0] = 0x42
