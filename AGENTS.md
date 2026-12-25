@@ -142,8 +142,8 @@ Linux kernel coding style
   single multi-line element stays as it is, as `t.Run(name, func(t *testing.T) {` does.
   [tools/golayout](tools/golayout) checks both rules, and `go -C tools/golayout run . -w <dir>`
   fixes the second.
-- Comments follow the Comments rules below. Every exported identifier has a doc comment, as Go
-  convention expects.
+- Comments follow the Comments rules below. Every exported identifier of lib/go has a doc comment,
+  as Go convention expects.
 - `golangci-lint run` is clean with the repository's [.golangci.yml](.golangci.yml).
 - Errors are values: return them, wrap with `%w`, compare with `errors.Is`.
 - Library packages never log. Servers log through the `*slog.Logger` they receive, and log the
@@ -160,14 +160,19 @@ Linux kernel coding style
 
 Code explains itself. A comment is allowed only for:
 
-- A doc comment on an exported identifier or a public C declaration: one or two sentences, with
-  the SPEC.md section it implements.
+- A doc comment on the public API: an exported identifier of lib/go, or a declaration of lib/c's
+  public header. One or two sentences, with the SPEC.md section it implements.
+- The SPEC.md section that a function, type, or constant implements, as `SPEC.md §9.5.2`. The
+  reference is the comment. It does not restate the section.
 - A rule from outside the code that the code cannot show: the protocol, a platform, or a
   dependency. Name the source, for example `SPEC.md §6.5` or the library and version.
 
 Everything else is not allowed:
 
-- No comment that narrates what the code does.
+- No comment that narrates what the code does. Outside the public API, no doc comment that only
+  says again what the name and the signature say, such as `Unblock removes a block`.
+- No comment in a test that says what the test checks. The name of the test, of the subtest, or of
+  the case says it.
 - No `TODO`, `FIXME`, `HACK`, or "temporary" comment. Fix the cause, or record the open question
   in [docs/SPEC-ISSUES.md](docs/SPEC-ISSUES.md).
 - No comment that justifies a deviation from SPEC.md. A deviation is an issue, not a comment.
