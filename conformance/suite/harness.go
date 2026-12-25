@@ -33,6 +33,7 @@ const ExitUnsupported = 3
 const (
 	defaultPowBits         = 16
 	defaultMaxEnvelopeSize = 65536
+	defaultSharePercent    = 100
 	startupTimeout         = 30 * time.Second
 	shutdownTimeout        = 5 * time.Second
 	actionTimeout          = 60 * time.Second
@@ -59,6 +60,8 @@ type InstanceConfig struct {
 	MaxEnvelopeSize     int            `json:"max_envelope_size"`
 	DevAllowHosts       []string       `json:"dev_allow_hosts,omitempty"`
 	MaxMailboxBytes     int            `json:"max_mailbox_bytes,omitempty"`
+	SenderSharePercent  int            `json:"sender_share_percent"`
+	HostSharePercent    int            `json:"host_share_percent"`
 }
 
 type Instance struct {
@@ -154,6 +157,12 @@ func StartInstance(ctx context.Context, command string, cfg InstanceConfig) (*In
 	}
 	if cfg.MaxEnvelopeSize == 0 {
 		cfg.MaxEnvelopeSize = defaultMaxEnvelopeSize
+	}
+	if cfg.SenderSharePercent == 0 {
+		cfg.SenderSharePercent = defaultSharePercent
+	}
+	if cfg.HostSharePercent == 0 {
+		cfg.HostSharePercent = defaultSharePercent
 	}
 
 	rootDir, err := os.MkdirTemp("", "shyake-suite-*")
@@ -334,6 +343,12 @@ func RunAction(
 	}
 	if cfg.MaxEnvelopeSize == 0 {
 		cfg.MaxEnvelopeSize = defaultMaxEnvelopeSize
+	}
+	if cfg.SenderSharePercent == 0 {
+		cfg.SenderSharePercent = defaultSharePercent
+	}
+	if cfg.HostSharePercent == 0 {
+		cfg.HostSharePercent = defaultSharePercent
 	}
 
 	tmpDir, err := os.MkdirTemp("", "shyake-suite-action-*")
