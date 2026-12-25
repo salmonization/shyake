@@ -3,7 +3,7 @@ const localRe = /^[a-z0-9_]{4,32}$/;
 const portRe = /^[1-9][0-9]{0,4}$/;
 const decimalRe = /^(?:0|[1-9][0-9]{0,2})$/;
 
-/** The IPv4 blocks in which SPEC.md §4.1.1 allows a host (D37). */
+/** SPEC.md §4.1.1 (D37). */
 function allowedIPv4(o: number[]): boolean {
   return (
     o[0] === 10 ||
@@ -13,7 +13,6 @@ function allowedIPv4(o: number[]): boolean {
   );
 }
 
-/** The four octets of a host name that is an IPv4 address, or null. */
 export function ipv4Of(name: string): number[] | null {
   const labels = name.split('.');
   if (!/^[0-9]+$/.test(labels[labels.length - 1])) return null;
@@ -33,7 +32,7 @@ function isName(name: string): boolean {
   );
 }
 
-/** Whether s is a canonical host (SPEC.md §4.1.1). */
+/** SPEC.md §4.1.1. */
 export function isHost(s: string): boolean {
   if (s.length > 250) return false;
   const i = s.indexOf(':');
@@ -44,7 +43,7 @@ export function isHost(s: string): boolean {
   return p <= 65535 && p !== 443 && isName(s.slice(0, i));
 }
 
-/** Whether s is a canonical address (SPEC.md §4.1.1). */
+/** SPEC.md §4.1.1. */
 export function isAddress(s: string): boolean {
   if (s.length > 255) return false;
   const i = s.indexOf('@');
@@ -53,14 +52,12 @@ export function isAddress(s: string): boolean {
   return localRe.test(local) && /[a-z]/.test(local) && isHost(s.slice(i + 1));
 }
 
-/** The canonical form of a host as a client may write it, or null. */
 export function canonicalHost(s: string): string | null {
   let h = asciiLower(s);
   if (h.endsWith(':443')) h = h.slice(0, -4);
   return isHost(h) ? h : null;
 }
 
-/** The canonical form of an address as a client may write it, or null. */
 export function canonicalAddress(s: string): string | null {
   const i = s.indexOf('@');
   if (i < 0) return null;
@@ -70,7 +67,6 @@ export function canonicalAddress(s: string): string | null {
   return isAddress(a) ? a : null;
 }
 
-/** s with A to Z in lowercase, and every other character as it is. */
 export function asciiLower(s: string): string {
   return s.replace(/[A-Z]+/g, c => c.toLowerCase());
 }

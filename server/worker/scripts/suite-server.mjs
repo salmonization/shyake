@@ -1,6 +1,3 @@
-// The server command of the conformance suite (conformance/suite/README.md):
-// starts `wrangler dev` for SHYAKE_SUITE_CONFIG, or runs the export or import
-// of SHYAKE_SUITE_ACTION through the operator's entry, then stops.
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {createReadStream, createWriteStream} from 'node:fs';

@@ -9,7 +9,7 @@ const TAG_SIZE = 16;
 /** SPEC.md §7.2. */
 export const MAX_VALIDITY = 90n * 24n * 3600n;
 
-/** A Key Endorsement (SPEC.md §6.4). */
+/** SPEC.md §6.4. */
 export interface Endorsement {
   kemKey: Uint8Array;
   notBefore: bigint;
@@ -18,7 +18,7 @@ export interface Endorsement {
   signature: Uint8Array;
 }
 
-/** An Envelope (SPEC.md §6.5). */
+/** SPEC.md §6.5. */
 export interface Envelope {
   sender: string;
   recipient: string;
@@ -30,7 +30,7 @@ export interface Envelope {
   signature: Uint8Array;
 }
 
-/** A Burn Statement (SPEC.md §6.7). */
+/** SPEC.md §6.7. */
 export interface BurnStatement {
   mailId: Uint8Array;
   actor: string;
@@ -39,7 +39,7 @@ export interface BurnStatement {
   signature: Uint8Array;
 }
 
-/** An Identity Replacement Statement (SPEC.md §6.8). */
+/** SPEC.md §6.8. */
 export interface ReplacementStatement {
   address: string;
   oldFingerprint: Uint8Array;
@@ -50,10 +50,7 @@ export interface ReplacementStatement {
   signature: Uint8Array;
 }
 
-/**
- * The encapsulation key check of FIPS 203, Section 7.2: every 12-bit
- * coefficient of the encoded vector is below q = 3329.
- */
+/** FIPS 203, Section 7.2. */
 export function kemKeyValid(ek: Uint8Array): boolean {
   if (ek.length !== KEM_KEY_SIZE) return false;
   for (let i = 0; i < 1536; i += 3) {
@@ -64,7 +61,7 @@ export function kemKeyValid(ek: Uint8Array): boolean {
   return true;
 }
 
-/** The Padmé function of SPEC.md §6.6. */
+/** SPEC.md §6.6. */
 export function padme(l: number): number {
   const e = 31 - Math.clz32(l);
   const s = 32 - Math.clz32(e);
@@ -72,7 +69,7 @@ export function padme(l: number): number {
   return Math.ceil(l / step) * step;
 }
 
-/** The rule of SPEC.md §6.5 on the length of sealed content. */
+/** SPEC.md §6.5. */
 export function sealedLengthValid(sealedLength: number): boolean {
   const p = sealedLength - TAG_SIZE;
   return p >= 1024 && padme(p) === p;
@@ -218,7 +215,7 @@ export function mailIdOf(envelope: Uint8Array): Promise<Uint8Array> {
   return sha256(envelope);
 }
 
-/** Whether now is in the validity period, with the skew of SPEC.md §7.2. */
+/** SPEC.md §7.2. */
 export function endorsementCurrent(e: Endorsement, now: bigint): boolean {
   return e.notBefore <= now + 300n && now <= e.notAfter + 300n;
 }

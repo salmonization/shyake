@@ -55,10 +55,7 @@ export function toBase64url(b: Uint8Array): string {
   return b.toBase64({alphabet: 'base64url', omitPadding: true});
 }
 
-/**
- * SPEC.md §6.2: base64url without padding, and zero unused bits. A text is
- * accepted only when it is the one text of the bytes it decodes to.
- */
+/** SPEC.md §6.2. */
 export function fromBase64url(s: string): Uint8Array | null {
   let b: Uint8Array;
   try {
@@ -74,7 +71,7 @@ export function fromBase64url(s: string): Uint8Array | null {
 
 const MAX_U64 = (1n << 64n) - 1n;
 
-/** A strict decoder of the encoding rules of SPEC.md §6.1. */
+/** SPEC.md §6.1. */
 export class Reader {
   private pos = 0;
   constructor(private readonly buf: Uint8Array) {}
@@ -169,7 +166,7 @@ function text(b: Uint8Array): string {
   return s;
 }
 
-/** An encoder of the rules of SPEC.md §6.1. */
+/** SPEC.md §6.1. */
 export class Writer {
   private parts: Uint8Array[] = [];
 

@@ -1,5 +1,3 @@
-# shyake-server-worker on self-hosted workerd. README.md explains each setting.
-# Build the bundle first: npm run bundle (writes dist/index.js).
 using Workerd = import "/workerd/workerd.capnp";
 
 const config :Workerd.Config = (
@@ -40,11 +38,7 @@ const shyake :Workerd.Worker = (
   globalOutbound = "internet",
 );
 
-# SPEC.md §10.5: public addresses only. workerd checks every address a
-# lookup returns before it connects. Its "public" set misses some blocks of
-# the §10.5 table, so the deny list names all of them, and every IPv6 block
-# outside 2000::/3. That denies IPv4-mapped IPv6 addresses (::ffff:0:0/96)
-# whole, which is stricter than §10.5.
+# SPEC.md §10.5 (D36).
 const internet :Workerd.Network = (
   allow = ["public"],
   deny = [

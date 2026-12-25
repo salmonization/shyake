@@ -1,10 +1,10 @@
 import {decodeUtf8, fromBase64url} from './bytes';
 
-/** A JSON number, kept as text so that any size parses (SPEC.md §9.1). */
+/** SPEC.md §9.1. */
 export class JsonNumber {
   constructor(readonly text: string) {}
 
-  /** The value when it is an integer of SPEC.md §9.1, or null. */
+  /** SPEC.md §9.1. */
   integer(): number | null {
     if (!/^(?:0|[1-9][0-9]{0,15})$/.test(this.text)) return null;
     const n = Number(this.text);
@@ -17,7 +17,7 @@ export type JsonValue =
 
 export type JsonObject = Map<string, JsonValue>;
 
-/** A body that SPEC.md §9.1 rejects, with the reason of the vectors. */
+/** SPEC.md §9.1. */
 export class JsonError extends Error {
   constructor(
     readonly reason:
@@ -30,14 +30,11 @@ export class JsonError extends Error {
   }
 }
 
-/** SPEC.md §9.1: the body's object is at depth 1. */
+/** SPEC.md §9.1. */
 const MAX_DEPTH = 64;
 const numberRe = /-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
 
-/**
- * Parses an RFC 8259 text strictly (SPEC.md §9.1): valid UTF-8, no escaped
- * unpaired surrogate, and no member name twice in one object.
- */
+/** SPEC.md §9.1. */
 export function parseJson(body: Uint8Array): JsonValue {
   const text = decodeUtf8(body);
   if (text === null) throw new JsonError('json_syntax');
@@ -54,7 +51,7 @@ export function parseJson(body: Uint8Array): JsonValue {
   return v;
 }
 
-/** Parses a request body, which is a JSON object (SPEC.md §9.1). */
+/** SPEC.md §9.1. */
 export function parseJsonObject(body: Uint8Array): JsonObject {
   const v = parseJson(body);
   if (!(v instanceof Map)) throw new JsonError('json_type');
@@ -245,7 +242,7 @@ class Parser {
   }
 }
 
-/** Reads REQUIRED and OPTIONAL members of a JSON object (SPEC.md §9.1). */
+/** SPEC.md §9.1. */
 export class Members {
   constructor(readonly obj: JsonObject) {}
 
@@ -291,11 +288,7 @@ export class Members {
   }
 }
 
-/**
- * Decodes the text form of a binary member (SPEC.md §6.2). A text that does
- * not decode, or bytes of the wrong length, are a member of the wrong type
- * (SPEC.md §9.1).
- */
+/** SPEC.md §6.2 and §9.1. */
 export function binary(v: string, length?: number): Uint8Array {
   const b = fromBase64url(v);
   if (b === null || (length !== undefined && b.length !== length)) {

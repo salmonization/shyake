@@ -353,7 +353,7 @@ describe('json_bodies.json', () => {
       const d = parseDescriptor(new Members(parseJsonObject(bodyOf(v))));
       const want: Record<string, unknown> = {...v.descriptor};
       if (want.implementation === null) delete want.implementation;
-      // SPEC.md §4.1.10: an absent notify means false.
+      // SPEC.md §4.1.10.
       expect({notify: false, ...d}).toEqual(want);
     });
   }
@@ -403,7 +403,6 @@ describe('primitives.json', () => {
   }
 });
 
-/** The IPv4 address an IPv4 or IPv4-mapped IPv6 text holds, or null. */
 function ipv4In(text: string): number[] | null {
   const m = /^(?:::ffff:)?([0-9.]+)$/.exec(text);
   return m ? ipv4Of(m[1]) : null;

@@ -3,7 +3,7 @@ import {utf8} from './bytes';
 export const PUBLIC_KEY_SIZE = 2592;
 export const SIGNATURE_SIZE = 4627;
 
-/** The ML-DSA context labels of SPEC.md §5.3. */
+/** SPEC.md §5.3. */
 export type SignatureContext =
   | 'shyake/v1/endorsement'
   | 'shyake/v1/envelope'
@@ -13,11 +13,7 @@ export type SignatureContext =
   | 'shyake/v1/link'
   | 'shyake/v1/notify';
 
-/**
- * Verifies a pure ML-DSA-87 signature with its context (SPEC.md §5.6). This
- * is the only caller of ML-DSA in the server (D35): the Web Crypto API of
- * workerd, behind the `webcrypto_modern_algorithms` compatibility flag.
- */
+/** SPEC.md §5.6 (D35). */
 export async function verify(
   publicKey: Uint8Array,
   message: Uint8Array,
@@ -27,7 +23,6 @@ export async function verify(
   return verifyWithContext(publicKey, message, signature, utf8(context));
 }
 
-/** Verifies with any non-empty context: for the vectors of FIPS 204. */
 export async function verifyWithContext(
   publicKey: Uint8Array,
   message: Uint8Array,

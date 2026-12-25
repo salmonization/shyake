@@ -4,7 +4,7 @@ import {fromBase64url, toBase64url} from '../src/bytes';
 import {notifyLoginBytes} from '../src/protocol';
 import {Account, HOST, sign} from './helpers';
 
-/** A client end of the notification channel (SPEC.md §9.6). */
+/** SPEC.md §9.6. */
 export class Channel {
   private readonly queue: string[] = [];
   private readonly takers: ((m: string) => void)[] = [];
@@ -35,7 +35,6 @@ export class Channel {
     });
   }
 
-  /** The messages before the answer to a `ping`, so none can still come. */
   async drain(): Promise<string[]> {
     this.ws.send('ping');
     const got: string[] = [];
@@ -46,7 +45,7 @@ export class Channel {
   }
 }
 
-/** A complete handshake of RFC 6455 §4.1, with the example key of §1.3. */
+/** RFC 6455 §4.1 and §1.3. */
 export const UPGRADE = {
   upgrade: 'websocket',
   connection: 'Upgrade',

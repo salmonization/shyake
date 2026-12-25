@@ -1,13 +1,13 @@
 import {ipv4Of} from './address';
 import {Config, federationAllows} from './config';
 
-/** How long an instance waits for another instance (SPEC.md §10.3). */
+/** SPEC.md §10.3. */
 export const OUTBOUND_TIMEOUT_MS = 15_000;
 
-/** The longest answer an instance reads from another (SPEC.md §10.5). */
+/** SPEC.md §10.5. */
 export const MAX_ANSWER = 1048576;
 
-/** The blocks of the table of SPEC.md §10.5, as [first octets, prefix]. */
+/** SPEC.md §10.5. */
 const RESERVED_V4: [number[], number][] = [
   [[0], 8],
   [[10], 8],
@@ -33,7 +33,7 @@ function toInt(o: number[]): number {
   );
 }
 
-/** Whether an IPv4 address is reserved by SPEC.md §10.5. */
+/** SPEC.md §10.5. */
 export function reservedIPv4(octets: number[]): boolean {
   const a = toInt(octets);
   return RESERVED_V4.some(([net, bits]) => {
@@ -42,13 +42,7 @@ export function reservedIPv4(octets: number[]): boolean {
   });
 }
 
-/**
- * Whether SPEC.md §10.5 lets the instance connect to host. On Cloudflare the
- * platform resolves names and keeps Workers off private networks (D36). The
- * code refuses what it can see: an IPv4 host in a reserved block, and the
- * names that RFC 6761 keeps on loopback. `dev_allow_hosts` opens only the
- * hosts it names.
- */
+/** SPEC.md §10.5 (D36), RFC 6761. */
 export function outboundAllowed(cfg: Config, host: string): boolean {
   if (cfg.devAllowHosts.has(host)) return true;
   const name = host.replace(/:[0-9]+$/, '');
@@ -57,17 +51,13 @@ export function outboundAllowed(cfg: Config, host: string): boolean {
   return v4 === null || !reservedIPv4(v4);
 }
 
-/** Whether both the federation policy and SPEC.md §10.5 allow host. */
+/** SPEC.md §10.5. */
 export function mayContact(cfg: Config, host: string): boolean {
   return federationAllows(cfg, host) && outboundAllowed(cfg, host);
 }
 
 export type Answer = {status: number; body: Uint8Array} | null;
 
-/**
- * Sends one request to another instance: HTTPS on the port of the host, no
- * redirects, 15 seconds in all. Answers null when no usable answer came.
- */
 export async function contact(
   cfg: Config,
   host: string,
@@ -92,7 +82,6 @@ export async function contact(
   }
 }
 
-/** Reads a body of at most limit bytes, or answers null. */
 export async function readLimited(
   r: Request | Response,
   limit: number,

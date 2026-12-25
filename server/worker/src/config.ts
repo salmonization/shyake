@@ -8,7 +8,6 @@ export interface Invite {
   expiresAt: number;
 }
 
-/** The operator's settings, from the Worker's variables and secrets. */
 export interface Config {
   host: string;
   registration: Descriptor['registration'];
@@ -102,7 +101,6 @@ function invites(env: ConfigEnv): Map<string, Invite> {
 
 const cache = new WeakMap<object, Config>();
 
-/** Reads the configuration that README.md documents. */
 export function loadConfig(env: ConfigEnv): Config {
   const hit = cache.get(env);
   if (hit) return hit;
@@ -165,7 +163,7 @@ export function descriptor(cfg: Config): Descriptor {
   return d;
 }
 
-/** Whether the federation policy allows host (SPEC.md §12.3). */
+/** SPEC.md §12.3. */
 export function federationAllows(cfg: Config, host: string): boolean {
   if (cfg.federation === 'open') return true;
   return cfg.federation === 'allowlist' && cfg.allowlist.has(host);

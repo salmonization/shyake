@@ -43,7 +43,6 @@ import request from '../../../conformance/vectors/request.json';
 const ROUNDS = 20000;
 const hex = (s: string) => Uint8Array.fromHex(s);
 
-/** A seeded xorshift generator, so that a failure can be reproduced. */
 class Rand {
   constructor(private s: number) {}
   next(): number {

@@ -7,7 +7,7 @@ import {JsonError, JsonValue, Members, binary} from './json';
 export const MAX_LINKS = 4;
 export const MAX_OPENPGP_SIGNATURE = 8192;
 
-/** A link to an OpenPGP key, as `GET accounts` carries it (SPEC.md §8.7). */
+/** SPEC.md §8.7. */
 export interface Link {
   text: string;
   identityKey: Uint8Array;
@@ -16,13 +16,10 @@ export interface Link {
   openpgpSignature: Uint8Array;
 }
 
-/** More links than SPEC.md §9.5.2 and §9.5.12 allow. */
+/** SPEC.md §9.5.2 and §9.5.12. */
 export class TooManyLinks extends Error {}
 
-/**
- * Reads a list of links by the rules of SPEC.md §9.1. The count comes before
- * the members of each link (SPEC.md §9.5.12).
- */
+/** SPEC.md §9.1 and §9.5.12. */
 export function parseLinks(list: JsonValue[]): Link[] {
   if (list.length > MAX_LINKS) throw new TooManyLinks();
   return list.map(l => {
@@ -51,7 +48,7 @@ export function linkJson(l: Link) {
 const textRe =
   /^SHYAKE IDENTITY LINK\naddress: ([^\n]+)\nfingerprint: ([0-9a-f]{64})\nopenpgp: (?:[0-9A-F]{40}|[0-9A-F]{64})\n$/;
 
-/** The address and fingerprint of a link text of SPEC.md §8.7, or null. */
+/** SPEC.md §8.7. */
 export function parseLinkText(
   text: string,
 ): {address: string; fingerprint: string} | null {
@@ -60,7 +57,6 @@ export function parseLinkText(
   return {address: m[1], fingerprint: m[2]};
 }
 
-/** The reasons of conformance/vectors/link.json. */
 export type LinkReason =
   | 'link_text'
   | 'address_mismatch'

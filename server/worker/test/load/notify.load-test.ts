@@ -8,7 +8,6 @@ const CHANNELS = 1000;
 
 type Handler = (...args: unknown[]) => Promise<unknown>;
 
-/** Adds the time spent inside a method of the object to total.ms. */
 function timed(o: InstanceStore, name: string, total: {ms: number}) {
   const inner = o as unknown as Record<string, Handler>;
   const f = inner[name].bind(o);

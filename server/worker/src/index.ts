@@ -133,7 +133,7 @@ function within(t: bigint | number, now: number): boolean {
   return d >= -WINDOW && d <= WINDOW;
 }
 
-/** SPEC.md §9.3: `Shyake-Time` is an integer of §9.1, without a leading zero. */
+/** SPEC.md §9.3. */
 function isTime(t: string | null): t is string {
   return (
     t !== null &&
@@ -147,7 +147,7 @@ function pathAddress(s: string): string {
   return s;
 }
 
-/** The checks of SPEC.md §9.3, in order. */
+/** SPEC.md §9.3. */
 async function authenticate(
   c: Ctx,
   want: KeyKind,
@@ -213,7 +213,7 @@ async function checkPow(c: Ctx, challenge: Uint8Array, nonce: Uint8Array) {
   if (!(await powValid(challenge, nonce, c.cfg.powBits))) fail('pow_invalid');
 }
 
-/** SPEC.md §9.5.4: the checks on an endorsement after its signature. */
+/** SPEC.md §9.5.4. */
 async function checkEndorsement(c: Ctx, raw: Uint8Array, key: Uint8Array) {
   const e = object(() => decodeEndorsement(raw));
   if (!(await verifyEndorsement(e, key))) fail('malformed_object');
@@ -253,7 +253,7 @@ function passesThrough(status: number): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
-/** SPEC.md §9.5.3, checks in the order of the section. */
+/** SPEC.md §9.5.3. */
 async function register(c: Ctx): Promise<Response> {
   const m = body(c);
   const identityKey = member(() => binary(m.string('identity_key'), 2592));
@@ -345,7 +345,7 @@ async function replaceIdentity(c: Ctx): Promise<Response> {
   return json(200, {});
 }
 
-/** SPEC.md §9.5.12: the count with the body, each link after §9.3. */
+/** SPEC.md §9.5.12. */
 async function putLinks(c: Ctx): Promise<Response> {
   const address = pathAddress(c.target.segments[1]);
   const m = body(c);
@@ -558,7 +558,7 @@ async function deleteBlock(c: Ctx): Promise<Response> {
   return json(200, {});
 }
 
-/** Fetches an identity key from its own host (SPEC.md §10.4 step 8). */
+/** SPEC.md §10.4 step 8. */
 async function remoteIdentityKey(c: Ctx, address: string) {
   const host = hostOf(address);
   if (!outboundAllowed(c.cfg, host)) fail('federation_refused');
@@ -582,7 +582,7 @@ async function remoteIdentityKey(c: Ctx, address: string) {
   }
 }
 
-/** SPEC.md §10.4, checks in order. */
+/** SPEC.md §10.4. */
 async function receiveRelay(c: Ctx): Promise<Response> {
   const m = body(c);
   const env = member(() => binary(m.string('envelope')));
@@ -627,10 +627,7 @@ async function receiveBurn(c: Ctx): Promise<Response> {
   return json(200, {});
 }
 
-/**
- * SPEC.md §9.6. The object accepts the WebSocket with the Hibernation API, so
- * that an open channel costs nothing while no mail arrives (D42).
- */
+/** SPEC.md §9.6 (D42). */
 async function openChannel(c: Ctx): Promise<Response> {
   if (!isWebSocketUpgrade(c.req.headers.get('upgrade'))) fail('bad_request');
   return c.store.fetch('https://store/notify', {
@@ -638,7 +635,7 @@ async function openChannel(c: Ctx): Promise<Response> {
   });
 }
 
-/** The endpoints of SPEC.md §9.5 and §9.6, by method and path shape. */
+/** SPEC.md §9.5 and §9.6. */
 function route(method: string, segments: string[]): Route | null {
   const [a, b, c] = segments;
   const n = segments.length;
@@ -698,7 +695,7 @@ function route(method: string, segments: string[]): Route | null {
   return null;
 }
 
-/** The request target exactly as the Worker sees it (SPEC.md §9.1, D38). */
+/** SPEC.md §9.1 (D38). */
 function splitUrl(url: string): {host: string; path: string} {
   const start = url.indexOf('://') + 3;
   const slash = url.indexOf('/', start);
@@ -708,7 +705,7 @@ function splitUrl(url: string): {host: string; path: string} {
 const clients = new RateLimiter();
 const accounts = new RateLimiter();
 
-/** SPEC.md §13.4: `429 rate_limited` with the seconds until the next window. */
+/** SPEC.md §13.4. */
 function limit(limiter: RateLimiter, key: string, perMinute: number): void {
   if (perMinute === 0) return;
   const wait = limiter.wait(key, perMinute);
@@ -757,10 +754,7 @@ async function secretMatches(given: string, secret: string) {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-/**
- * The operator's export and import (SPEC.md §16.3), outside the API. Off
- * unless SHYAKE_ADMIN_SECRET holds at least 32 characters.
- */
+/** SPEC.md §16.3 (D39). */
 async function admin(
   req: Request,
   env: Env,

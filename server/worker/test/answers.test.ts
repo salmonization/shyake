@@ -59,7 +59,6 @@ describe('implementation of a descriptor (SPEC.md §4.1.10)', () => {
   });
 });
 
-/** A JSON object of exactly n bytes, in chunks of at most size bytes. */
 function answer(n: number, size: number): ReadableStream<Uint8Array> {
   const b = utf8('{"x":"' + 'x'.repeat(n - 8) + '"}');
   let at = 0;

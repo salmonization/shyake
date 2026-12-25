@@ -30,14 +30,12 @@ import {
 import {Members, parseJsonObject} from './json';
 import {KeyKind, notifyLoginBytes} from './protocol';
 
-/** The key that verified a signed request, for the object to check again. */
 export interface Auth {
   address: string;
   kind: KeyKind;
   key: Uint8Array;
 }
 
-/** An envelope the Worker has decoded and checked. */
 export interface Mail {
   mailId: Uint8Array;
   envelope: Uint8Array;
@@ -84,7 +82,10 @@ function now(): number {
   return Math.floor(Date.now() / 1000);
 }
 
-/** A u64 as 8 bytes, big-endian, so that every value of SPEC.md §6.1 fits. */
+/**
+ * SQLite stores an integer as a signed 64-bit value, and a u64 of SPEC.md
+ * §6.1 can be larger.
+ */
 function u64(v: bigint): ArrayBuffer {
   return blob(new Writer().u64(v).finish());
 }
@@ -172,7 +173,7 @@ CREATE TABLE IF NOT EXISTS channels (
 CREATE INDEX IF NOT EXISTS channels_address ON channels (address);
 `;
 
-/** SPEC.md §9.6: the closing codes and the time a login may take. */
+/** SPEC.md §9.6. */
 const CLOSE_MESSAGE = 4000;
 const CLOSE_LOGIN = 4001;
 const CLOSE_IDENTITY = 4002;
@@ -180,7 +181,6 @@ const CLOSE_TOO_MANY = 4003;
 const LOGIN_MS = 10_000;
 const MESSAGE_SIZE = 8192;
 
-/** What a channel keeps across hibernation, in its attachment. */
 interface Channel {
   tag: string;
   challenge: string;
@@ -198,10 +198,7 @@ const DATA_TABLES = [
   'burns',
 ];
 
-/**
- * All state of one instance (D34). Every method that changes state runs as
- * one transaction, and repeats the checks its writes depend on.
- */
+/** D34. */
 export class InstanceStore extends DurableObject<ConfigEnv> {
   private readonly sql: SqlStorage;
   private readonly waiters = new Map<string, Set<() => void>>();
@@ -331,7 +328,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §9.6: opens a channel and sends its challenge. */
+  /** SPEC.md §9.6. */
   async openChannel(): Promise<Response> {
     const pair = new WebSocketPair();
     const ws = pair[1];
@@ -428,7 +425,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     this.closeChannel(ws, 1011);
   }
 
-  /** Closes the channels whose login did not arrive in time (SPEC.md §9.6). */
+  /** SPEC.md §9.6. */
   async alarm() {
     const now = Date.now();
     let next = Infinity;
@@ -478,7 +475,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return live;
   }
 
-  /** SPEC.md §9.6: tells the channels of address that folder has new entries. */
+  /** SPEC.md §9.6. */
   private announce(address: string, folder: number): void {
     const message =
       folder === INBOX ? '{"folder":"inbox"}' : '{"folder":"sent"}';
@@ -609,7 +606,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §9.5.3 checks 6 to 9, and the new account. */
+  /** SPEC.md §9.5.3 checks 6 to 9. */
   register(r: {
     address: string;
     identityKey: Uint8Array;
@@ -670,7 +667,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §7.2: replace only with a greater `not_before`. */
+  /** SPEC.md §7.2. */
   putEndorsement(
     auth: Auth,
     endorsement: Uint8Array,
@@ -690,7 +687,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §9.5.5, after the Worker verified the statement. */
+  /** SPEC.md §9.5.5. */
   replace(
     auth: Auth,
     r: {
@@ -888,7 +885,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return verifyEnvelope(decodeEnvelope(m.envelope), key);
   }
 
-  /** SPEC.md §10.1 steps 7 and 8, and the check for a mail already held. */
+  /** SPEC.md §10.1 steps 7 and 8. */
   async submission(auth: Auth, m: Mail): Promise<Result<{held: boolean}>> {
     if (!(await this.signed(m, auth.key))) return {error: 'malformed_object'};
     return this.run(false, () => {
@@ -928,7 +925,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return result;
   }
 
-  /** The stored checks of SPEC.md §10.4, in order: steps 4, 6, and 7. */
+  /** SPEC.md §10.4 steps 4, 6, and 7. */
   relayChecks(
     recipient: string,
     sender: string,
@@ -943,7 +940,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §10.4 step 8 with the sender's key, and the new entry. */
+  /** SPEC.md §10.4 step 8. */
   async storeInbox(m: Mail, senderKey: Uint8Array): Promise<Result<null>> {
     if (!(await this.signed(m, senderKey))) return {error: 'malformed_object'};
     const result = this.run(true, () => {
@@ -1004,7 +1001,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return Response.json(r);
   }
 
-  /** SPEC.md §9.5.8, holding the request while the list is empty. */
+  /** SPEC.md §9.5.8. */
   async listMail(
     auth: Auth,
     folder: Folder,
@@ -1117,10 +1114,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     this.sql.exec('DELETE FROM envelopes WHERE mail_id = ?', id);
   }
 
-  /**
-   * SPEC.md §11.1 steps 4 and 5. Answers the host to relay the statement to,
-   * or null when the other party is local.
-   */
+  /** SPEC.md §11.1 steps 4 and 5. */
   burn(
     auth: Auth,
     statement: Uint8Array,
@@ -1178,7 +1172,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /** SPEC.md §11.2 step 2: the parties of a held mail, or null. */
+  /** SPEC.md §11.2 step 2. */
   heldParties(
     mailId: Uint8Array,
   ): Result<{sender: string; recipient: string} | null> {
@@ -1221,10 +1215,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     });
   }
 
-  /**
-   * Streams an Instance Data Export (SPEC.md §16.3). Changes wait with
-   * `internal_error` until the stream ends, so the export is one state.
-   */
+  /** SPEC.md §16.3 (D39). */
   exportData(): ReadableStream<Uint8Array> {
     if (this.importing) throw new ApiError('internal_error');
     this.exporting++;
@@ -1394,10 +1385,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     yield concatParts(parts);
   }
 
-  /**
-   * Imports an Instance Data Export into empty storage (SPEC.md §16.3). On
-   * any failure the storage is empty again.
-   */
+  /** SPEC.md §16.3. */
   async importData(
     stream: ReadableStream<Uint8Array>,
   ): Promise<{ok: number} | {rejected: string}> {
@@ -1679,7 +1667,7 @@ function concatParts(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** SPEC.md §16.3 check 3: the statements and replaced keys of an account. */
+/** SPEC.md §16.3 check 3. */
 export async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
   const st = rec.statementObjs;
   const bad = (what: string) => new ImportError(`an account ${what}`);
@@ -1727,7 +1715,7 @@ export async function checkChain(rec: Extract<DecodedRecord, {kind: 1}>) {
   }
 }
 
-/** SPEC.md §16.3 check 3: at most 4 links, each passing §9.5.12. */
+/** SPEC.md §16.3 check 3 and §9.5.12. */
 export async function checkLinks(rec: Extract<DecodedRecord, {kind: 1}>) {
   if (rec.links.length > MAX_LINKS) {
     throw new ImportError('an account has more than 4 links');

@@ -72,7 +72,7 @@ export async function endorsement(
   return new Writer().bytes(body).bytes(sig).finish();
 }
 
-/** The largest padded length P of SPEC.md §6.5 in an envelope of size bytes. */
+/** SPEC.md §6.5. */
 export function sealedFor(size: number, from: string, to: string): number {
   let p = size - (15 + from.length + to.length + 3248 + 4 + 16 + 4627);
   while (p > 1024 && padme(p) !== p) p--;
@@ -178,7 +178,6 @@ export async function call(
   };
 }
 
-/** A registration with its proof of work done, to send later. */
 export async function prepareRegister(
   a: Account,
   invite = 'many',
@@ -198,7 +197,6 @@ export async function register(a: Account, invite = 'many'): Promise<Answer> {
   return (await prepareRegister(a, invite))();
 }
 
-/** A submission with its proof of work done, to send later. */
 export async function prepareSend(
   from: Account,
   env: Uint8Array,

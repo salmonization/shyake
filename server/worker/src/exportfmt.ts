@@ -13,7 +13,7 @@ import {
   decodeReplacement,
 } from './objects';
 
-/** The records of an Instance Data Export (SPEC.md §16.3). */
+/** SPEC.md §16.3. */
 export type ExportRecord =
   | {
       kind: 1;
@@ -47,7 +47,7 @@ export type ExportRecord =
     }
   | {kind: 7; records: bigint; hash: Uint8Array};
 
-/** A record with its objects decoded strictly (SPEC.md §16.3 check 1). */
+/** SPEC.md §16.3 check 1. */
 export type DecodedRecord =
   | (Extract<ExportRecord, {kind: 1}> & {
       endorsementObj: Endorsement;
@@ -199,10 +199,8 @@ function decodeBody(kind: number, r: Reader): DecodedRecord {
   }
 }
 
-/** The largest record body an importer reads. */
 const MAX_RECORD = 16 << 20;
 
-/** Reads an export as a stream of chunks, one record at a time. */
 export class ExportParser {
   private chunks: Uint8Array[] = [];
   private buffered = 0;
@@ -228,7 +226,7 @@ export class ExportParser {
     return b;
   }
 
-  /** The header, once enough bytes arrived (SPEC.md §16.3). */
+  /** SPEC.md §16.3. */
   header(): {host: string; exportedAt: bigint; raw: Uint8Array} | null {
     if (this.headerDone) throw new Error('header read');
     const pre = this.peek(6);
@@ -243,7 +241,6 @@ export class ExportParser {
     return {host, exportedAt, raw: this.take(raw.length)};
   }
 
-  /** The next record and its bytes, or null until more bytes arrive. */
   next(): {record: DecodedRecord; raw: Uint8Array} | null {
     const pre = this.peek(5);
     if (pre === null) return null;

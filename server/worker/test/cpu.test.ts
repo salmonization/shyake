@@ -63,7 +63,7 @@ async function bigEnvelope(a: Account, size: number): Promise<Uint8Array> {
   return concat(body, sig);
 }
 
-/** An account with a chain of 64 replacement statements (SPEC.md §8.4). */
+/** SPEC.md §8.4. */
 async function chain64() {
   const steps = [await newAccount('salmon')];
   for (let i = 0; i < 64; i++) steps.push(await newAccount('salmon'));
@@ -232,7 +232,6 @@ it('measures the CPU of the heaviest paths', async () => {
   expect(results).toHaveLength(7);
 });
 
-/** Four links to a's identity, each with 8192 bytes of OpenPGP signature. */
 async function bigLinks(a: Account, address = a.address): Promise<Link[]> {
   const fp = toHex(await fingerprint(a.identityKey, a.recoveryKey));
   const text =

@@ -2,7 +2,7 @@ import {asciiLower, isAddress, isHost} from './address';
 import {Writer, concat, utf8} from './bytes';
 import {sha256} from './crypto';
 
-/** A request target that matches the grammar of SPEC.md §9.1. */
+/** SPEC.md §9.1. */
 export interface Target {
   segments: string[];
   params: Map<string, string>;
@@ -11,7 +11,7 @@ export interface Target {
 
 const segmentRe = /^[A-Za-z0-9\-._~@:]+$/;
 
-/** Parses a request target after the base URL (SPEC.md §9.1), or null. */
+/** SPEC.md §9.1. */
 export function parseTarget(t: string): Target | null {
   const q = t.indexOf('?');
   const path = q < 0 ? t : t.slice(0, q);
@@ -34,10 +34,7 @@ export function parseTarget(t: string): Target | null {
   return {segments, params, duplicateParam};
 }
 
-/**
- * Whether an `Upgrade` value is the single token `websocket`, compared
- * without regard to ASCII case (SPEC.md §9.6).
- */
+/** SPEC.md §9.6. */
 export function isWebSocketUpgrade(v: string | null): boolean {
   return v !== null && asciiLower(v) === 'websocket';
 }
@@ -46,7 +43,7 @@ export type KeyKind = 'identity' | 'recovery';
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE']);
 
-/** The bytes a request signature covers (SPEC.md §9.3). */
+/** SPEC.md §9.3. */
 export interface SignedRequest {
   method: string;
   host: string;
@@ -57,8 +54,7 @@ export interface SignedRequest {
   bodyHash: Uint8Array;
 }
 
-/** Encodes the signing bytes of SPEC.md §9.3, or throws for fields that no
- * client may sign. */
+/** SPEC.md §9.3. */
 export function requestSigningBytes(r: SignedRequest): Uint8Array {
   if (!METHODS.has(r.method)) throw new RangeError('method');
   if (!isHost(r.host)) throw new RangeError('host');
@@ -80,7 +76,7 @@ export function requestSigningBytes(r: SignedRequest): Uint8Array {
 
 const powLabel = utf8('shyake/v1/pow');
 
-/** The proof-of-work hash of SPEC.md §13.1. */
+/** SPEC.md §13.1. */
 export function powHash(
   challenge: Uint8Array,
   nonce: Uint8Array,
@@ -100,7 +96,7 @@ export function leadingZeroBits(h: Uint8Array): number {
   return n;
 }
 
-/** Whether a 16-byte nonce meets bits for challenge (SPEC.md §13.1). */
+/** SPEC.md §13.1. */
 export async function powValid(
   challenge: Uint8Array,
   nonce: Uint8Array,
@@ -110,7 +106,7 @@ export async function powValid(
   return leadingZeroBits(await powHash(challenge, nonce)) >= bits;
 }
 
-/** The bytes a login to the notification channel signs (SPEC.md §9.6). */
+/** SPEC.md §9.6. */
 export function notifyLoginBytes(
   host: string,
   address: string,

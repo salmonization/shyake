@@ -10,7 +10,7 @@ import {
   decodeReplacement,
 } from './objects';
 
-/** An Instance Descriptor (SPEC.md §4.1.10). */
+/** SPEC.md §4.1.10. */
 export interface Descriptor {
   protocol: 1;
   host: string;
@@ -22,14 +22,13 @@ export interface Descriptor {
   implementation?: string;
 }
 
-/** A body that is valid JSON but breaks a rule of its endpoint. */
 export class BodyError extends Error {
   constructor(readonly reason: string) {
     super(reason);
   }
 }
 
-/** SPEC.md §4.1.10, in bytes of UTF-8. */
+/** SPEC.md §4.1.10. */
 export const MAX_IMPLEMENTATION = 128;
 
 const REGISTRATION = ['open', 'invite', 'closed'];
@@ -71,7 +70,7 @@ export function parseDescriptor(m: Members): Descriptor {
   return d;
 }
 
-/** The answer of `GET accounts/<address>` (SPEC.md §9.5.2). */
+/** SPEC.md §9.5.2. */
 export interface Identity {
   address: string;
   identityKey: Uint8Array;
@@ -81,7 +80,7 @@ export interface Identity {
   instance: Descriptor;
 }
 
-/** Parses an identity answer for asked as a client does (SPEC.md §9.5.2). */
+/** SPEC.md §9.5.2. */
 export function parseIdentity(body: Uint8Array, asked: string): Identity {
   const m = new Members(parseJsonObject(body));
   const address = m.string('address');

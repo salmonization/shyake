@@ -2,7 +2,6 @@ import {describe, expect, it} from 'vitest';
 import config from '../workerd/shyake.capnp?raw';
 import reserved from '../../../conformance/vectors/reserved_addresses.json';
 
-/** An address as a number, with its family. */
 function parse(text: string): {v4: boolean; n: bigint} {
   if (/^[0-9.]+$/.test(text)) {
     return {

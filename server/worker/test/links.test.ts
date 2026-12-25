@@ -54,7 +54,6 @@ function vectorLink(v: VectorLink): Link {
   };
 }
 
-/** The account of the vectors, salmon@eee.coffee, with its seeds. */
 async function salmon(): Promise<Account> {
   const pair = async (name: string) => {
     const seed = Uint8Array.fromHex(
@@ -78,7 +77,6 @@ async function salmon(): Promise<Account> {
   };
 }
 
-/** A PUT with a body sent as it is, signed by as when given. */
 async function putRaw(address: string, body: string, as?: Account) {
   const path = `accounts/${address}/links`;
   const raw = utf8(body);
@@ -276,7 +274,7 @@ describe('links request vectors (conformance/vectors/json_bodies.json)', () => {
   }
 });
 
-/** Five links, the third with a text of the wrong type (SPEC.md §9.5.12). */
+/** SPEC.md §9.5.12. */
 function links5BadEntry() {
   const one = bodies.links_request_valid.find(v => v.name === 'one')!;
   const entry = one.body.slice('{"links": ['.length, -2);

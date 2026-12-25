@@ -1,4 +1,4 @@
-/** The error codes and statuses of SPEC.md §9.2. */
+/** SPEC.md §9.2. */
 export const ERRORS = {
   bad_request: [400, 'The request is malformed.'],
   malformed_object: [400, 'An object in the body is not valid.'],
@@ -32,7 +32,7 @@ export function isErrorCode(s: string): s is ErrorCode {
   return Object.hasOwn(ERRORS, s);
 }
 
-/** A refusal that the instance answers with the code of SPEC.md §9.2. */
+/** SPEC.md §9.2. */
 export class ApiError extends Error {
   constructor(
     readonly code: ErrorCode,
@@ -47,5 +47,4 @@ export function fail(code: ErrorCode): never {
   throw new ApiError(code);
 }
 
-/** The result of an operation in the Durable Object: a value or a code. */
 export type Result<T> = {ok: T} | {error: ErrorCode};
