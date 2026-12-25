@@ -163,6 +163,7 @@ shyake_verification_uri_decode(struct shyake_address **address,
 			       uint8_t	   fingerprint[SHYAKE_FINGERPRINT_LEN],
 			       const char *text, size_t len)
 {
+	struct shyake_address  parsed = { 0 };
 	struct shyake_address *a;
 	enum shyake_status     status;
 
@@ -172,14 +173,15 @@ shyake_verification_uri_decode(struct shyake_address **address,
 	if (!fingerprint || (!text && len))
 		return SHYAKE_ERR_ARGUMENT;
 	memset(fingerprint, 0, SHYAKE_FINGERPRINT_LEN);
-	a = shy_alloc(sizeof(*a));
-	if (!a)
-		return SHYAKE_ERR_MEMORY;
-	status = read_uri(a, fingerprint, text, len);
-	if (status) {
-		shyake_address_free(a);
+	status = read_uri(&parsed, fingerprint, text, len);
+	if (status)
 		return status;
+	a = shy_alloc(sizeof(*a));
+	if (!a) {
+		memset(fingerprint, 0, SHYAKE_FINGERPRINT_LEN);
+		return SHYAKE_ERR_MEMORY;
 	}
+	*a = parsed;
 	*address = a;
 	return SHYAKE_OK;
 }

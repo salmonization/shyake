@@ -29,7 +29,7 @@ static void start(void)
 	struct shyake_public_key      *key;
 	struct shyake_recovery_secret *secret;
 	u8			       fp[SHYAKE_FINGERPRINT_LEN];
-	char			       phrase[SHYAKE_PHRASE_SIZE];
+	char			       phrase[SHYAKE_PHRASE_SIZE + 9];
 
 	check_case("start");
 	CHECK_STATUS(shyake_public_key_decode(&key, zero, sizeof(zero)),
@@ -56,6 +56,28 @@ static void start(void)
 	shyake_recovery_secret_free(secret);
 }
 
+static void invalid_without_memory(void)
+{
+	struct shyake_address *address;
+	struct shyake_host    *host;
+	u8		       fp[SHYAKE_FINGERPRINT_LEN];
+
+	check_case("an invalid text without memory");
+	fake_alloc_fail();
+	CHECK_STATUS(shyake_address_parse(&address, "Salmon@eee.coffee", 17),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_address_canonicalize(&address, "salmon", 6),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_host_parse(&host, "EEE.coffee", 10),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_host_canonicalize(&host, "eee_coffee", 10),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_verification_uri_decode(&address, fp, "https:", 6),
+		     SHYAKE_ERR_VERIFICATION_URI);
+	CHECK_STATUS(shyake_address_parse(&address, "salmon@eee.coffee", 17),
+		     SHYAKE_ERR_MEMORY);
+}
+
 int main(void)
 {
 	static const u8			    kem_key[SHYAKE_KEM_KEY_LEN];
@@ -75,6 +97,7 @@ int main(void)
 	usize				    len;
 
 	start();
+	invalid_without_memory();
 	check_case("every handle");
 	NO_RANDOM(identity, shyake_identity_secret_generate(&identity));
 	NO_MEMORY(identity, shyake_identity_secret_generate(&identity));
@@ -105,8 +128,16 @@ int main(void)
 	NO_MEMORY(host, shyake_host_canonicalize(&host, "EEE.coffee", 10));
 	CHECK_STATUS(shyake_fingerprint(fp, id_key, rec_key), SHYAKE_OK);
 	shyake_verification_uri_encode(text, address, fp);
-	NO_MEMORY(other, shyake_verification_uri_decode(&other, fp, text,
-							strlen(text)));
+	fake_alloc_fail();
+	memset(fp, 0xff, sizeof(fp));
+	CHECK_STATUS(shyake_verification_uri_decode(&other, fp, text,
+						    strlen(text)),
+		     SHYAKE_ERR_MEMORY);
+	CHECK(!other);
+	CHECK_MEM(fp, zero, sizeof(fp));
+	CHECK_STATUS(shyake_verification_uri_decode(&other, fp, text,
+						    strlen(text)),
+		     SHYAKE_OK);
 	CHECK_STATUS(shyake_verification_uri_decode(&no_address, fp, text, 30),
 		     SHYAKE_ERR_TEXT_FORM);
 

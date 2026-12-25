@@ -359,6 +359,28 @@ static void addresses(void)
 		"salmo/@eee.coffee",
 		"salmo:@eee.coffee",
 	};
+	static const struct {
+		const char	  *host;
+		enum shyake_status status;
+	} ipv4[] = {
+		{ "9.255.255.255", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "10.0.0.0", SHYAKE_OK },
+		{ "10.255.255.255", SHYAKE_OK },
+		{ "11.0.0.0", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "126.255.255.255", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "127.0.0.0", SHYAKE_OK },
+		{ "127.255.255.255", SHYAKE_OK },
+		{ "128.0.0.0", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "128.0.0.1", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "172.15.255.255", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "172.16.0.0", SHYAKE_OK },
+		{ "172.31.255.255", SHYAKE_OK },
+		{ "172.32.0.0", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "192.167.255.255", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+		{ "192.168.0.0", SHYAKE_OK },
+		{ "192.168.255.255", SHYAKE_OK },
+		{ "192.169.0.0", SHYAKE_ERR_NONCANONICAL_ADDRESS },
+	};
 	struct shyake_host *h;
 	char		    text[300];
 	usize		    i;
@@ -377,6 +399,14 @@ static void addresses(void)
 	CHECK_STATUS(parse(NULL, 1), SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(canonicalize(NULL, 0), SHYAKE_ERR_NONCANONICAL_ADDRESS);
 	CHECK_STATUS(canonicalize(NULL, 1), SHYAKE_ERR_ARGUMENT);
+
+	for (i = 0; i < sizeof(ipv4) / sizeof(ipv4[0]); i++) {
+		check_case(ipv4[i].host);
+		CHECK_STATUS(shyake_host_parse(&h, ipv4[i].host,
+					       strlen(ipv4[i].host)),
+			     ipv4[i].status);
+		shyake_host_free(h);
+	}
 
 	check_case("the longest address and host");
 	memset(text, 'A', sizeof(text));
@@ -399,6 +429,10 @@ static void addresses(void)
 	CHECK_STATUS(shyake_host_canonicalize(&h, NULL, 1),
 		     SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(shyake_host_parse(&h, NULL, 1), SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_host_canonicalize(&h, NULL, 0),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
+	CHECK_STATUS(shyake_host_parse(&h, NULL, 0),
+		     SHYAKE_ERR_NONCANONICAL_ADDRESS);
 
 	check_case("the longest host");
 	memset(text, 'a', sizeof(text));
@@ -461,6 +495,31 @@ static void text_forms(void)
 		     SHYAKE_OK);
 	CHECK_STATUS(shyake_base64url_decode(out, 8, NULL, "AA", 2),
 		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_base64url_encode(text, SIZE_MAX, data,
+					     SIZE_MAX / 2 + 1),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_base64url_encode(text, 1, NULL, 0), SHYAKE_OK);
+	CHECK(text[0] == '\0');
+	len = 9;
+	CHECK_STATUS(shyake_base64url_decode(NULL, 10, &len, "", 0),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_base64url_decode(NULL, 10, &len, "a", 1),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_base64url_decode(NULL, 10, &len, "AA", 2),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_base64url_decode(out, 8, &len, NULL, 1),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK(len == 9);
+	CHECK_STATUS(shyake_base64url_decode(out, 8, &len, NULL, 0), SHYAKE_OK);
+	CHECK(len == 0);
+	memset(out, 0xff, sizeof(out));
+	CHECK_STATUS(shyake_base64url_decode(out, 8, &len, "A", 1),
+		     SHYAKE_ERR_TEXT_FORM);
+	CHECK_MEM(out, zero, 8);
+	memset(out, 0xff, sizeof(out));
+	CHECK_STATUS(shyake_base64url_decode(out, 8, &len, "AB", 2),
+		     SHYAKE_ERR_TEXT_FORM);
+	CHECK_MEM(out, zero, 8);
 
 	check_case("hex buffers");
 	CHECK_STATUS(shyake_hex_encode(text, 8, data, 4), SHYAKE_ERR_ARGUMENT);
@@ -485,6 +544,14 @@ static void text_forms(void)
 	CHECK_STATUS(shyake_hex_decode(out, 4, "ffeeddc\0", 8),
 		     SHYAKE_ERR_TEXT_FORM);
 	CHECK_STATUS(shyake_hex_decode(NULL, 0, NULL, 0), SHYAKE_OK);
+	CHECK_STATUS(shyake_hex_decode(NULL, 4, "ffeeddcc", 8),
+		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_hex_decode(NULL, 4, "", 0), SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_hex_decode(out, 4, NULL, 8), SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_hex_encode(NULL, 9, data, 4), SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_hex_encode(text, 9, NULL, 4), SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_hex_encode(text, 1, NULL, 0), SHYAKE_OK);
+	CHECK(text[0] == '\0');
 }
 
 static void phrases(void)
@@ -532,6 +599,10 @@ static void phrases(void)
 	CHECK_STATUS(shy_phrase_decode(seed, phrase, 95, false),
 		     SHYAKE_ERR_BAD_CHECKSUM);
 	CHECK_MEM(seed, zero, sizeof(seed));
+	memset(seed, 1, sizeof(seed));
+	CHECK_STATUS(shy_phrase_decode(seed, "zoo", 3, false),
+		     SHYAKE_ERR_WORD_COUNT);
+	CHECK_MEM(seed, zero, sizeof(seed));
 
 	check_case("words cut to three or five letters");
 	for (i = 3; i <= 5; i += 2) {
@@ -546,6 +617,8 @@ static void phrases(void)
 			     SHYAKE_ERR_UNKNOWN_WORD);
 	}
 	CHECK_STATUS(shyake_recovery_secret_from_phrase(&secret, NULL, 0),
+		     SHYAKE_ERR_WORD_COUNT);
+	CHECK_STATUS(shyake_recovery_secret_from_short_phrase(&secret, NULL, 0),
 		     SHYAKE_ERR_WORD_COUNT);
 }
 
@@ -614,6 +687,7 @@ static void uris(void)
 	};
 	char  digits[SHYAKE_HEX_SIZE(SHYAKE_FINGERPRINT_LEN)];
 	char  uri[SHYAKE_URI_SIZE + 1];
+	char *at, *query;
 	usize i, len;
 
 	CHECK_STATUS(shyake_hex_encode(digits, sizeof(digits), fp, sizeof(fp)),
@@ -637,6 +711,17 @@ static void uris(void)
 	CHECK_STATUS(decode_uri(uri, 6), SHYAKE_ERR_VERIFICATION_URI);
 	CHECK_STATUS(decode_uri(NULL, 0), SHYAKE_ERR_VERIFICATION_URI);
 	CHECK_STATUS(decode_uri(NULL, 1), SHYAKE_ERR_ARGUMENT);
+	query = strchr(uri, '?');
+	for (at = uri; at < query + 4; at++) {
+		if (at == uri + 7)
+			at = query;
+		for (i = 1; i < 256; i++) {
+			*at = (char)((u8)*at ^ i);
+			CHECK_STATUS(decode_uri(uri, len),
+				     SHYAKE_ERR_VERIFICATION_URI);
+			*at = (char)((u8)*at ^ i);
+		}
+	}
 	uri[len - 1] = 'g';
 	CHECK_STATUS(decode_uri(uri, len), SHYAKE_ERR_TEXT_FORM);
 	uri[len - 1] = 'A';
@@ -718,6 +803,15 @@ static void arguments(void)
 	NULL_ARGUMENT(v, shyake_endorsement_sign(&v, identity, NULL, 0, 1));
 	CHECK_STATUS(shyake_endorsement_sign(NULL, identity, kem_key, 0, 1),
 		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_burn_sign(&burn, identity, mail_id, salmon, 0),
+		     SHYAKE_OK);
+	CHECK_STATUS(shyake_burn_verify(burn, NULL), SHYAKE_ERR_ARGUMENT);
+	shyake_burn_free(burn);
+	CHECK_STATUS(shyake_replacement_sign(&st, recovery, salmon, fp,
+					     identity_key, recovery_key, 0),
+		     SHYAKE_OK);
+	CHECK_STATUS(shyake_replacement_verify(st, NULL), SHYAKE_ERR_ARGUMENT);
+	shyake_replacement_free(st);
 	NULL_ARGUMENT(burn, shyake_burn_sign(&burn, NULL, mail_id, salmon, 0));
 	NULL_ARGUMENT(burn, shyake_burn_sign(&burn, identity, NULL, salmon, 0));
 	NULL_ARGUMENT(burn,
