@@ -37,7 +37,7 @@ build() {
 			-current_version "$version" -o "$dir/$file" "$@"
 		;;
 	*)
-		$CC -shared -Wl,-soname,"$name" -o "$dir/$file" "$@"
+		$CC -shared -Wl,-soname,"$name" -Wl,-z,now -o "$dir/$file" "$@"
 		;;
 	esac
 	ln -sf "$file" "$dir/$name"
@@ -51,7 +51,9 @@ check() {
 		$NM -P -g "$dir/$file" >"$dir/shared-symbols"
 		;;
 	*)
-		readelf -d "$dir/$file" | grep -F "soname: [$name]"
+		readelf -d "$dir/$file" >"$dir/shared-dynamic"
+		grep -F "soname: [$name]" "$dir/shared-dynamic"
+		grep -E 'FLAGS.* NOW' "$dir/shared-dynamic"
 		$NM -P -D "$dir/$file" >"$dir/shared-symbols"
 		;;
 	esac
