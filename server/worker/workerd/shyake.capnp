@@ -28,6 +28,8 @@ const shyake :Workerd.Worker = (
     (name = "SHYAKE_POW_BITS", text = "22"),
     (name = "SHYAKE_MAX_ENVELOPE_SIZE", text = "262144"),
     (name = "SHYAKE_MAX_MAILBOX_BYTES", text = "67108864"),
+    (name = "SHYAKE_SENDER_SHARE_PERCENT", text = "25"),
+    (name = "SHYAKE_HOST_SHARE_PERCENT", text = "50"),
     (name = "SHYAKE_RATE_LIMIT", text = "600"),
     (name = "SHYAKE_ADMIN_SECRET", fromEnvironment = "SHYAKE_ADMIN_SECRET"),
   ],

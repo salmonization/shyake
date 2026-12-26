@@ -18,6 +18,8 @@ export interface Config {
   powBits: number;
   maxEnvelopeSize: number;
   maxMailboxBytes: number;
+  senderShareBytes: number;
+  hostShareBytes: number;
   devAllowHosts: Set<string>;
   rateLimit: number;
   accountRateLimit: number;
@@ -50,6 +52,10 @@ function int(
   const n = /^[0-9]{1,16}$/.test(s) ? Number(s) : NaN;
   if (!(n >= min && n <= max)) throw new ConfigError(name);
   return n;
+}
+
+function shareOf(quota: number, percent: number): number {
+  return Number((BigInt(quota) * BigInt(percent)) / 100n);
 }
 
 function list(env: ConfigEnv, name: string, valid: (s: string) => boolean) {
@@ -106,6 +112,13 @@ export function loadConfig(env: ConfigEnv): Config {
   if (hit) return hit;
   const host = text(env, 'SHYAKE_HOST', '');
   if (!isHost(host)) throw new ConfigError('SHYAKE_HOST');
+  const maxMailboxBytes = int(
+    env,
+    'SHYAKE_MAX_MAILBOX_BYTES',
+    64 << 20,
+    1,
+    Number.MAX_SAFE_INTEGER,
+  );
   const cfg: Config = {
     host,
     registration: oneOf(env, 'SHYAKE_REGISTRATION', 'closed', [
@@ -131,12 +144,14 @@ export function loadConfig(env: ConfigEnv): Config {
       65536,
       786432,
     ),
-    maxMailboxBytes: int(
-      env,
-      'SHYAKE_MAX_MAILBOX_BYTES',
-      64 << 20,
-      1,
-      Number.MAX_SAFE_INTEGER,
+    maxMailboxBytes,
+    senderShareBytes: shareOf(
+      maxMailboxBytes,
+      int(env, 'SHYAKE_SENDER_SHARE_PERCENT', 25, 1, 100),
+    ),
+    hostShareBytes: shareOf(
+      maxMailboxBytes,
+      int(env, 'SHYAKE_HOST_SHARE_PERCENT', 50, 1, 100),
     ),
     devAllowHosts: list(env, 'SHYAKE_DEV_ALLOW_HOSTS', isHost),
     rateLimit: int(env, 'SHYAKE_RATE_LIMIT', 600, 0, 1e9),

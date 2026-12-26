@@ -33,6 +33,12 @@ function vars() {
   if (cfg.max_mailbox_bytes) {
     v.SHYAKE_MAX_MAILBOX_BYTES = String(cfg.max_mailbox_bytes);
   }
+  if (cfg.sender_share_percent !== undefined) {
+    v.SHYAKE_SENDER_SHARE_PERCENT = String(cfg.sender_share_percent);
+  }
+  if (cfg.host_share_percent !== undefined) {
+    v.SHYAKE_HOST_SHARE_PERCENT = String(cfg.host_share_percent);
+  }
   return v;
 }
 

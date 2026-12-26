@@ -57,6 +57,11 @@ interface Listing {
   rows: Row[];
 }
 
+interface Share {
+  party: string;
+  limit: number;
+}
+
 export type Folder = 'inbox' | 'sent';
 
 const INBOX = 1;
@@ -154,6 +159,12 @@ CREATE TABLE IF NOT EXISTS entries (
   UNIQUE (address, folder, mail_id)
 );
 CREATE INDEX IF NOT EXISTS entries_mail ON entries (mail_id);
+CREATE TABLE IF NOT EXISTS inbox_shares (
+  address TEXT NOT NULL,
+  party TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  PRIMARY KEY (address, party)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS blocks (
   address TEXT NOT NULL,
   target TEXT NOT NULL,
@@ -198,6 +209,7 @@ const DATA_TABLES = [
   'destroyed',
   'envelopes',
   'entries',
+  'inbox_shares',
   'blocks',
   'burns',
 ];
@@ -218,6 +230,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     ctx.storage.transactionSync(() => {
       if (this.meta('importing') !== null) this.wipe();
       if (this.meta('epoch') === null) this.newEpoch();
+      if (this.meta('inbox_shares') === null) this.fillShares();
       if (ctx.getWebSockets().length === 0)
         this.sql.exec('DELETE FROM channels');
     });
@@ -749,6 +762,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       this.sql.exec('DELETE FROM statements WHERE address = ?', a);
       this.sql.exec('DELETE FROM links WHERE address = ?', a);
       this.sql.exec('DELETE FROM blocks WHERE address = ?', a);
+      this.sql.exec('DELETE FROM inbox_shares WHERE address = ?', a);
       this.sql.exec('DELETE FROM accounts WHERE address = ?', a);
       this.sql.exec('INSERT INTO destroyed (address) VALUES (?)', a);
       this.dropChannels(a);
@@ -830,6 +844,61 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
     return r!.last_seq as number;
   }
 
+  private shares(recipient: string, sender: string): Share[] {
+    if (sender === recipient) return [];
+    const shares = [{party: sender, limit: this.cfg.senderShareBytes}];
+    const host = hostOf(sender);
+    if (host !== this.cfg.host) {
+      shares.push({party: host, limit: this.cfg.hostShareBytes});
+    }
+    return shares;
+  }
+
+  private countShares(recipient: string, sender: string, delta: number): void {
+    for (const {party} of this.shares(recipient, sender)) {
+      this.sql.exec(
+        `INSERT INTO inbox_shares (address, party, bytes) VALUES (?, ?, ?)
+         ON CONFLICT (address, party) DO UPDATE SET bytes = bytes + excluded.bytes`,
+        recipient,
+        party,
+        delta,
+      );
+      if (delta < 0) {
+        this.sql.exec(
+          'DELETE FROM inbox_shares WHERE address = ? AND party = ? AND bytes = 0',
+          recipient,
+          party,
+        );
+      }
+    }
+  }
+
+  private countInbox(recipient: string, sender: string, delta: number): void {
+    this.sql.exec(
+      'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
+      delta,
+      recipient,
+    );
+    this.countShares(recipient, sender, delta);
+  }
+
+  private fillShares(): void {
+    const sums = this.rows(
+      `SELECT e.address, v.sender, sum(length(v.envelope)) AS size
+       FROM entries e JOIN envelopes v ON v.mail_id = e.mail_id
+       WHERE e.folder = ? GROUP BY e.address, v.sender`,
+      INBOX,
+    );
+    for (const r of sums) {
+      this.countShares(
+        r.address as string,
+        r.sender as string,
+        r.size as number,
+      );
+    }
+    this.setMeta('inbox_shares', '1');
+  }
+
   private store(m: Mail, folders: [string, number][]): void {
     const t = now();
     if (!this.holds(m.mailId)) {
@@ -861,18 +930,24 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       );
       this.stored.push([address, folder]);
       if (folder === INBOX) {
-        this.sql.exec(
-          'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
-          m.envelope.length,
-          address,
-        );
+        this.countInbox(address, m.sender, m.envelope.length);
       }
     }
   }
 
-  private checkSpace(recipient: Row, size: number): void {
+  /** SPEC.md §12.4 (D52). */
+  private checkSpace(recipient: Row, m: Mail): void {
+    const size = m.envelope.length;
     if ((recipient.inbox_bytes as number) + size > this.cfg.maxMailboxBytes) {
       fail('mailbox_full');
+    }
+    for (const {party, limit} of this.shares(m.recipient, m.sender)) {
+      const r = this.row(
+        'SELECT bytes FROM inbox_shares WHERE address = ? AND party = ?',
+        m.recipient,
+        party,
+      );
+      if (((r?.bytes as number) ?? 0) + size > limit) fail('mailbox_full');
     }
   }
 
@@ -904,7 +979,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       if (this.holds(m.mailId)) return {held: true};
       const recipient = this.recipientRow(m.recipient);
       if (this.isBlocked(m.recipient, m.sender)) fail('blocked');
-      this.checkSpace(recipient, m.envelope.length);
+      this.checkSpace(recipient, m);
       this.store(m, [
         [m.sender, SENT],
         [m.recipient, INBOX],
@@ -948,7 +1023,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       if (this.isBurned(m.mailId)) fail('burned');
       if (this.isBlocked(m.recipient, m.sender)) fail('blocked');
       if (this.holds(m.mailId)) return null;
-      this.checkSpace(recipient, m.envelope.length);
+      this.checkSpace(recipient, m);
       this.store(m, [[m.recipient, INBOX]]);
       return null;
     });
@@ -1125,7 +1200,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
   private deleteMail(mailId: Uint8Array): void {
     const id = blob(mailId);
     const env = this.row(
-      'SELECT length(envelope) AS size FROM envelopes WHERE mail_id = ?',
+      'SELECT sender, length(envelope) AS size FROM envelopes WHERE mail_id = ?',
       id,
     );
     for (const r of this.rows(
@@ -1133,10 +1208,10 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       id,
       INBOX,
     )) {
-      this.sql.exec(
-        'UPDATE accounts SET inbox_bytes = inbox_bytes - ? WHERE address = ?',
-        env!.size,
-        r.address,
+      this.countInbox(
+        r.address as string,
+        env!.sender as string,
+        -(env!.size as number),
       );
     }
     this.sql.exec('DELETE FROM entries WHERE mail_id = ?', id);
@@ -1665,11 +1740,7 @@ export class InstanceStore extends DurableObject<ConfigEnv> {
       receivedAt,
     );
     if (rec.folder === INBOX) {
-      this.sql.exec(
-        'UPDATE accounts SET inbox_bytes = inbox_bytes + ? WHERE address = ?',
-        env.size,
-        rec.address,
-      );
+      this.countInbox(rec.address, env.sender as string, env.size as number);
     }
   }
 }
