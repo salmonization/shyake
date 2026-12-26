@@ -53,6 +53,7 @@ static enum shyake_status read(struct shyake_replacement *st, const u8 *bytes,
 enum shyake_status shyake_replacement_decode(struct shyake_replacement **out,
 					     const uint8_t *bytes, size_t len)
 {
+	struct shyake_replacement  parsed = { 0 };
 	struct shyake_replacement *st;
 	enum shyake_status	   status;
 
@@ -61,14 +62,13 @@ enum shyake_status shyake_replacement_decode(struct shyake_replacement **out,
 	*out = NULL;
 	if (!bytes && len)
 		return SHYAKE_ERR_ARGUMENT;
+	status = read(&parsed, bytes, len);
+	if (status)
+		return status;
 	st = shy_alloc(sizeof(*st));
 	if (!st)
 		return SHYAKE_ERR_MEMORY;
-	status = read(st, bytes, len);
-	if (status) {
-		shyake_replacement_free(st);
-		return status;
-	}
+	*st = parsed;
 	*out = st;
 	return SHYAKE_OK;
 }

@@ -27,6 +27,7 @@ struct shyake_endorsement {
 
 struct shyake_verified_endorsement {
 	struct shyake_endorsement endorsement;
+	struct shyake_public_key  identity_key;
 };
 
 static enum shyake_status check_kem_key(const u8 kem_key[SHY_MLKEM_PK_LEN])
@@ -36,27 +37,15 @@ static enum shyake_status check_kem_key(const u8 kem_key[SHY_MLKEM_PK_LEN])
 	return err == SHY_ERR_KEY ? SHYAKE_ERR_KEM_KEY_CHECK : shy_status(err);
 }
 
-static enum shyake_status set_key_id(struct shyake_endorsement *e)
+static enum shyake_status check_order(u64 not_before, u64 not_after)
 {
-	u8		   hash[SHY_SHA256_LEN];
-	enum shyake_status status;
-
-	status = shy_status(
-		shy_sha256(hash, e->bytes + KEM_KEY_OFFSET, SHY_MLKEM_PK_LEN));
-	memcpy(e->kem_key_id, hash, sizeof(e->kem_key_id));
-	return status;
+	return not_after > not_before ? SHYAKE_OK :
+					SHYAKE_ERR_NOT_AFTER_BEFORE_NOT_BEFORE;
 }
 
-static enum shyake_status check_order(const struct shyake_endorsement *e)
+static enum shyake_status check_validity(u64 not_before, u64 not_after)
 {
-	return e->not_after > e->not_before ?
-		       SHYAKE_OK :
-		       SHYAKE_ERR_NOT_AFTER_BEFORE_NOT_BEFORE;
-}
-
-static enum shyake_status check_validity(const struct shyake_endorsement *e)
-{
-	return e->not_after - e->not_before <= MAX_VALIDITY ?
+	return not_after - not_before <= MAX_VALIDITY ?
 		       SHYAKE_OK :
 		       SHYAKE_ERR_VALIDITY_TOO_LONG;
 }
@@ -75,18 +64,19 @@ static enum shyake_status read(struct shyake_endorsement *e, const u8 *bytes,
 	shy_read_bytes(&r, SHY_MLDSA_SIG_LEN);
 	status = shy_read_end(&r);
 	if (!status)
-		status = check_order(e);
+		status = check_order(e->not_before, e->not_after);
 	if (!status)
 		status = check_kem_key(kem_key);
 	if (status)
 		return status;
 	memcpy(e->bytes, bytes, sizeof(e->bytes));
-	return set_key_id(e);
+	return shy_kem_key_id(e->kem_key_id, kem_key);
 }
 
 enum shyake_status shyake_endorsement_decode(struct shyake_endorsement **out,
 					     const uint8_t *bytes, size_t len)
 {
+	struct shyake_endorsement  parsed = { 0 };
 	struct shyake_endorsement *e;
 	enum shyake_status	   status;
 
@@ -95,14 +85,13 @@ enum shyake_status shyake_endorsement_decode(struct shyake_endorsement **out,
 	*out = NULL;
 	if (!bytes && len)
 		return SHYAKE_ERR_ARGUMENT;
+	status = read(&parsed, bytes, len);
+	if (status)
+		return status;
 	e = shy_alloc(sizeof(*e));
 	if (!e)
 		return SHYAKE_ERR_MEMORY;
-	status = read(e, bytes, len);
-	if (status) {
-		shyake_endorsement_free(e);
-		return status;
-	}
+	*e = parsed;
 	*out = e;
 	return SHYAKE_OK;
 }
@@ -120,7 +109,8 @@ shyake_endorsement_verify(struct shyake_verified_endorsement **out,
 	*out = NULL;
 	if (!endorsement || !identity_key)
 		return SHYAKE_ERR_ARGUMENT;
-	status = check_validity(endorsement);
+	status =
+		check_validity(endorsement->not_before, endorsement->not_after);
 	if (!status)
 		status = shy_verify_object(endorsement->bytes, ENDORSEMENT_LEN,
 					   SHY_LABEL_ENDORSEMENT, identity_key);
@@ -130,55 +120,54 @@ shyake_endorsement_verify(struct shyake_verified_endorsement **out,
 	if (!verified)
 		return SHYAKE_ERR_MEMORY;
 	verified->endorsement = *endorsement;
+	verified->identity_key = *identity_key;
 	*out = verified;
 	return SHYAKE_OK;
 }
 
 static enum shyake_status sign(struct shyake_endorsement	   *e,
 			       const struct shyake_identity_secret *identity,
-			       const u8				   *kem_key)
+			       const struct shyake_kem_secret	   *kem)
 {
-	enum shyake_status status = check_order(e);
-	u8		  *end;
+	u8 *end;
 
-	if (!status)
-		status = check_validity(e);
-	if (!status)
-		status = check_kem_key(kem_key);
-	if (status)
-		return status;
 	end = shy_write_header(e->bytes, MAGIC);
-	end = shy_write_bytes(end, kem_key, SHY_MLKEM_PK_LEN);
+	end = shy_write_bytes(end, kem->public_key, SHY_MLKEM_PK_LEN);
 	end = shy_write_u64(end, e->not_before);
 	shy_write_u64(end, e->not_after);
-	status = set_key_id(e);
-	if (!status)
-		status = shy_sign_object(e->bytes, ENDORSEMENT_LEN,
-					 SHY_LABEL_ENDORSEMENT,
-					 identity->secret_key);
-	return status;
+	return shy_sign_object(e->bytes, ENDORSEMENT_LEN, SHY_LABEL_ENDORSEMENT,
+			       identity->secret_key);
 }
 
 enum shyake_status
 shyake_endorsement_sign(struct shyake_verified_endorsement **out,
 			const struct shyake_identity_secret *identity,
-			const uint8_t kem_key[SHYAKE_KEM_KEY_LEN],
+			const struct shyake_kem_secret	    *kem,
 			uint64_t not_before, uint64_t not_after)
 {
 	struct shyake_verified_endorsement *verified;
+	struct shyake_endorsement	   *e;
 	enum shyake_status		    status;
 
 	if (!out)
 		return SHYAKE_ERR_ARGUMENT;
 	*out = NULL;
-	if (!identity || !kem_key)
+	if (!identity || !kem)
 		return SHYAKE_ERR_ARGUMENT;
+	status = check_order(not_before, not_after);
+	if (!status)
+		status = check_validity(not_before, not_after);
+	if (status)
+		return status;
 	verified = shy_alloc(sizeof(*verified));
 	if (!verified)
 		return SHYAKE_ERR_MEMORY;
-	verified->endorsement.not_before = not_before;
-	verified->endorsement.not_after = not_after;
-	status = sign(&verified->endorsement, identity, kem_key);
+	verified->identity_key = identity->public_key;
+	e = &verified->endorsement;
+	memcpy(e->kem_key_id, kem->key_id, sizeof(e->kem_key_id));
+	e->not_before = not_before;
+	e->not_after = not_after;
+	status = sign(e, identity, kem);
 	if (status) {
 		shyake_verified_endorsement_free(verified);
 		return status;
@@ -228,6 +217,12 @@ const struct shyake_endorsement *shyake_verified_endorsement_get(
 	const struct shyake_verified_endorsement *verified)
 {
 	return &verified->endorsement;
+}
+
+const struct shyake_public_key *shyake_verified_endorsement_identity_key(
+	const struct shyake_verified_endorsement *verified)
+{
+	return &verified->identity_key;
 }
 
 bool shyake_verified_endorsement_valid_at(

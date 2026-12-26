@@ -17,6 +17,7 @@ static struct shyake_identity_secret  *identity;
 static struct shyake_recovery_secret  *recovery;
 static const struct shyake_public_key *identity_key;
 static const struct shyake_public_key *recovery_key;
+static struct shyake_kem_secret	      *kem;
 static struct shyake_address	      *salmon;
 
 static const u8 mail_id[SHYAKE_MAIL_ID_LEN] = { 7 };
@@ -25,10 +26,13 @@ static const u8 fp[SHYAKE_FINGERPRINT_LEN] = { 9 };
 /* FIPS 203 allows a key whose coefficients are all zero. */
 static const u8 kem_key[SHYAKE_KEM_KEY_LEN];
 
-static bool in_table(const char *path, const char *reason)
+enum where { FIRST_COLUMN, ANYWHERE };
+
+static bool is_in(const char *path, const char *heading, const char *reason,
+		  enum where where)
 {
 	char  line[2048], want[80];
-	char *column_end, *at;
+	char *end, *at;
 	FILE *f = fopen(path, "r");
 	bool  inside = false;
 	bool  found = false;
@@ -40,41 +44,56 @@ static bool in_table(const char *path, const char *reason)
 	snprintf(want, sizeof(want), "`%s`", reason);
 	while (fgets(line, sizeof(line), f)) {
 		if (strncmp(line, "### ", 4) == 0)
-			inside = strstr(line, "`reason`") != NULL;
-		if (!inside || strncmp(line, "| `", 3) != 0)
+			inside = strstr(line, heading) != NULL;
+		if (!inside)
 			continue;
-		column_end = strchr(line + 1, '|');
+		end = line + strlen(line);
+		if (where == FIRST_COLUMN) {
+			end = strncmp(line, "| `", 3) == 0 ?
+				      strchr(line + 1, '|') :
+				      line;
+		}
 		at = strstr(line, want);
-		if (column_end && at && at < column_end)
+		if (at && at < end)
 			found = true;
 	}
 	fclose(f);
 	return found;
 }
 
-static void reasons(const char *readme)
+static bool in_readme(const char *readme, const char *reason)
+{
+	return is_in(readme, "`reason`", reason, FIRST_COLUMN) ||
+	       is_in(readme, "File parts", reason, FIRST_COLUMN);
+}
+
+static void reasons(const char *readme, const char *spec)
 {
 	const char *reason, *other;
 	int	    i, j;
 	int	    n = 0;
 
 	check_case("reasons");
-	CHECK(!in_table(readme, "Reason"));
-	CHECK(!in_table(readme, "part_missing"));
+	CHECK(!in_readme(readme, "Reason"));
+	CHECK(!in_readme(readme, "not_account_identity"));
 	for (i = -1; i <= 1000; i++) {
 		reason = shyake_reason((enum shyake_status)i);
-		CHECK((reason != NULL) == (i >= SHYAKE_ERR_TRAILING_BYTES &&
-					   i <= SHYAKE_ERR_VERIFICATION_URI));
+		CHECK((reason != NULL) ==
+		      (i >= SHYAKE_ERR_TRAILING_BYTES &&
+		       i <= SHYAKE_ERR_ENDORSEMENT_INVALID));
 		if (!reason)
 			continue;
 		n++;
-		CHECK(in_table(readme, reason));
+		if (i < SHYAKE_ERR_ENVELOPE_MALFORMED)
+			CHECK(in_readme(readme, reason));
+		else
+			CHECK(is_in(spec, "17.1 ", reason, ANYWHERE));
 		for (j = 0; j < i; j++) {
 			other = shyake_reason((enum shyake_status)j);
 			CHECK(!other || strcmp(other, reason) != 0);
 		}
 	}
-	printf("%d reasons, all in %s\n", n, readme);
+	printf("%d reasons, all in %s or %s\n", n, readme, spec);
 	CHECK(strcmp(shyake_version(), SHYAKE_VERSION) == 0);
 }
 
@@ -238,14 +257,13 @@ static void objects(void)
 static enum shyake_status sign(struct shyake_verified_endorsement **out,
 			       u64 not_before, u64 not_after)
 {
-	return shyake_endorsement_sign(out, identity, kem_key, not_before,
+	return shyake_endorsement_sign(out, identity, kem, not_before,
 				       not_after);
 }
 
 static void validity(void)
 {
 	struct shyake_verified_endorsement *v;
-	u8				    bad[SHYAKE_KEM_KEY_LEN] = { 0 };
 
 	check_case("the period of an endorsement");
 	CHECK_STATUS(sign(&v, NOW, NOW),
@@ -256,10 +274,6 @@ static void validity(void)
 		     SHYAKE_ERR_VALIDITY_TOO_LONG);
 	CHECK(!v);
 	CHECK_STATUS(sign(&v, 0, UINT64_MAX), SHYAKE_ERR_VALIDITY_TOO_LONG);
-	memset(bad, 0xff, sizeof(bad));
-	CHECK_STATUS(shyake_endorsement_sign(&v, identity, bad, 0, 1),
-		     SHYAKE_ERR_KEM_KEY_CHECK);
-	CHECK(!v);
 	CHECK_STATUS(sign(&v, NOW, NOW + 7776000), SHYAKE_OK);
 	shyake_verified_endorsement_free(v);
 
@@ -762,6 +776,7 @@ static void arguments(void)
 	check_case("arguments that are NULL");
 	CHECK_STATUS(shyake_identity_secret_generate(NULL),
 		     SHYAKE_ERR_ARGUMENT);
+	CHECK_STATUS(shyake_kem_secret_generate(NULL), SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(shyake_recovery_secret_generate(NULL),
 		     SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(shyake_recovery_secret_from_phrase(NULL, "", 0),
@@ -799,9 +814,9 @@ static void arguments(void)
 		     SHYAKE_ERR_ARGUMENT);
 	NULL_ARGUMENT(a, shyake_verification_uri_decode(&a, NULL, "", 0));
 
-	NULL_ARGUMENT(v, shyake_endorsement_sign(&v, NULL, kem_key, 0, 1));
+	NULL_ARGUMENT(v, shyake_endorsement_sign(&v, NULL, kem, 0, 1));
 	NULL_ARGUMENT(v, shyake_endorsement_sign(&v, identity, NULL, 0, 1));
-	CHECK_STATUS(shyake_endorsement_sign(NULL, identity, kem_key, 0, 1),
+	CHECK_STATUS(shyake_endorsement_sign(NULL, identity, kem, 0, 1),
 		     SHYAKE_ERR_ARGUMENT);
 	CHECK_STATUS(shyake_burn_sign(&burn, identity, mail_id, salmon, 0),
 		     SHYAKE_OK);
@@ -860,6 +875,7 @@ static void arguments(void)
 	shyake_public_key_free(NULL);
 	shyake_identity_secret_free(NULL);
 	shyake_recovery_secret_free(NULL);
+	shyake_kem_secret_free(NULL);
 	shyake_endorsement_free(NULL);
 	shyake_verified_endorsement_free(NULL);
 	shyake_burn_free(NULL);
@@ -873,21 +889,23 @@ static void arguments(void)
 
 int main(int argc, char **argv)
 {
-	if (argc != 2) {
-		fprintf(stderr, "usage: %s <conformance/README.md>\n", argv[0]);
+	if (argc != 3) {
+		fprintf(stderr, "usage: %s <conformance/README.md> <SPEC.md>\n",
+			argv[0]);
 		return 2;
 	}
 	CHECK_STATUS(shyake_init(), SHYAKE_OK);
 	CHECK_STATUS(shyake_init(), SHYAKE_OK);
 	CHECK_STATUS(shyake_identity_secret_generate(&identity), SHYAKE_OK);
 	CHECK_STATUS(shyake_recovery_secret_generate(&recovery), SHYAKE_OK);
+	CHECK_STATUS(shyake_kem_secret_generate(&kem), SHYAKE_OK);
 	CHECK_STATUS(shyake_address_parse(&salmon, "salmon@eee.coffee", 17),
 		     SHYAKE_OK);
-	if (!identity || !recovery || !salmon)
+	if (!identity || !recovery || !kem || !salmon)
 		return 1;
 	identity_key = shyake_identity_secret_public_key(identity);
 	recovery_key = shyake_recovery_secret_public_key(recovery);
-	reasons(argv[1]);
+	reasons(argv[1], argv[2]);
 	objects();
 	validity();
 	signatures();
@@ -898,6 +916,7 @@ int main(int argc, char **argv)
 	uris();
 	arguments();
 	shyake_address_free(salmon);
+	shyake_kem_secret_free(kem);
 	shyake_recovery_secret_free(recovery);
 	shyake_identity_secret_free(identity);
 	return check_done("test_api");

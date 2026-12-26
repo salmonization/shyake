@@ -31,19 +31,25 @@ SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-fno-omit-frame-pointer
 
 LIB = $(B)/libshyake.a
-LIB_OBJS = $(B)/address.o $(B)/alloc.o $(B)/burn.o $(B)/endorsement.o \
-	$(B)/fingerprint.o $(B)/key.o $(B)/lock.o $(B)/mldsa.o $(B)/mlkem.o \
-	$(B)/phrase.o $(B)/random.o $(B)/replacement.o $(B)/sodium.o \
+LIB_OBJS = $(B)/address.o $(B)/alloc.o $(B)/attachment.o $(B)/burn.o \
+	$(B)/contact.o $(B)/content.o $(B)/endorsement.o $(B)/envelope.o \
+	$(B)/fingerprint.o $(B)/key.o $(B)/lock.o $(B)/mail.o $(B)/mldsa.o \
+	$(B)/mlkem.o $(B)/padme.o $(B)/phrase.o $(B)/random.o \
+	$(B)/replacement.o $(B)/reply.o $(B)/slot.o $(B)/sodium.o \
 	$(B)/status.o $(B)/text.o $(B)/wire.o $(B)/words.o
-HDRS = include/shyake.h src/address.h src/alloc.h src/crypto.h src/error.h \
-	src/fingerprint.h src/key.h src/lock.h src/phrase.h src/random.h \
-	src/status.h src/text.h src/types.h src/wire.h src/words.h
+HDRS = include/shyake.h src/address.h src/alloc.h src/attachment.h \
+	src/content.h src/crypto.h src/envelope.h src/error.h \
+	src/fingerprint.h src/key.h src/lock.h src/padme.h src/phrase.h \
+	src/random.h src/slot.h src/status.h src/text.h src/types.h \
+	src/wire.h src/words.h
 TEST_HDRS = $(HDRS) test/check.h test/deterministic.h test/fake_alloc.h \
-	test/fake_random.h test/hex.h test/json.h
+	test/fake_random.h test/hex.h test/json.h test/named.h \
+	test/user.h
 TESTS = $(B)/test_alloc $(B)/test_api $(B)/test_keys $(B)/test_lock \
-	$(B)/test_memory $(B)/test_no_random $(B)/test_objects \
-	$(B)/test_random_failure $(B)/test_random_source $(B)/test_symmetric \
-	$(B)/test_threads $(B)/test_vectors
+	$(B)/test_mail $(B)/test_mail_api $(B)/test_memory \
+	$(B)/test_no_random $(B)/test_objects $(B)/test_random_failure \
+	$(B)/test_random_source $(B)/test_symmetric $(B)/test_threads \
+	$(B)/test_vectors $(B)/test_wipe
 FUZZ_FLAGS = -max_total_time=$(FUZZ_TIME) -max_len=12288 -len_control=0 \
 	-print_final_stats=1 -artifact_prefix=$(B)/
 
@@ -76,20 +82,36 @@ $(B)/address.o: src/address.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/address.c
 $(B)/alloc.o: src/alloc.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/alloc.c
+$(B)/attachment.o: src/attachment.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/attachment.c
 $(B)/burn.o: src/burn.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/burn.c
+$(B)/contact.o: src/contact.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/contact.c
+$(B)/content.o: src/content.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/content.c
 $(B)/endorsement.o: src/endorsement.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/endorsement.c
+$(B)/envelope.o: src/envelope.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/envelope.c
 $(B)/fingerprint.o: src/fingerprint.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/fingerprint.c
 $(B)/key.o: src/key.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/key.c
 $(B)/lock.o: src/lock.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/lock.c
+$(B)/mail.o: src/mail.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/mail.c
+$(B)/padme.o: src/padme.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/padme.c
 $(B)/phrase.o: src/phrase.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/phrase.c
 $(B)/replacement.o: src/replacement.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/replacement.c
+$(B)/reply.o: src/reply.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/reply.c
+$(B)/slot.o: src/slot.c $(HDRS) $(B)/stamp
+	$(COMPILE) src/slot.c
 $(B)/status.o: src/status.c $(HDRS) $(B)/stamp
 	$(COMPILE) src/status.c
 $(B)/text.o: src/text.c $(HDRS) $(B)/stamp
@@ -115,6 +137,10 @@ $(B)/hex.o: test/hex.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/hex.c
 $(B)/json.o: test/json.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/json.c
+$(B)/named.o: test/named.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/named.c
+$(B)/user.o: test/user.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/user.c
 $(B)/test_alloc.o: test/test_alloc.c src/alloc.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_alloc.c
 $(B)/test_api.o: test/test_api.c $(TEST_HDRS) $(B)/stamp
@@ -123,6 +149,10 @@ $(B)/test_keys.o: test/test_keys.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_keys.c
 $(B)/test_lock.o: test/test_lock.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_lock.c
+$(B)/test_mail.o: test/test_mail.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_mail.c
+$(B)/test_mail_api.o: test/test_mail_api.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_mail_api.c
 $(B)/test_memory.o: test/test_memory.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_memory.c
 $(B)/test_no_random.o: test/test_no_random.c $(TEST_HDRS) $(B)/stamp
@@ -142,6 +172,8 @@ $(B)/test_threads.o: test/test_threads.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_threads.c
 $(B)/test_vectors.o: test/test_vectors.c $(TEST_HDRS) $(B)/stamp
 	$(TEST_COMPILE) test/test_vectors.c
+$(B)/test_wipe.o: test/test_wipe.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_wipe.c
 
 $(B)/vector: test/vector.c $(B)/json.o
 	$(FUZZ_LINK) test/vector.c $(B)/json.o
@@ -160,15 +192,22 @@ $(B)/test_keys: $(KEYS)
 LOCK = $(B)/test_lock.o $(B)/check.o $(LIB)
 $(B)/test_lock: $(LOCK)
 	$(LINK) $(LOCK) $$libs
+MAIL = $(B)/test_mail.o $(B)/check.o $(B)/fake_random.o $(B)/json.o \
+	$(B)/named.o $(LIB)
+$(B)/test_mail: $(MAIL)
+	$(LINK) $(MAIL) $$libs
+MAIL_API = $(B)/test_mail_api.o $(B)/check.o $(B)/user.o $(LIB)
+$(B)/test_mail_api: $(MAIL_API)
+	$(LINK) $(MAIL_API) $$libs
 MEMORY = $(B)/test_memory.o $(B)/check.o $(B)/fake_alloc.o \
-	$(B)/fake_random.o $(LIB)
+	$(B)/fake_random.o $(B)/user.o $(LIB)
 $(B)/test_memory: $(MEMORY)
 	$(LINK) $(MEMORY) $$libs
-NO_RANDOM = $(B)/test_no_random.o $(B)/check.o $(LIB)
+NO_RANDOM = $(B)/test_no_random.o $(B)/check.o $(B)/user.o $(LIB)
 $(B)/test_no_random: $(NO_RANDOM)
 	$(LINK) $(NO_RANDOM) $$libs
 OBJECTS = $(B)/test_objects.o $(B)/check.o $(B)/fake_random.o $(B)/json.o \
-	$(LIB)
+	$(B)/named.o $(LIB)
 $(B)/test_objects: $(OBJECTS)
 	$(LINK) $(OBJECTS) $$libs
 RANDOM_FAILURE = $(B)/test_random_failure.o $(B)/check.o $(B)/fake_random.o \
@@ -191,13 +230,19 @@ VECTOR_OBJS = $(B)/test_vectors.o $(B)/check.o $(B)/deterministic.o \
 	$(B)/fake_random.o $(B)/json.o $(LIB)
 $(B)/test_vectors: $(VECTOR_OBJS)
 	$(LINK) $(VECTOR_OBJS) $$libs
+WIPE = $(B)/test_wipe.o $(B)/check.o $(B)/fake_random.o $(B)/user.o $(LIB)
+$(B)/test_wipe: $(WIPE)
+	$(LINK) $(WIPE) $$libs
 
 test: $(TESTS)
 	$(B)/test_alloc
 	$(B)/test_lock
-	$(B)/test_api ../../conformance/README.md
+	$(B)/test_api ../../conformance/README.md ../../SPEC.md
 	$(B)/test_memory
 	$(B)/test_objects $(VECTORS)
+	$(B)/test_mail $(VECTORS)
+	$(B)/test_mail_api
+	LD_BIND_NOW=1 $(B)/test_wipe
 	$(B)/test_random_source
 	$(B)/test_no_random
 	$(B)/test_random_failure $(VECTORS)
@@ -206,18 +251,25 @@ test: $(TESTS)
 	$(B)/test_vectors $(VECTORS)
 	$(B)/test_keys $(VECTORS) test/data
 
-$(B)/example: README.md include/shyake.h $(B)/shared
-	sed -n '/^```c$$/,/^```$$/p' README.md | sed '1d;$$d' >$(B)/example.c
-	$(CC) -std=c11 -pedantic $(WARNINGS) -Iinclude $(CFLAGS) $(LDFLAGS) \
-		-o $@ $(B)/example.c -L$(B) -lshyake -Wl,-rpath,"$$(cd $(B) && pwd)"
-test-shared: $(B)/example $(B)/vector
+$(B)/examples: README.md include/shyake.h $(B)/shared
+	awk '/^```$$/ { inside = 0 } inside { print >file } \
+		/^```c$$/ { inside = 1; n++; file = "$(B)/example-" n ".c" }' README.md
+	for name in example-1 example-2; do \
+		$(CC) -std=c11 -pedantic $(WARNINGS) -Iinclude $(CFLAGS) \
+			$(LDFLAGS) -o $(B)/$$name $(B)/$$name.c -L$(B) \
+			-lshyake -Wl,-rpath,"$$(cd $(B) && pwd)" || exit 1; \
+	done
+	touch $@
+test-shared: $(B)/examples $(B)/vector
 	mkdir -p $(B)/endorsements
 	$(B)/vector $(VECTORS) endorsement.json hex encoded $(B)/endorsements
 	dir=$$(cd $(B) && pwd) && cd / && \
-	test "$$("$$dir/example" "$$dir/endorsements/valid-salmon_kem_1")" = \
+	test "$$("$$dir/example-1" "$$dir/endorsements/valid-salmon_kem_1")" = \
 		"e6e7cc921fc64c3b until 1768015200" && \
-	test "$$("$$dir/example" "$$dir/endorsements/invalid_decode-bad_magic")" = \
-		bad_magic
+	test "$$("$$dir/example-1" "$$dir/endorsements/invalid_decode-bad_magic")" = \
+		bad_magic && \
+	test "$$("$$dir/example-2")" = \
+		"salmon@eee.coffee: Want a flat white at 3?"
 
 # 1 GiB of memory.
 test-slow: $(B)/test_scrypt_slow
@@ -243,12 +295,18 @@ $(B)/fuzz_mlkem_decaps: fuzz/fuzz_mlkem_decaps.c fuzz/fuzz.h $(DECAPS)
 		$$libs
 $(B)/fuzz_mlkem_key: fuzz/fuzz_mlkem_key.c fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_mlkem_key.c $(LIB) $$libs
+$(B)/fuzz_parts: fuzz/fuzz_parts.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_parts.c $(LIB) $$libs
 $(B)/fuzz_address: fuzz/fuzz_address.c fuzz/object.h fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_address.c $(LIB) $$libs
 $(B)/fuzz_burn: fuzz/fuzz_burn.c fuzz/object.h fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_burn.c $(LIB) $$libs
+$(B)/fuzz_content: fuzz/fuzz_content.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_content.c $(LIB) $$libs
 $(B)/fuzz_endorsement: fuzz/fuzz_endorsement.c fuzz/object.h fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_endorsement.c $(LIB) $$libs
+$(B)/fuzz_envelope: fuzz/fuzz_envelope.c fuzz/object.h fuzz/fuzz.h $(LIB)
+	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_envelope.c $(LIB) $$libs
 $(B)/fuzz_phrase: fuzz/fuzz_phrase.c fuzz/object.h fuzz/fuzz.h $(LIB)
 	$(FUZZ_LINK) $(FUZZ) fuzz/fuzz_phrase.c $(LIB) $$libs
 $(B)/fuzz_replacement: fuzz/fuzz_replacement.c fuzz/object.h fuzz/fuzz.h $(LIB)
@@ -263,9 +321,10 @@ $(B)/seeds: fuzz/seeds.c fuzz/fuzz.h $(LIB)
 $(B)/corpus/stamp: $(B)/seeds $(B)/vector
 	mkdir -p $(B)/corpus/mldsa_key $(B)/corpus/mldsa_verify \
 		$(B)/corpus/mlkem_decaps $(B)/corpus/mlkem_key
-	mkdir -p $(B)/corpus/address $(B)/corpus/burn $(B)/corpus/endorsement \
-		$(B)/corpus/phrase $(B)/corpus/replacement \
-		$(B)/corpus/text $(B)/corpus/uri
+	mkdir -p $(B)/corpus/address $(B)/corpus/burn $(B)/corpus/content \
+		$(B)/corpus/endorsement $(B)/corpus/envelope \
+		$(B)/corpus/parts $(B)/corpus/phrase \
+		$(B)/corpus/replacement $(B)/corpus/text $(B)/corpus/uri
 	$(B)/seeds $(B)/corpus
 	$(B)/vector $(VECTORS) address.json text input \
 		$(B)/corpus/address
@@ -273,6 +332,12 @@ $(B)/corpus/stamp: $(B)/seeds $(B)/vector
 		$(B)/corpus/burn
 	$(B)/vector $(VECTORS) endorsement.json hex encoded \
 		$(B)/corpus/endorsement
+	$(B)/vector $(VECTORS) sealed_content.json hex encoded \
+		$(B)/corpus/content
+	$(B)/vector $(VECTORS) envelope.json hex encoded \
+		$(B)/corpus/envelope
+	$(B)/vector $(VECTORS) envelope.json hex envelope \
+		$(B)/corpus/envelope
 	$(B)/vector $(VECTORS) recovery_phrase.json text phrase \
 		$(B)/corpus/phrase
 	$(B)/vector $(VECTORS) replacement.json hex encoded \
@@ -296,6 +361,12 @@ $(B)/run-address: $(B)/fuzz_address $(B)/corpus/stamp
 	$(B)/fuzz_address $(FUZZ_FLAGS) $(B)/corpus/address
 $(B)/run-burn: $(B)/fuzz_burn $(B)/corpus/stamp
 	$(B)/fuzz_burn $(FUZZ_FLAGS) $(B)/corpus/burn
+$(B)/run-content: $(B)/fuzz_content $(B)/corpus/stamp
+	$(B)/fuzz_content $(FUZZ_FLAGS) $(B)/corpus/content
+$(B)/run-envelope: $(B)/fuzz_envelope $(B)/corpus/stamp
+	$(B)/fuzz_envelope $(FUZZ_FLAGS) $(B)/corpus/envelope
+$(B)/run-parts: $(B)/fuzz_parts $(B)/corpus/stamp
+	$(B)/fuzz_parts $(FUZZ_FLAGS) $(B)/corpus/parts
 $(B)/run-endorsement: $(B)/fuzz_endorsement $(B)/corpus/stamp
 	$(B)/fuzz_endorsement $(FUZZ_FLAGS) $(B)/corpus/endorsement
 $(B)/run-phrase: $(B)/fuzz_phrase $(B)/corpus/stamp
@@ -308,8 +379,9 @@ $(B)/run-uri: $(B)/fuzz_uri $(B)/corpus/stamp
 	$(B)/fuzz_uri $(FUZZ_FLAGS) $(B)/corpus/uri
 fuzz-run: $(B)/run-mldsa_key $(B)/run-mldsa_verify $(B)/run-mlkem_decaps \
 	$(B)/run-mlkem_key $(B)/run-address $(B)/run-burn \
-	$(B)/run-endorsement $(B)/run-phrase $(B)/run-replacement \
-	$(B)/run-text $(B)/run-uri
+	$(B)/run-content $(B)/run-endorsement $(B)/run-envelope \
+	$(B)/run-parts $(B)/run-phrase $(B)/run-replacement $(B)/run-text \
+	$(B)/run-uri
 
 fuzz:
 	$(MAKE) B=build/fuzz CC='$(CLANG)' FUZZ=-fsanitize=fuzzer \
