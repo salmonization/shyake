@@ -108,18 +108,22 @@ static enum shyake_status from_phrase(struct shyake_recovery_secret **out,
 				      bool short_words)
 {
 	struct shyake_recovery_secret *secret;
+	u8			       seed[SHY_MLDSA_SEED_LEN];
+	enum shyake_status	       status;
 
 	if (!out)
 		return SHYAKE_ERR_ARGUMENT;
 	*out = NULL;
 	if (!phrase && len)
 		return SHYAKE_ERR_ARGUMENT;
+	status = shy_phrase_decode(seed, phrase, len, short_words);
+	if (status)
+		return status;
 	secret = shy_alloc(sizeof(*secret));
-	if (!secret)
-		return SHYAKE_ERR_MEMORY;
-	return finish(out, secret,
-		      shy_phrase_decode(secret->seed, phrase, len,
-					short_words));
+	if (secret)
+		memcpy(secret->seed, seed, sizeof(seed));
+	shy_wipe(seed, sizeof(seed));
+	return secret ? finish(out, secret, SHYAKE_OK) : SHYAKE_ERR_MEMORY;
 }
 
 enum shyake_status
@@ -159,6 +163,62 @@ shyake_recovery_secret_public_key(const struct shyake_recovery_secret *secret)
 void shyake_recovery_secret_free(struct shyake_recovery_secret *secret)
 {
 	shy_free(secret, sizeof(*secret));
+}
+
+enum shyake_status shyake_kem_secret_generate(struct shyake_kem_secret **out)
+{
+	struct shyake_kem_secret *secret;
+	enum shyake_status	  status;
+
+	if (!out)
+		return SHYAKE_ERR_ARGUMENT;
+	*out = NULL;
+	secret = shy_alloc(sizeof(*secret));
+	if (!secret)
+		return SHYAKE_ERR_MEMORY;
+	status = shy_status(
+		shy_mlkem_keypair(secret->public_key, secret->secret_key));
+	if (!status)
+		status = shy_kem_key_id(secret->key_id, secret->public_key);
+	if (status) {
+		shyake_kem_secret_free(secret);
+		return status;
+	}
+	*out = secret;
+	return SHYAKE_OK;
+}
+
+const uint8_t *
+shyake_kem_secret_public_key(const struct shyake_kem_secret *secret)
+{
+	return secret->public_key;
+}
+
+const uint8_t *shyake_kem_secret_key_id(const struct shyake_kem_secret *secret)
+{
+	return secret->key_id;
+}
+
+void shyake_kem_secret_free(struct shyake_kem_secret *secret)
+{
+	shy_free(secret, sizeof(*secret));
+}
+
+enum shyake_status shy_kem_key_id(u8	   key_id[SHYAKE_KEM_KEY_ID_LEN],
+				  const u8 kem_key[SHY_MLKEM_PK_LEN])
+{
+	u8		   hash[SHY_SHA256_LEN];
+	enum shyake_status status;
+
+	status = shy_status(shy_sha256(hash, kem_key, SHY_MLKEM_PK_LEN));
+	memcpy(key_id, hash, SHYAKE_KEM_KEY_ID_LEN);
+	return status;
+}
+
+bool shy_same_key(const struct shyake_public_key *a,
+		  const struct shyake_public_key *b)
+{
+	return memcmp(a->bytes, b->bytes, sizeof(a->bytes)) == 0;
 }
 
 enum shyake_status shy_sign_object(u8 *object, usize len, const char *label,

@@ -40,6 +40,7 @@ static enum shyake_status read(struct shyake_burn *burn, const u8 *bytes,
 enum shyake_status shyake_burn_decode(struct shyake_burn **out,
 				      const uint8_t *bytes, size_t len)
 {
+	struct shyake_burn  parsed = { 0 };
 	struct shyake_burn *burn;
 	enum shyake_status  status;
 
@@ -48,14 +49,13 @@ enum shyake_status shyake_burn_decode(struct shyake_burn **out,
 	*out = NULL;
 	if (!bytes && len)
 		return SHYAKE_ERR_ARGUMENT;
+	status = read(&parsed, bytes, len);
+	if (status)
+		return status;
 	burn = shy_alloc(sizeof(*burn));
 	if (!burn)
 		return SHYAKE_ERR_MEMORY;
-	status = read(burn, bytes, len);
-	if (status) {
-		shyake_burn_free(burn);
-		return status;
-	}
+	*burn = parsed;
 	*out = burn;
 	return SHYAKE_OK;
 }

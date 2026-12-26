@@ -20,15 +20,19 @@ static inline void add(struct object *o, const void *bytes, usize len)
 	o->len += len;
 }
 
-static inline void add_u64(struct object *o, u64 value)
+static inline void add_uint(struct object *o, u64 value, int width)
 {
-	int shift;
-	u8  byte;
+	u8 byte;
 
-	for (shift = 56; shift >= 0; shift -= 8) {
-		byte = (u8)(value >> shift);
+	while (width--) {
+		byte = (u8)(value >> (8 * width));
 		add(o, &byte, 1);
 	}
+}
+
+static inline void add_u64(struct object *o, u64 value)
+{
+	add_uint(o, value, 8);
 }
 
 static inline void add_address(struct object		   *o,

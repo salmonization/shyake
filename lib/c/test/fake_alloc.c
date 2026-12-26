@@ -3,18 +3,26 @@
 #include "alloc.h"
 #include "fake_alloc.h"
 
-#define HANDLES 16
+#define HANDLES 128
 
 static struct {
 	void *p;
 	usize size;
 } live[HANDLES];
-static bool failing;
-static bool wrong;
+static usize countdown;
+static bool  wrong;
 
-void fake_alloc_fail(void)
+void fake_alloc_fail(usize nth)
 {
-	failing = true;
+	countdown = nth;
+}
+
+bool fake_alloc_failed(void)
+{
+	bool failed = countdown == 0;
+
+	countdown = 0;
+	return failed;
 }
 
 bool fake_alloc_balanced(void)
@@ -24,17 +32,15 @@ bool fake_alloc_balanced(void)
 	for (i = 0; i < HANDLES; i++)
 		if (live[i].p)
 			return false;
-	return !failing && !wrong;
+	return !wrong;
 }
 
 void *shy_alloc(usize size)
 {
 	int i;
 
-	if (failing) {
-		failing = false;
+	if (countdown && --countdown == 0)
 		return NULL;
-	}
 	for (i = 0; i < HANDLES && live[i].p; i++)
 		;
 	if (i == HANDLES)

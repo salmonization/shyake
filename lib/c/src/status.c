@@ -51,6 +51,64 @@ const char *shyake_reason(enum shyake_status status)
 		return "text_form";
 	case SHYAKE_ERR_VERIFICATION_URI:
 		return "verification_uri";
+	case SHYAKE_ERR_BAD_OPTIONAL_TAG:
+		return "bad_optional_tag";
+	case SHYAKE_ERR_INVALID_UTF8:
+		return "invalid_utf8";
+	case SHYAKE_ERR_NUL_BYTE:
+		return "nul_byte";
+	case SHYAKE_ERR_CONTENT_TYPE:
+		return "content_type";
+	case SHYAKE_ERR_SUBJECT_CONTROL_CHARACTER:
+		return "subject_control_character";
+	case SHYAKE_ERR_SUBJECT_TOO_LONG:
+		return "subject_too_long";
+	case SHYAKE_ERR_PADDING_NOT_ZERO:
+		return "padding_not_zero";
+	case SHYAKE_ERR_PADDING_LENGTH:
+		return "padding_length";
+	case SHYAKE_ERR_SEALED_CONTENT_LENGTH:
+		return "sealed_content_length";
+	case SHYAKE_ERR_LIST_TOO_LONG:
+		return "list_too_long";
+	case SHYAKE_ERR_RECIPIENT_REPEATED:
+		return "recipient_repeated";
+	case SHYAKE_ERR_REPLACED_KEY_REPEATED:
+		return "replaced_key_repeated";
+	case SHYAKE_ERR_ATTACHMENT_NAME:
+		return "attachment_name";
+	case SHYAKE_ERR_MEDIA_TYPE:
+		return "media_type";
+	case SHYAKE_ERR_ATTACHMENT_PART:
+		return "attachment_part";
+	case SHYAKE_ERR_SLOT_UNOPENABLE:
+		return "slot_unopenable";
+	case SHYAKE_ERR_CONTENT_MALFORMED:
+		return "content_malformed";
+	case SHYAKE_ERR_KEY_MISMATCH:
+		return "key_mismatch";
+	case SHYAKE_ERR_CHAIN_INVALID:
+		return "chain_invalid";
+	case SHYAKE_ERR_PART_MISSING:
+		return "part_missing";
+	case SHYAKE_ERR_PARTS_DISAGREE:
+		return "parts_disagree";
+	case SHYAKE_ERR_FILE_SIZE:
+		return "file_size";
+	case SHYAKE_ERR_FILE_HASH:
+		return "file_hash";
+	case SHYAKE_ERR_ENVELOPE_MALFORMED:
+		return "envelope_malformed";
+	case SHYAKE_ERR_MAIL_ID_MISMATCH:
+		return "mail_id_mismatch";
+	case SHYAKE_ERR_NOT_ADDRESSED_TO_ME:
+		return "not_addressed_to_me";
+	case SHYAKE_ERR_IDENTITY_CHANGED:
+		return "identity_changed";
+	case SHYAKE_ERR_SIGNED_BY_REPLACED_KEY:
+		return "signed_by_replaced_key";
+	case SHYAKE_ERR_ENDORSEMENT_INVALID:
+		return "endorsement_invalid";
 	case SHYAKE_OK:
 	case SHYAKE_ERR_ARGUMENT:
 	case SHYAKE_ERR_RANDOM:
@@ -80,4 +138,15 @@ enum shyake_status shy_status(enum shy_err err)
 		break;
 	}
 	return SHYAKE_ERR_INTERNAL;
+}
+
+enum shyake_status shy_failure(enum shyake_status  status,
+			       enum shyake_status  code,
+			       enum shyake_status *cause)
+{
+	if (!shyake_reason(status))
+		return status;
+	if (cause)
+		*cause = status;
+	return code;
 }

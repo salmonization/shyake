@@ -122,3 +122,75 @@ enum shyake_status shyake_hex_decode(uint8_t *out, size_t out_len,
 		return SHYAKE_ERR_ARGUMENT;
 	return shy_hex_read(out, out_len, text, len);
 }
+
+static bool in_range(u8 c, u8 low, u8 high)
+{
+	return c >= low && c <= high;
+}
+
+/* RFC 3629, Section 4. The result is 0 for bytes that are no character. */
+static usize utf8_length(const u8 *s, usize left)
+{
+	u8    low = 0x80;
+	u8    high = 0xbf;
+	usize len, i;
+
+	if (s[0] < 0x80)
+		return 1;
+	if (in_range(s[0], 0xc2, 0xdf))
+		len = 2;
+	else if (in_range(s[0], 0xe0, 0xef))
+		len = 3;
+	else if (in_range(s[0], 0xf0, 0xf4))
+		len = 4;
+	else
+		return 0;
+	if (s[0] == 0xe0)
+		low = 0xa0;
+	if (s[0] == 0xed)
+		high = 0x9f;
+	if (s[0] == 0xf0)
+		low = 0x90;
+	if (s[0] == 0xf4)
+		high = 0x8f;
+	if (len > left || !in_range(s[1], low, high))
+		return 0;
+	for (i = 2; i < len; i++)
+		if (!in_range(s[i], 0x80, 0xbf))
+			return 0;
+	return len;
+}
+
+enum shyake_status shy_check_text(const u8 *text, usize len)
+{
+	usize at, n;
+
+	for (at = 0; at < len; at += n) {
+		n = utf8_length(text + at, len - at);
+		if (n == 0)
+			return SHYAKE_ERR_INVALID_UTF8;
+	}
+	if (len && memchr(text, 0, len))
+		return SHYAKE_ERR_NUL_BYTE;
+	return SHYAKE_OK;
+}
+
+bool shy_is_printable(const u8 *text, usize len)
+{
+	usize i;
+
+	for (i = 0; i < len; i++)
+		if (!in_range(text[i], 0x21, 0x7e))
+			return false;
+	return true;
+}
+
+bool shy_has_control(const u8 *text, usize len)
+{
+	usize i;
+
+	for (i = 0; i < len; i++)
+		if (text[i] < 0x20 || text[i] == 0x7f)
+			return true;
+	return false;
+}

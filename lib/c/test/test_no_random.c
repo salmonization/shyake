@@ -15,6 +15,7 @@
 #include "check.h"
 #include "crypto.h"
 #include "random.h"
+#include "user.h"
 
 #define DENY(number)                                         \
 	BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), \
@@ -66,40 +67,126 @@ static void without_start(void)
 	CHECK_STATUS(shyake_init(), SHYAKE_ERR_RANDOM);
 }
 
+#define NO_RANDOM(out, call)                           \
+	do {                                           \
+		CHECK_STATUS(call, SHYAKE_ERR_RANDOM); \
+		CHECK(!(out));                         \
+	} while (0)
+
+struct mail {
+	struct user		salmon, flat_white;
+	struct shyake_contact  *sender;
+	struct shyake_content  *content;
+	struct shyake_envelope *envelope;
+};
+
+static void read_mail(const struct mail *m)
+{
+	const struct shyake_kem_secret *const keys[] = { m->flat_white.kem };
+	const struct shyake_public_key	     *key;
+	struct shyake_verified_endorsement   *verified;
+	struct shyake_contact		     *contact;
+	struct shyake_sealed_mail	     *sealed;
+	struct shyake_mail		     *opened;
+	struct shyake_parts		     *parts;
+	const u8			     *bytes;
+	usize				      len;
+
+	key = shyake_contact_identity_key(m->sender);
+	CHECK_STATUS(shyake_contact_follow(&contact, NULL, m->sender, key, key,
+					   NULL, 0),
+		     SHYAKE_OK);
+	bytes = shyake_endorsement_bytes(
+		shyake_verified_endorsement_get(m->salmon.endorsement), &len);
+	CHECK_STATUS(shyake_contact_check_endorsement(&verified, NULL, contact,
+						      bytes, len, 1),
+		     SHYAKE_OK);
+	bytes = shyake_envelope_bytes(m->envelope, &len);
+	CHECK_STATUS(shyake_mail_receive(&sealed, NULL, bytes, len, NULL,
+					 m->flat_white.address),
+		     SHYAKE_OK);
+	CHECK_STATUS(shyake_mail_open(&opened, NULL, sealed, contact, keys, 1),
+		     SHYAKE_OK);
+	CHECK_STATUS(shyake_parts_split(&parts, "a", 1, "a/b", 3, bytes, 2, 2),
+		     SHYAKE_OK);
+	shyake_parts_free(parts);
+	shyake_mail_free(opened);
+	shyake_sealed_mail_free(sealed);
+	shyake_verified_endorsement_free(verified);
+	shyake_contact_free(contact);
+}
+
+static void make_nothing(const struct mail *m)
+{
+	const struct shyake_public_key	   *key;
+	struct shyake_identity_secret	   *identity;
+	struct shyake_recovery_secret	   *recovery;
+	struct shyake_kem_secret	   *kem;
+	struct shyake_verified_endorsement *endorsement;
+	struct shyake_burn		   *burn;
+	struct shyake_content		   *content;
+	struct shyake_envelope		   *envelope;
+	struct shyake_parts		   *parts;
+	const u8			   *bytes;
+	usize				    len;
+
+	key = shyake_contact_identity_key(m->sender);
+	bytes = shyake_public_key_bytes(key);
+	len = SHYAKE_PUBLIC_KEY_LEN;
+	NO_RANDOM(identity, shyake_identity_secret_generate(&identity));
+	NO_RANDOM(recovery, shyake_recovery_secret_generate(&recovery));
+	NO_RANDOM(kem, shyake_kem_secret_generate(&kem));
+	NO_RANDOM(endorsement,
+		  shyake_endorsement_sign(&endorsement, m->salmon.identity,
+					  m->salmon.kem, 1, 2));
+	NO_RANDOM(burn, shyake_burn_sign(&burn, m->salmon.identity, bytes,
+					 m->salmon.address, 1));
+	NO_RANDOM(content,
+		  shyake_content_new(&content, SHYAKE_CONTENT_TEXT, NULL, 0,
+				     NULL, 0, NULL, 0, NULL, NULL, 0, NULL, 0));
+	NO_RANDOM(parts, shyake_parts_split(&parts, "a", 1, "a/b", 3, bytes,
+					    len, 1000));
+	NO_RANDOM(envelope, user_seal(&envelope, m->content, &m->salmon,
+				      &m->flat_white, 1));
+}
+
 static void with_start(void)
 {
-	static u8			    kem_pk[SHY_MLKEM_PK_LEN];
-	static u8			    kem_sk[SHY_MLKEM_SK_LEN];
-	struct shyake_identity_secret	   *secret, *other;
-	struct shyake_verified_endorsement *own, *verified;
-	struct shyake_endorsement	   *e;
 	const struct shyake_public_key	   *key;
+	struct shyake_verified_endorsement *verified;
+	struct shyake_endorsement	   *e;
+	struct mail			    m;
 	const u8			   *bytes;
 	u8				    fp[SHYAKE_FINGERPRINT_LEN];
 	usize				    len;
 
 	check_case("no random bytes after shyake_init");
 	CHECK_STATUS(shyake_init(), SHYAKE_OK);
-	CHECK_OK(shy_mlkem_keypair(kem_pk, kem_sk));
-	CHECK_STATUS(shyake_identity_secret_generate(&secret), SHYAKE_OK);
-	key = shyake_identity_secret_public_key(secret);
-	CHECK_STATUS(shyake_endorsement_sign(&own, secret, kem_pk, 1, 2),
+	user_make(&m.salmon, "salmon@eee.coffee", 1);
+	user_make(&m.flat_white, "flat_white@shyake-latte.workers.dev", 1);
+	m.sender = user_contact(&m.salmon);
+	m.content = user_content(&m.flat_white, "x");
+	CHECK_STATUS(user_seal(&m.envelope, m.content, &m.salmon, &m.flat_white,
+			       1),
 		     SHYAKE_OK);
-	bytes = shyake_endorsement_bytes(shyake_verified_endorsement_get(own),
-					 &len);
+	key = shyake_contact_identity_key(m.sender);
+	bytes = shyake_endorsement_bytes(
+		shyake_verified_endorsement_get(m.salmon.endorsement), &len);
 	CHECK(deny_random() == 0);
 
 	CHECK_STATUS(shyake_init(), SHYAKE_OK);
 	CHECK_STATUS(shyake_endorsement_decode(&e, bytes, len), SHYAKE_OK);
 	CHECK_STATUS(shyake_endorsement_verify(&verified, e, key), SHYAKE_OK);
 	CHECK_STATUS(shyake_fingerprint(fp, key, key), SHYAKE_OK);
-	CHECK_STATUS(shyake_identity_secret_generate(&other),
-		     SHYAKE_ERR_RANDOM);
-	CHECK(!other);
 	shyake_verified_endorsement_free(verified);
 	shyake_endorsement_free(e);
-	shyake_verified_endorsement_free(own);
-	shyake_identity_secret_free(secret);
+	read_mail(&m);
+	make_nothing(&m);
+	shyake_envelope_free(m.envelope);
+	shyake_content_free(m.content);
+	shyake_contact_free(m.sender);
+	user_free(&m.salmon);
+	user_free(&m.flat_white);
 }
 
 /* seccomp(2): a filter stays for the life of a process. */
