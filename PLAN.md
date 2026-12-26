@@ -143,11 +143,8 @@ Before v1.0.0-alpha.1:
 - Move `actions/checkout` and `actions/setup-go` to the major versions that leave Node 20.
 - SECURITY.md: how to report a flaw, what is in scope, and the reward. The known limits are in
   docs/THREAT-MODEL.md.
-- The README says what Shyake is and where the work stands. It still needs two things: why
-  Shyake is post-quantum only (D4) and not OpenPGP, and a citation of xkcd 3338, *Internet
-  Friends* (https://xkcd.com/3338/), with thanks. The comic shows the problem that verified
-  identities answer. The README links to it and does not copy the image, which is under
-  CC BY-NC 2.5 while the repository is under the BSD 2-Clause License.
+- The README says what Shyake is and where the work stands. It still needs to say why Shyake is
+  post-quantum only (D4) and not OpenPGP.
 
 Review, in place of a paid audit:
 

@@ -4,6 +4,16 @@ Shyake is a post-quantum, end-to-end encrypted mail system.
 
 Specification: [SPEC.md](./SPEC.md).
 
+## Verified Identities
+
+Two people compare a fingerprint once, in person or over a channel they already trust. From then
+on, each client knows when anyone else claims the other's address. A user whose identity key is
+stolen replaces it with the recovery phrase, and contacts follow the replacement without comparing
+again (SPEC.md §8).
+
+[xkcd 3338, *Internet Friends*](https://xkcd.com/3338/) shows the problem that this answers.
+Thanks to Randall Munroe for it.
+
 ## Status
 
 [PLAN.md](./PLAN.md) gives the order of the remaining work.
@@ -59,3 +69,27 @@ Review:
 - [ ] The edge-case vectors of Wycheproof and CCTV for ML-KEM and ML-DSA
 - [ ] Scheduled fuzzing, longer than the smoke tests
 - [ ] A public call for review
+
+## Use of AI
+
+Shyake is built with AI coding agents. The maintainer directs the work and makes the decisions of
+[docs/DECISIONS.md](./docs/DECISIONS.md). AI coding sessions write the specification, the code, and
+the tests, each component on its own branch. Another session reviews every change before it is
+merged, by running the checks of [docs/WORKFLOW.md](./docs/WORKFLOW.md): CI, the conformance
+suites against every pair of servers, mutation tests, and tests that compare two implementations.
+
+No person has audited the code. [PLAN.md](./PLAN.md) lists the review that takes the place of an
+audit, and [docs/THREAT-MODEL.md](./docs/THREAT-MODEL.md) lists the known limits.
+
+## Acknowledgments
+
+Shyake builds on these projects:
+
+- lib/c takes ML-KEM and ML-DSA from mlkem-native and mldsa-native of the
+  [PQ Code Package](https://github.com/pq-code-package), and everything else from
+  [libsodium](https://github.com/jedisct1/libsodium).
+- lib/go takes ML-KEM and ML-DSA from [CIRCL](https://github.com/cloudflare/circl).
+- The recovery phrase uses the English word list of
+  [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
+
+Thank you.
