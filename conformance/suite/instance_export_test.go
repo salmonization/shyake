@@ -60,15 +60,15 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 	t.Run("RoundTrip", func(t *testing.T) {
 		importAndVerify(
 			t, env.serverCmd, host, port, env.clientIP,
-			peerOK, snap, defaultMaxEnvelopeSize, 0,
+			peerOK, snap, defaultMaxEnvelopeSize, 0, 0, 0,
 		)
 	})
 
-	// SPEC.md §16.3.
+	// SPEC.md §16.3, §12.4, docs/DECISIONS.md D52.
 	t.Run("ImportIgnoresSmallerLimits", func(t *testing.T) {
 		importAndVerify(
 			t, env.serverCmd, host, port, env.clientIP,
-			peerOK, snap, defaultMaxEnvelopeSize, 1024,
+			peerOK, snap, defaultMaxEnvelopeSize, 1024, 1, 1,
 		)
 	})
 
@@ -162,7 +162,7 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 				}
 				if !importAndVerifyOrSkip(
 					t, peerCmd, crossHost, crossPort, env.clientIP,
-					peerOK, crossSnap, defaultMaxEnvelopeSize, 0,
+					peerOK, crossSnap, defaultMaxEnvelopeSize, 0, 0, 0,
 				) {
 					t.Skip("SHYAKE_SUITE_PEER does not offer §16.3 export")
 				}
@@ -182,7 +182,7 @@ func testInstanceDataExport(t *testing.T, env *instanceEnv) {
 				}
 				importAndVerify(
 					t, env.serverCmd, crossHost, crossPort, env.clientIP,
-					peerOK, crossSnap, defaultMaxEnvelopeSize, 0,
+					peerOK, crossSnap, defaultMaxEnvelopeSize, 0, 0, 0,
 				)
 			})
 		})
@@ -474,11 +474,12 @@ func importAndVerify(
 	clientIP string,
 	peerOK *MockPeer,
 	snap *exportSnapshot,
-	maxEnvSize, maxMailboxBytes int,
+	maxEnvSize, maxMailboxBytes, senderSharePct, hostSharePct int,
 ) {
 	t.Helper()
 	if !importAndVerifyOrSkip(
-		t, cmd, host, port, clientIP, peerOK, snap, maxEnvSize, maxMailboxBytes,
+		t, cmd, host, port, clientIP, peerOK, snap,
+		maxEnvSize, maxMailboxBytes, senderSharePct, hostSharePct,
 	) {
 		t.Fatalf("unexpected ExitUnsupported during import")
 	}
@@ -491,7 +492,7 @@ func importAndVerifyOrSkip(
 	clientIP string,
 	peerOK *MockPeer,
 	snap *exportSnapshot,
-	maxEnvSize, maxMailboxBytes int,
+	maxEnvSize, maxMailboxBytes, senderSharePct, hostSharePct int,
 ) bool {
 	t.Helper()
 	workDir := t.TempDir()
@@ -501,15 +502,17 @@ func importAndVerifyOrSkip(
 	}
 	dataDir := t.TempDir()
 	cfg := InstanceConfig{
-		Host:            host,
-		Port:            port,
-		DataDir:         dataDir,
-		Registration:    "open",
-		Federation:      "open",
-		PowBits:         defaultPowBits,
-		MaxEnvelopeSize: maxEnvSize,
-		DevAllowHosts:   []string{peerOK.Host},
-		MaxMailboxBytes: maxMailboxBytes,
+		Host:               host,
+		Port:               port,
+		DataDir:            dataDir,
+		Registration:       "open",
+		Federation:         "open",
+		PowBits:            defaultPowBits,
+		MaxEnvelopeSize:    maxEnvSize,
+		DevAllowHosts:      []string{peerOK.Host},
+		MaxMailboxBytes:    maxMailboxBytes,
+		SenderSharePercent: senderSharePct,
+		HostSharePercent:   hostSharePct,
 	}
 
 	code, out, actErr := RunAction(context.Background(), cmd, "import", inPath, cfg)

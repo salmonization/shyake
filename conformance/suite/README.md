@@ -107,7 +107,9 @@ The configuration file is one JSON object with these fields:
   "pow_bits": 16,
   "max_envelope_size": 65536,
   "dev_allow_hosts": ["127.0.0.1:18422", "127.0.0.1:18423"],
-  "max_mailbox_bytes": 16384
+  "max_mailbox_bytes": 16384,
+  "sender_share_percent": 100,
+  "host_share_percent": 100
 }
 ```
 
@@ -126,7 +128,9 @@ Field definitions:
 | `pow_bits` | integer | Yes | Proof-of-work difficulty (§13.1). The suite sets `16` (the minimum) to keep runs fast. |
 | `max_envelope_size` | integer | Yes | Maximum envelope size in bytes (§12.4). The suite sets `65536` (the minimum) so size-limit tests stay small. |
 | `dev_allow_hosts` | array of strings | No | Explicit development setting of SPEC.md §10.5. Names canonical hosts that this instance MAY connect to at reserved addresses and over plain HTTP. MUST NOT widen §10.5 for any host not listed: other reserved addresses MUST still be refused (`403 federation_refused`), and HTTP redirects MUST still be refused. |
-| `max_mailbox_bytes` | integer | No | Optional per-account mailbox quota in bytes. `0` or omitted means no small test cap (use the implementation default). Set only on the dedicated quota instance so the suite can test `507 mailbox_full` (§10.2 step 3, §10.4) without uploading gigabytes of mail. The quota applies to stored envelopes in an account's mailbox (a single small envelope is ~9 KiB; the suite sets `16384` so one inbox envelope fits and a second fails with `507 mailbox_full`). |
+| `max_mailbox_bytes` | integer | No | Optional per-account mailbox quota in bytes. `0` or omitted means no small test cap (use the implementation default). Set on the dedicated `quota` and `share` instances so the suite can test `507 mailbox_full` (§10.2 step 3, §10.4, §12.4) without uploading gigabytes of mail. The quota applies to stored envelopes in an account's mailbox (a single small envelope is ~9 KiB; the `quota` instance sets `16384` so one inbox envelope fits and a second fails with `507 mailbox_full`). |
+| `sender_share_percent` | integer | Yes | Maximum percentage (`1` to `100`) of `max_mailbox_bytes` that inbox envelopes from one sender address may fill (SPEC.md §12.4, docs/DECISIONS.md D52). The byte limit is `floor(max_mailbox_bytes * sender_share_percent / 100)`. `100` disables the limit. Mail to oneself is exempt. The suite writes `100` for every instance that does not configure a smaller share. |
+| `host_share_percent` | integer | Yes | Maximum percentage (`1` to `100`) of `max_mailbox_bytes` that inbox envelopes from one sender host (including port when present) may fill (SPEC.md §12.4, docs/DECISIONS.md D52). The byte limit is `floor(max_mailbox_bytes * host_share_percent / 100)`. `100` disables the limit. Does not apply to mail to oneself or to the instance's own host. The suite writes `100` for every instance that does not configure a smaller share. |
 
 ### Implementation-Defined Behavior Under Test
 
