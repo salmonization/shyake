@@ -68,7 +68,7 @@ shyake/
 
 In progress:
 
-- The share of an inbox per sender (SPEC.md §12.4, D44, D52). Neither server limits it yet.
+- lib/c, at its mail step (1 below). One session builds it, and another reviews it.
 
 Then, in this order:
 

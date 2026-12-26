@@ -20,8 +20,8 @@ Libraries:
 - [ ] libshyake, in C
   - [x] The cryptographic layer ([lib/c](./lib/c))
   - [x] The public API, and the objects of an identity
-  - [ ] Mail
-  - [ ] Account export, identity changes, signed requests, notifications, links, proof of work
+  - [ ] Mail, and identity changes
+  - [ ] Account export, signed requests, notifications, links, proof of work
   - [ ] JSON answers and HTTP requests
 - [ ] libshyake-rs, in Rust (deferred)
 
@@ -29,7 +29,7 @@ Servers:
 
 - [x] shyake-server-go, for self-hosting ([server/go](./server/go))
 - [x] shyake-server-worker, on Cloudflare Workers or workerd ([server/worker](./server/worker))
-- [ ] The share of an inbox per sender (SPEC.md §12.4), in both servers
+- [x] The share of an inbox per sender (SPEC.md §12.4), in both servers
 - [ ] Measurements on an instance deployed to Cloudflare
 
 Clients:
