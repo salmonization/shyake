@@ -110,7 +110,8 @@ func TestVerifiedValuesNeedTheRightKey(t *testing.T) {
 		t.Errorf("endorsement of another key: %v", err)
 	}
 	mail := verifiedMail(t, salmon, flat, dumpNow)
-	if _, err := s.DeliverLocal(mail, flatKeys, 0, dumpNow); !errors.Is(err, errOtherKey) {
+	_, err = s.DeliverLocal(mail, flatKeys, Quota{}, dumpNow)
+	if !errors.Is(err, errOtherKey) {
 		t.Errorf("delivery for another account: %v", err)
 	}
 	if _, err := s.StoreSent(mail, flatKeys, dumpNow); !errors.Is(err, errOtherKey) {

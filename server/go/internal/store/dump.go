@@ -279,7 +279,7 @@ func importEntry(tx *bolt.Tx, r *export.Entry) error {
 	if (h.Inbox != 0 || h.Sent != 0) && h.ReceivedAt != r.ReceivedAt {
 		return export.Reject(5, "two entries of one mail differ in received_at")
 	}
-	return addEntry(tx, Added{addr, folder}, r.MailID[:], m.Size, r.ReceivedAt)
+	return addEntry(tx, Added{addr, folder}, r.MailID[:], m, r.ReceivedAt)
 }
 
 func importBurn(tx *bolt.Tx, r *export.Burn) error {

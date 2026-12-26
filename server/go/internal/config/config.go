@@ -19,6 +19,9 @@ const (
 	DefaultMaxMailboxBytes = 256 << 20
 	DefaultRateLimit       = 600
 	DefaultNotifyChannels  = 8
+
+	DefaultSenderSharePercent = 25
+	DefaultHostSharePercent   = 50
 )
 
 // SPEC.md §12.2.
@@ -44,6 +47,8 @@ type Config struct {
 	MaxEnvelopeSize     int      `json:"max_envelope_size"`
 	DevAllowHosts       []string `json:"dev_allow_hosts"`
 	MaxMailboxBytes     int64    `json:"max_mailbox_bytes"`
+	SenderSharePercent  int      `json:"sender_share_percent"`
+	HostSharePercent    int      `json:"host_share_percent"`
 	RateLimit           int      `json:"rate_limit"`
 	ClientIPHeader      string   `json:"client_ip_header"`
 	Notify              string   `json:"notify"`
@@ -63,7 +68,10 @@ func Load(path string, suite bool) (*Config, error) {
 }
 
 func Parse(raw []byte, suite bool) (*Config, error) {
-	c := &Config{}
+	c := &Config{
+		SenderSharePercent: DefaultSenderSharePercent,
+		HostSharePercent:   DefaultHostSharePercent,
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(c); err != nil {
@@ -149,6 +157,14 @@ func (c *Config) check() error {
 	}
 	if c.MaxMailboxBytes < 0 {
 		return errors.New("max_mailbox_bytes is negative")
+	}
+	if c.SenderSharePercent < 1 || c.SenderSharePercent > 100 {
+		return fmt.Errorf(
+			"sender_share_percent %d is outside 1 to 100", c.SenderSharePercent,
+		)
+	}
+	if c.HostSharePercent < 1 || c.HostSharePercent > 100 {
+		return fmt.Errorf("host_share_percent %d is outside 1 to 100", c.HostSharePercent)
 	}
 	if c.Notify != "on" && c.Notify != "off" {
 		return fmt.Errorf("unknown notify %q", c.Notify)

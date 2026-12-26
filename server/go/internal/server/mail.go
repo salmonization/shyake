@@ -64,7 +64,7 @@ func (s *Server) submit(q *request) (*reply, error) {
 		return s.relayOut(q, e, p.keys, nonce)
 	}
 	answer := mailIDAnswer{id.String()}
-	added, err := s.st.DeliverLocal(e, p.keys, s.cfg.MaxMailboxBytes, q.now)
+	added, err := s.st.DeliverLocal(e, p.keys, s.quota, q.now)
 	if err != nil {
 		return nil, storeError(err)
 	}

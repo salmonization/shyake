@@ -45,6 +45,8 @@ var (
 	bucketInvites   = []byte("invites")
 	bucketMail      = []byte("mail")
 	bucketMeta      = []byte("meta")
+
+	bucketSenderBytes = []byte("sender_bytes")
 )
 
 // SPEC.md §9.5.8.
@@ -71,6 +73,9 @@ func Open(dir, host string) (*Store, error) {
 			if _, err := tx.CreateBucketIfNotExists(b); err != nil {
 				return err
 			}
+		}
+		if err := createSenderBytes(tx); err != nil {
+			return err
 		}
 		s.cursorKey = bytes.Clone(tx.Bucket(bucketMeta).Get(cursorKeyName))
 		if s.cursorKey != nil {

@@ -17,9 +17,8 @@ type signed struct {
 }
 
 type principal struct {
-	addr         shyake.Address
-	keys         store.KeysAtAuth
-	replacements [][]byte
+	addr shyake.Address
+	keys store.KeysAtAuth
 }
 
 // SPEC.md §9.3 check 1.
@@ -117,7 +116,7 @@ func (s *Server) authenticate(
 	if err != nil {
 		return nil, err
 	}
-	return &principal{h.addr, keys, a.Replacements}, nil
+	return &principal{h.addr, keys}, nil
 }
 
 func inWindow(t, now uint64) bool {

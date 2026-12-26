@@ -24,6 +24,8 @@ type KeysAtAuth struct {
 	addr     string
 	identity shyake.DSAPublicKey
 	recovery shyake.DSAPublicKey
+
+	replacements [][]byte
 }
 
 // AtAuth returns the account's keys when one of them made s (SPEC.md §9.3).
@@ -33,7 +35,7 @@ func (a *Account) AtAuth(s auth.Signer) (KeysAtAuth, error) {
 		(!bytes.Equal(key[:], a.IdentityKey) && !bytes.Equal(key[:], a.RecoveryKey)) {
 		return KeysAtAuth{}, errOtherKey
 	}
-	k := KeysAtAuth{addr: a.addr}
+	k := KeysAtAuth{addr: a.addr, replacements: a.Replacements}
 	copy(k.identity[:], a.IdentityKey)
 	copy(k.recovery[:], a.RecoveryKey)
 	return k, nil
@@ -111,6 +113,36 @@ func NewReplacement(
 		return Replacement{}, errOtherKey
 	}
 	return Replacement{s, endorsement}, nil
+}
+
+// CheckedLinks are links that passed the checks of SPEC.md §9.5.12 against the
+// account that signed the request.
+type CheckedLinks struct {
+	keys  KeysAtAuth
+	links []Link
+}
+
+// CheckLinks returns an error that is shyake.ErrLink when a link fails the
+// checks of SPEC.md §9.5.12.
+func (k KeysAtAuth) CheckLinks(links []shyake.Link) (CheckedLinks, error) {
+	addr, err := shyake.ParseAddress(k.addr)
+	if err != nil {
+		return CheckedLinks{}, err
+	}
+	statements := make([]*shyake.ReplacementStatement, len(k.replacements))
+	for i, raw := range k.replacements {
+		if statements[i], err = shyake.ParseReplacementStatement(raw); err != nil {
+			return CheckedLinks{}, err
+		}
+	}
+	current := shyake.FingerprintOf(k.identity, k.recovery)
+	for i := range links {
+		err := shyake.CheckLinkToStore(addr, &links[i], current, statements)
+		if err != nil {
+			return CheckedLinks{}, err
+		}
+	}
+	return CheckedLinks{k, storedLinks(links)}, nil
 }
 
 type envelope struct {

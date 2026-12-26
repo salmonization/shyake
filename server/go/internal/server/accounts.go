@@ -333,28 +333,14 @@ func (s *Server) putLinks(q *request) (*reply, error) {
 	if err != nil {
 		return nil, err
 	}
-	statements := make([]*shyake.ReplacementStatement, len(p.replacements))
-	for i, raw := range p.replacements {
-		if statements[i], err = shyake.ParseReplacementStatement(raw); err != nil {
-			return nil, err
-		}
+	checked, err := p.keys.CheckLinks(links)
+	if errors.Is(err, shyake.ErrLink) {
+		return nil, malformed("A link fails the checks of SPEC.md §9.5.12.")
 	}
-	current := shyake.FingerprintOf(p.keys.Identity(), p.keys.Recovery())
-	stored := make([]store.Link, len(links))
-	for i := range links {
-		l := &links[i]
-		if shyake.CheckLinkToStore(addr, l, current, statements) != nil {
-			return nil, malformed("A link fails the checks of SPEC.md §9.5.12.")
-		}
-		stored[i] = store.Link{
-			Text:             l.Text,
-			IdentityKey:      l.IdentityKey[:],
-			RecoveryKey:      l.RecoveryKey[:],
-			Signature:        l.Signature,
-			OpenPGPSignature: l.OpenPGPSignature,
-		}
+	if err != nil {
+		return nil, err
 	}
-	if err := s.st.PutLinks(p.keys, stored); err != nil {
+	if err := s.st.PutLinks(checked); err != nil {
 		return nil, storeError(err)
 	}
 	return ok(empty{})

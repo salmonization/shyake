@@ -50,6 +50,9 @@ func newInstanceWith(
 		Federation:      shyake.FederationOpen,
 		PowBits:         shyake.MinPowBits,
 		MaxEnvelopeSize: shyake.MinEnvelopeSize,
+
+		SenderSharePercent: config.DefaultSenderSharePercent,
+		HostSharePercent:   config.DefaultHostSharePercent,
 	}
 	if edit != nil {
 		edit(cfg)
