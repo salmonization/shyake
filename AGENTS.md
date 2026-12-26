@@ -47,6 +47,7 @@ shyake/
 ├── docs/
 │   ├── DECISIONS.md
 │   ├── SPEC-ISSUES.md
+│   ├── THREAT-MODEL.md
 │   ├── WORKFLOW.md
 │   └── i18n/
 ├── conformance/        # test vectors and black-box suites (SPEC.md §19)

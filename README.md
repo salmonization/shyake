@@ -2,7 +2,7 @@
 
 Shyake is a post-quantum, end-to-end encrypted mail system.
 
-[**Technical Specification**](./SPEC.md)
+Specification: [SPEC.md](./SPEC.md).
 
 ## Status
 
@@ -50,7 +50,8 @@ Mailing lists:
 Before the first release:
 
 - [ ] The release workflow
-- [ ] A threat model, and SECURITY.md
+- [x] A threat model ([docs/THREAT-MODEL.md](./docs/THREAT-MODEL.md))
+- [ ] SECURITY.md
 
 Review:
 

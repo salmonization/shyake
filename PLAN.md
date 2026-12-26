@@ -141,8 +141,8 @@ Before v1.0.0-alpha.1:
   platform. If they arrive unchanged, decide whether server/worker checks them.
 - Rewrite `.github/workflows/release.yml` for the new layout.
 - Move `actions/checkout` and `actions/setup-go` to the major versions that leave Node 20.
-- A threat model, and SECURITY.md: how to report a flaw, what is in scope, the known limits, and
-  the reward.
+- SECURITY.md: how to report a flaw, what is in scope, and the reward. The known limits are in
+  docs/THREAT-MODEL.md.
 - The README says what Shyake is and where the work stands. It still needs two things: why
   Shyake is post-quantum only (D4) and not OpenPGP, and a citation of xkcd 3338, *Internet
   Friends* (https://xkcd.com/3338/), with thanks. The comic shows the problem that verified
