@@ -410,7 +410,7 @@ func testInstanceInboxShares(t *testing.T, env *instanceEnv) {
 		})
 	})
 
-	// SPEC.md §9.4, §10.2, §10.4, §12.4, docs/DECISIONS.md D52.
+	// SPEC.md §9.4, §10.1, §10.2, §10.4, §12.4, docs/DECISIONS.md D52.
 	t.Run("idempotent_delivery_when_share_full", func(t *testing.T) {
 		t.Run("relay_address_share_full", func(t *testing.T) {
 			recip := mustNewAccountOfLen(t, env.share.Host, shareBaseAddrLen)
@@ -493,7 +493,7 @@ func testInstanceInboxShares(t *testing.T, env *instanceEnv) {
 				AssertError(t, http.StatusInsufficientStorage, "mailbox_full")
 
 			retry := c.SubmitEnvelope(t, localA, raw1, c.PowBits)
-			retry.AssertStatus(t, http.StatusCreated)
+			retry.AssertStatus(t, http.StatusOK)
 			var body struct {
 				MailID string `json:"mail_id"`
 			}
@@ -539,12 +539,14 @@ func testInstanceInboxShares(t *testing.T, env *instanceEnv) {
 	// SPEC.md §12.4, docs/DECISIONS.md D52.
 	t.Run("sent_folder_not_counted_toward_inbox_share", func(t *testing.T) {
 		recip := mustNewAccountOfLen(t, env.share.Host, shareBaseAddrLen)
-		other := mustNewAccountOfLen(t, env.share.Host, shareBaseAddrLen)
+		other1 := mustNewAccountOfLen(t, env.share.Host, shareBaseAddrLen)
+		other2 := mustNewAccountOfLen(t, env.share.Host, shareBaseAddrLen)
 		c.MustRegister(t, recip, "")
-		c.MustRegister(t, other, "")
+		c.MustRegister(t, other1, "")
+		c.MustRegister(t, other2, "")
 
-		for range 2 {
-			raw, _ := craftExactEnvelope(t, recip, other, shareSmallPaddedLen, eSmall)
+		for _, dst := range []*Account{other1, other2} {
+			raw, _ := craftExactEnvelope(t, recip, dst, shareSmallPaddedLen, eSmall)
 			resp := c.SubmitEnvelope(t, recip, raw, c.PowBits)
 			resp.AssertStatus(t, http.StatusCreated)
 		}
