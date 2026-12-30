@@ -1,0 +1,22 @@
+name: diagnose test_wipe
+on: push
+permissions:
+  contents: read
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04-arm, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: lib/c
+    steps:
+      - uses: actions/checkout@v4
+      - run: if [ "$(uname)" = Darwin ]; then brew install libsodium pkg-config; else sudo apt-get update -q; sudo apt-get install -yq libsodium-dev pkg-config; fi
+      - run: diag/run.sh
+      - run: diag/lldb.sh
+      - name: Every other test program
+        if: always()
+        run: make -k -j3 WERROR=-Werror all test-shared check-symbols; sed 's/test_wipe/&  || true/' Makefile > /dev/null; make -n test | grep '^build\|^LD_BIND' | while read -r c; do echo "+ $c"; sh -c "$c" | tail -3; done
