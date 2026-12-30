@@ -1,8 +1,8 @@
 # Workflow
 
-How Shyake is built. AI agent sessions write the specification, the code, and the tests. One
-person, the maintainer, decides. This file is for the sessions and for anyone who takes over the
-work. [AGENTS.md](../AGENTS.md) holds the rules for the code itself.
+How Shyake is built. AI agent sessions write the specification, the code, and the tests. The
+maintainers decide. This file is for the sessions and for anyone who takes over the work.
+[AGENTS.md](../AGENTS.md) holds the rules for the code itself.
 
 ## Sessions
 
@@ -26,8 +26,8 @@ A session for a new component gets a new branch. Implementation sessions do not 
 DECISIONS.md. A question about SPEC.md goes into SPEC-ISSUES.md, and the session continues with the
 work the question does not affect.
 
-**The maintainer** relays prompts and reports between the sessions. Sessions do not talk to each
-other. The maintainer decides each open question, pushes tags, and deletes branches. The agent
+**The maintainers** relay prompts and reports between the sessions. Sessions do not talk to each
+other. The maintainers decide each open question, push tags, and delete branches. The agent
 sessions cannot push tags. Pull requests are not used: the design session merges branches into
 `refactor` itself.
 
@@ -83,7 +83,7 @@ session.
 
 1. A question arrives through SPEC-ISSUES.md, a report, or a review.
 2. The design session writes the options, and what each one costs.
-3. The maintainer decides.
+3. The maintainers decide.
 4. The design session changes SPEC.md, adds a DECISIONS.md entry when the choice has alternatives
    worth recording, moves the issue to Resolved, and commits these on `refactor` on their own.
 5. The next prompt for each affected session names that commit.
