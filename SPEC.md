@@ -1106,7 +1106,8 @@ Before a client shows any part of a mail, it MUST do all of the following, in th
    pin it (Section 8.1). If a fetched identity differs from the pinned one, apply Section 8.4.
 5. Verify the envelope signature with that identity key (Section 5.6). If it fails, the client MAY
    try the contact's `replaced_keys`. A mail that verifies only with a replaced key is
-   `signed_by_replaced_key` (Section 8.4).
+   `signed_by_replaced_key` (Section 8.4). Such a mail goes on to steps 6 and 7. If one of them
+   fails, the client reports that step's failure.
 6. Open the key slot for the client: `recipient_slot` for received mail, `sender_slot` for sent
    mail (Section 5.4). A mail to oneself is both, and either slot opens it.
 7. Decrypt `sealed_content` (Section 5.5) and decode it strictly, padding and content type included
