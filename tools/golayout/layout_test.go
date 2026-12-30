@@ -161,6 +161,10 @@ func FuzzFix(f *testing.F) {
 		f.Add(src(c.in))
 	}
 	f.Fuzz(func(t *testing.T, in string) {
+		// go/printer counts a form feed in a literal or a comment as a line break.
+		if strings.ContainsRune(in, '\f') {
+			return
+		}
 		if _, err := parse("x.go", []byte(in)); err != nil {
 			return
 		}
