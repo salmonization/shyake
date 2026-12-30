@@ -53,8 +53,9 @@ TESTS = $(B)/test_alloc $(B)/test_api $(B)/test_keys $(B)/test_lock \
 FUZZ_FLAGS = -max_total_time=$(FUZZ_TIME) -max_len=12288 -len_control=0 \
 	-print_final_stats=1 -artifact_prefix=$(B)/
 
-.PHONY: all shared test test-shared test-slow test-asan test-tsan fuzz \
-	fuzz-run check-symbols check-platform check-vendor check-format format clean
+.PHONY: all shared test test-review-r3 test-shared test-slow test-asan \
+	test-tsan fuzz fuzz-run check-symbols check-platform check-vendor \
+	check-format format clean
 
 all: $(LIB) shared
 
@@ -250,6 +251,15 @@ test: $(TESTS)
 	$(B)/test_symmetric
 	$(B)/test_vectors $(VECTORS)
 	$(B)/test_keys $(VECTORS) test/data
+
+$(B)/test_review_r3.o: test/test_review_r3.c $(TEST_HDRS) $(B)/stamp
+	$(TEST_COMPILE) test/test_review_r3.c
+REVIEW_R3 = $(B)/test_review_r3.o $(B)/check.o $(B)/fake_alloc.o \
+	$(B)/fake_random.o $(B)/user.o $(LIB)
+$(B)/test_review_r3: $(REVIEW_R3)
+	$(LINK) $(REVIEW_R3) $$libs
+test-review-r3: $(B)/test_review_r3
+	$(B)/test_review_r3
 
 $(B)/examples: README.md include/shyake.h $(B)/shared
 	awk '/^```$$/ { inside = 0 } inside { print >file } \
