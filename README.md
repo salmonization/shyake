@@ -72,7 +72,7 @@ Review:
 
 ## Use of AI
 
-Shyake is built with AI coding agents. The maintainer directs the work and makes the decisions of
+Shyake is built with AI coding agents. The maintainers direct the work and make the decisions of
 [docs/DECISIONS.md](./docs/DECISIONS.md). AI coding sessions write the specification, the code, and
 the tests, each component on its own branch. Another session reviews every change before it is
 merged, by running the checks of [docs/WORKFLOW.md](./docs/WORKFLOW.md): CI, the conformance

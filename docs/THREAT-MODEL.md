@@ -120,8 +120,8 @@ and the owner can still replace the identity from elsewhere (§7.5).
 | A changed release artifact | None yet | release.yml is not rewritten for this layout, and no artifact is signed (PLAN.md) |
 
 AI coding sessions write the code, the tests, and the text of SPEC.md. Another session reviews each
-change before it is merged, by running the checks of [WORKFLOW.md](WORKFLOW.md). The maintainer
-makes the design decisions. No person has audited the code. A flaw that every session missed, and
+change before it is merged, by running the checks of [WORKFLOW.md](WORKFLOW.md). The maintainers
+make the design decisions. No person has audited the code. A flaw that every session missed, and
 that no check covers, can reach a release.
 
 ## 5. Assumptions
