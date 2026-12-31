@@ -14,6 +14,6 @@ echo "== test_wipe, default"; build/default/test_wipe
 W="test/test_wipe.c test/check.c test/user.c build/default/fake_random.o"
 cc $O $bind -o build/wipe-now $W build/default/libshyake.a $libs -pthread && { echo "== test_wipe $bind"; build/wipe-now; DYLD_BIND_AT_LAUNCH=1 build/wipe-now; }
 echo "== test_wipe with sodium_stackzero(4096) after the AEAD"
-sed 's/^\(	return err;\)$/	sodium_stackzero(4096);\n\1/' src/sodium.c > build/sodium-clear.c
-cc $O -c -o build/sodium-clear.o build/sodium-clear.c
+sed '/^enum shy_err shy_aead_/,/^}/ s/^\(	return err;\)$/	sodium_stackzero(4096);\n\1/' src/sodium.c > build/sodium-clear.c
+cc $O $libs -c -o build/sodium-clear.o build/sodium-clear.c
 cc $O -o build/wipe-clear $W build/sodium-clear.o build/default/libshyake.a $libs -pthread && build/wipe-clear
